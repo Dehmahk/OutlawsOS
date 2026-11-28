@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.41.46
+
+### Bank
+- The repeated deposits are stopped where they start. The game's money log was read as the same line 11 to 44 times over; a read now keeps at most two equal money lines, so a bad read is no longer stored or shared with the guild, and lists from a guildmate on an older version get the same treatment. Item lines can repeat more (a member can deposit eight of one item in an hour), so they keep up to eight.
+- When a read like that happens, a sample of the game's raw rows is saved, so the cause can be looked at.
+
 ## 1.41.45
 
 ### Bank

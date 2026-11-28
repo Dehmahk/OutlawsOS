@@ -114,23 +114,30 @@ end
 -- over, which put hundreds of gold on the contributors list of a bank that held 44. Two equal lines in
 -- one hour can be real (the log gives whole hours), so two stay; any further copy is dropped.
 local sig
-local MAX_TWINS = 2
-local collapsedOnce = false
-local function collapseCopies(ledger)
-    local seen, drop = {}, 0
-    local kept = {}
-    for _, e in ipairs(ledger) do
-        local key = (e.k or 0) .. "|" .. (e.t or 0) .. "|" .. sig(e)
+-- The money log is where it happened (386 extra lines in it, 18 in all the tab logs): one deposit read
+-- as 11, 24 or 44 identical lines at one time, which no real log holds. Item stacks are a different
+-- matter, a member can really deposit eight of one item in an hour.
+local function twinsMax(k) return (k or 0) == 0 and 2 or 8 end
+
+-- Drops the lines past the limit of equal twins, in a list or in the ledger. `kOf` gives a line's stream
+-- (the ledger's lines carry it, a read's lines do not). Returns how many went.
+local function squeezeTwins(list, k)
+    local seen, kept, drop = {}, {}, 0
+    for _, e in ipairs(list) do
+        local kk = k or e.k or 0
+        local key = kk .. "|" .. (e.t or 0) .. "|" .. sig(e)
         local n = (seen[key] or 0) + 1
         seen[key] = n
-        if n <= MAX_TWINS then kept[#kept + 1] = e else drop = drop + 1 end
+        if n <= twinsMax(kk) then kept[#kept + 1] = e else drop = drop + 1 end
     end
     if drop > 0 then
-        for i = #ledger, 1, -1 do ledger[i] = nil end
-        for i, e in ipairs(kept) do ledger[i] = e end
+        for i = #list, 1, -1 do list[i] = nil end
+        for i, e in ipairs(kept) do list[i] = e end
     end
     return drop
 end
+local collapsedOnce = false
+local function collapseCopies(ledger) return squeezeTwins(ledger) end
 
 function GuildBank:Store()
     local db = GuildOS.db.guildBank
@@ -548,6 +555,18 @@ function GuildBank:ReadLogs()
         local ty = MONEY_TYPES[row.type]
         if ty then money[#money + 1] = { t = t - row.ago * 3600, ty = ty, n = row.name, g = row.amount } end
     end
+    -- A read that holds the same line over and over is the game's, not the guild's: keep what a real log
+    -- could hold, and keep a sample of the raw rows so the cause can be looked at (db.moneyOdd).
+    local before = #money
+    local dropped = squeezeTwins(money, 0)
+    if dropped > 0 then
+        local sample = {}
+        for i = 1, math.min(8, #rows) do
+            local r = rows[i]
+            sample[i] = string.format("%s|%s|%s|ago %s", tostring(r.type), tostring(r.name), tostring(r.amount), tostring(r.ago))
+        end
+        self:Store().moneyOdd = { at = t, rows = #rows, lines = before, dropped = dropped, sample = sample }
+    end
     take(0, rows, money)
     if #reads > 0 then
         self:Refresh()
@@ -790,6 +809,8 @@ local function cleanRead(read, limit)
                 t2 = tonumber(e.t2) and math.floor(e.t2) or nil }
         end
     end
+    -- A peer on an older version sends the repeats its game gave it.
+    if k == 0 then squeezeTwins(out, 0) end
     -- In time order, lines of one time kept in the order sent (table.sort is not stable).
     for i, e in ipairs(out) do e.seq = i end
     table.sort(out, function(a, b) if a.t ~= b.t then return a.t < b.t end return a.seq < b.seq end)
