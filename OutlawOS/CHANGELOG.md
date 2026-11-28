@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.41.51
+
+### Groups: the Form a group popup
+- Timing is two rows with their own labels: STARTS, then STAYS LISTED FOR.
+- The level line is green inside the range, amber in the few levels of slack, red outside. The activity can be changed from a list on the form. With groups already forming for it, a View them button shows those groups instead.
+- Spots: the label reads STILL NEEDED and the line says what you hold ("You: Healer, 4 of 5 spots open"). Presets under the steppers: Standard, All DPS, Need healer, Need tank. A group with no healer or no tank asks "Fine for a quick run?" before you publish.
+- Note: quick phrases under the box (Chill run, Voice optional, Quick run, Know the fights); the last note you used for an activity comes back next time.
+- The line above Publish is the guild chat message as it will be said, and says so when chat posting is off. When the guild line is on cooldown the form says this post will only list, and for how long.
+- The Invite whoever asks hint now says what it does: asking in the addon only invites roles you still need, whispering "inv" invites anyone.
+- Publish says what it does ("Publish for 30m, starts now"). The close button is bigger and Escape closes the form. The two checkboxes show a check mark where the client has one.
+
 ## 1.41.50
 
 ### Groups

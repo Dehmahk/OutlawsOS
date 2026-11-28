@@ -267,12 +267,12 @@ local function groupsForming(acts, skipMine)
 end
 
 -- The spots and timing I used for an activity I formed a group for, so the next one starts from them (#11).
-local function rememberTiming(act, ttl, start, need)
+local function rememberTiming(act, ttl, start, need, note)
     local prefs = GuildOS.db.lfgPrefs
     prefs.perAct = prefs.perAct or {}
     local spots = {}
     for _, k in ipairs(LETTERS) do spots[k] = need[k] or 0 end
-    prefs.perAct[act] = { ttl = ttl, start = start, need = spots }
+    prefs.perAct[act] = { ttl = ttl, start = start, need = spots, note = note ~= "" and note or nil }
 end
 
 local function buildComposer()
@@ -293,8 +293,11 @@ local function buildComposer()
     f:Hide()
 
     local close = UI:CreateCloseButton(f)
-    close:SetPoint("TOPRIGHT", -8, -8)
+    close:SetSize(28, 28)
+    close:SetPoint("TOPRIGHT", -6, -6)
     close:SetScript("OnClick", function() f:Hide() end)
+    -- Escape closes it, like the game's own windows.
+    if UISpecialFrames then table.insert(UISpecialFrames, "GuildOSGroupComposer") end
 
     local PAD, y = 16, -30          -- the first row sits clear of the close button
     -- A form label (#371): body text in `text`, not a column header.
@@ -330,6 +333,10 @@ local function buildComposer()
     actText:SetJustifyV("TOP")
     local onlyBtn = UI:CreateButton(f, L["Only this one"], 110, 18)
     onlyBtn:SetPoint("TOPRIGHT", -PAD, y + 20)
+    -- A group can change its activity here, without closing the form: every activity, in one list.
+    local changeDD = UI:CreateDropdown(f, 170, 18)
+    changeDD:SetPoint("TOPRIGHT", -PAD, y + 20)
+    changeDD:SetPlaceholder(L["Change activity..."])
     y = y - 34
     local infoText = UI:CreateText(f, "", 11)
     infoText:SetPoint("TOPLEFT", PAD, y)
@@ -338,8 +345,12 @@ local function buildComposer()
     y = y - 16
     local formingText = UI:CreateText(f, "", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
     formingText:SetPoint("TOPLEFT", PAD, y)
-    formingText:SetWidth(f:GetWidth() - PAD * 2)
+    formingText:SetWidth(f:GetWidth() - PAD * 2 - 90)
     formingText:SetJustifyH("LEFT")
+    -- With groups already forming for the activity: a way to look at them before making another.
+    local viewBtn = UI:CreateButton(f, L["View them"], 80, 18)
+    viewBtn:SetPoint("TOPRIGHT", -PAD, y + 2)
+    viewBtn:Hide()
     y = y - 18
 
     -- Roles (looking) or open spots (group): the same line, one of the two shown. In a group the size
@@ -389,27 +400,54 @@ local function buildComposer()
         for _, letter in ipairs(LETTERS) do chips[letter]:SetOn(false) end
         paint()
     end)
-    y = y - CHIP - 12
+    local rolesBottom = y - CHIP   -- everything under the roles row is placed in paint, as the mode needs
 
-    -- Note (#9): an example in the empty field, and the count against the limit.
-    local noteY = y
-    label(L["NOTE"])
+    -- Presets for the spots (a group's): one click for the usual shapes, so the steppers are for tweaks.
+    local presets = {}
+    local PRESETS = {
+        { text = L["Standard"], make = function() return defaultNeed(f.act) end },
+        { text = L["All DPS"], make = function(room) return { D = room } end },
+        { text = L["Need healer"], make = function() return { H = 1 } end },
+        { text = L["Need tank"], make = function() return { T = 1 } end },
+    }
+    for i, def in ipairs(PRESETS) do
+        local b = UI:CreateButton(f, def.text, 80, 20)
+        b:SetScript("OnClick", function()
+            if not f.act then return end
+            local room = G:SizeOf(f.act) - 1
+            f.need = G:_SanitizeNeed(def.make(room), room)
+            paint()
+        end)
+        presets[i] = b
+    end
+
+    -- Note (#9): an example in the empty field, and the count against the limit; quick phrases under it.
+    local noteLabel = UI:CreateText(f, L["NOTE"], 11)
     local note = UI:CreateInput(f, f:GetWidth() - PAD * 2, 22, { max = NOTE_LEN, placeholder = L["Chill run, voice optional"] })
-    note:SetPoint("TOPLEFT", PAD, y)
     note:SetScript("OnEnterPressed", function(s) s:ClearFocus() end)
     local noteCount = UI:CreateText(f, "", 10, C.textSoft.r, C.textSoft.g, C.textSoft.b)
-    noteCount:SetPoint("TOPRIGHT", -PAD, noteY)
     local function countNote()
         noteCount:SetText(string.format(L["%d/%d"], #(note:GetText() or ""), NOTE_LEN))
     end
     note:HookScript("OnTextChanged", countNote)
     countNote()
-    y = y - 22 - 12
+    local noteChips = {}
+    for _, text in ipairs({ L["Chill run"], L["Voice optional"], L["Quick run"], L["Know the fights"] }) do
+        local b = UI:CreateButton(f, text, 60, 20)
+        b.label:SetText(text)
+        b:SetWidth(math.ceil(b.label:GetStringWidth() or 40) + 14)
+        b:SetScript("OnClick", function()
+            local cur = note:GetText() or ""
+            local nxt = cur == "" and text or (cur .. ", " .. text)
+            if #nxt <= NOTE_LEN then note:SetText(nxt) end
+        end)
+        noteChips[#noteChips + 1] = b
+    end
 
-    -- Timing (#4, #5): when it starts and how long it lists, on one row. Seeking shows the listing
-    -- length alone.
-    local timingLabel = label("")
-    local timingY = y
+    -- Timing (#4, #5): two rows with a label each: when it starts (a group's), and how long it stays
+    -- listed (a player looking has this one alone).
+    local startLabel = UI:CreateText(f, L["STARTS"], 11)
+    local durLabel = UI:CreateText(f, L["STAYS LISTED FOR"], 11)
     local startBtns, durBtns = {}, {}
     for _, seconds in ipairs(G.STARTS) do
         local b = UI:CreateButton(f, seconds == 0 and L["Now"] or B:DurationName(seconds), TIME_W, 22)
@@ -424,16 +462,41 @@ local function buildComposer()
         b:SetScript("OnClick", function() f:SetDuration(seconds) end)
         durBtns[#durBtns + 1] = { seconds = seconds, b = b }
     end
-    y = y - 22 - 12
 
     -- Sharing (#10): the two checkboxes under one heading, the auto-invite with its hint.
     local sharingLabel = UI:CreateText(f, L["SHARING"], 11)
     local chat = UI:CreateCheckbox(f, L["Also post in guild chat"], 18)
-    chat.checkbox.onChanged = function(_, checked) B:SetPref("postToGuild", checked and true or false) end
+    chat.checkbox.onChanged = function(_, checked)
+        B:SetPref("postToGuild", checked and true or false)
+        paint()
+    end
+    local CHECK_TEX = "Interface\\Buttons\\UI-CheckBox-Check"
+    local function checkGlyph(cb)
+        -- A check in the box instead of a gold square, so on and off read at a glance (where the client has it).
+        local m = cb.checkbox and cb.checkbox.checkMark
+        if m and GuildOS.Compat.TextureExists(CHECK_TEX) then
+            m:SetTexture(CHECK_TEX)
+            m:ClearAllPoints()
+            m:SetPoint("CENTER", 0, 0)
+            m:SetSize(22, 22)
+            m:SetVertexColor(C.gold.r, C.gold.g, C.gold.b, 1)
+        end
+    end
+    checkGlyph(chat)
+    local chatHint = UI:CreateText(f, "", 10, C.warn.r, C.warn.g, C.warn.b)
+    chatHint:SetWidth(f:GetWidth() - PAD * 2 - 20)
+    chatHint:SetJustifyH("LEFT")
     -- A group's own (#378): whoever asks, with the addon or by whispering "inv", is invited at once.
     local auto = UI:CreateCheckbox(f, L["Invite whoever asks"], 18)
-    auto.checkbox.onChanged = function(_, checked) B:SetPref("autoInvite", checked and true or false) end
-    local autoHint = UI:CreateText(f, L["Auto-invites anyone who whispers you"], 10, C.textSoft.r, C.textSoft.g, C.textSoft.b)
+    auto.checkbox.onChanged = function(_, checked)
+        B:SetPref("autoInvite", checked and true or false)
+        paint()
+    end
+    checkGlyph(auto)
+    local autoHint = UI:CreateText(f, L["Asking in the addon: only roles you still need. Whispering inv: anyone, any role."], 10, C.textSoft.r, C.textSoft.g, C.textSoft.b)
+    autoHint:SetWidth(f:GetWidth() - PAD * 2 - 20)
+    autoHint:SetJustifyH("LEFT")
+    autoHint:SetWordWrap(true)
 
     -- Why Publish is off (#8), or the error of a failed post. Sits above the preview.
     local hint = UI:CreateText(f, "", 11, C.danger.r, C.danger.g, C.danger.b)
@@ -444,6 +507,7 @@ local function buildComposer()
     preview:SetPoint("BOTTOMLEFT", PAD, 48)
     preview:SetWidth(f:GetWidth() - PAD * 2)
     preview:SetJustifyH("LEFT")
+    preview:SetWordWrap(true)
 
     local publish = UI:SetButtonVariant(UI:CreateButton(f, L["Publish"], 110, 26), "primary")
     publish:SetPoint("BOTTOMRIGHT", -PAD, 14)
@@ -462,7 +526,7 @@ local function buildComposer()
     function paint()
         local seek = f.mode == "seek"
         for mode, b in pairs(tabs) do UI:SetSelected(b, mode == f.mode) end
-        rolesLabel:SetText(seek and L["I CAN PLAY"] or L["OPEN SPOTS"])
+        rolesLabel:SetText(seek and L["I CAN PLAY"] or L["STILL NEEDED"])
         local room = f.act and (G:SizeOf(f.act) - 1) or 0
         local total, any = 0, true
         for _, letter in ipairs(LETTERS) do
@@ -496,27 +560,46 @@ local function buildComposer()
             local lvl = levelText(lo, hi)
             actText:SetText(lvl and (namesText .. DOT .. lvl) or namesText)
             local me = UnitLevel("player")
+            local it = GuildOS.GroupActivities.byId[f.act]
+            local inside = me and it and it.min and me >= it.min and me <= (it.max or it.min)
             if me and G:FitsLevel(f.act, me) then
+                -- Green inside the range, amber in the few levels of slack past it.
+                local ink = (inside or not (it and it.min)) and C.ok or C.warn
                 infoText:SetText(string.format(L["You're %d, fits"], me))
-                infoText:SetTextColor(C.textSoft.r, C.textSoft.g, C.textSoft.b)
+                infoText:SetTextColor(ink.r, ink.g, ink.b)
             elseif me then
                 infoText:SetText(string.format(L["You're %d, outside the range"], me))
                 infoText:SetTextColor(C.danger.r, C.danger.g, C.danger.b)
             else
                 infoText:SetText("")
             end
-            formingText:SetText(string.format(L["%d other groups forming for %s"], groupsForming({ f.act }, true), namesText))
+            local others = groupsForming({ f.act }, true)
+            formingText:SetText(string.format(L["%d other groups forming for %s"], others, namesText))
+            viewBtn:SetShown(others > 0)
+            viewBtn.act = f.act
         else
             actText:SetText(L["Pick what the group is for."])
             infoText:SetText("")
             formingText:SetText("")
         end
+        if seek or not f.act then viewBtn:Hide() end
         onlyBtn:SetShown(seek and #f.acts > 1 and f.picked ~= nil)
+        changeDD:SetShown(not seek)
+        if not seek and f.act then changeDD:SetValue(nil) end
 
         -- Roles or spots (#1, #2): the counters stop at the room a group has.
         local size = f.act and G:SizeOf(f.act) or nil
         sizeText:SetShown(not seek and size ~= nil)
-        if size then sizeText:SetText(string.format(L["%d of %d spots open"], total, size)) end
+        if size then
+            -- Me first: I hold a seat, so the steppers count what is still to fill.
+            local mine = B:Pref("roles") or ""
+            local names = {}
+            for _, letter in ipairs(LETTERS) do
+                if mine:find(letter, 1, true) then names[#names + 1] = B:RoleName(ROLE_OF[letter]) end
+            end
+            sizeText:SetText((#names > 0 and string.format(L["You: %s"], table.concat(names, "/")) or L["You"]) ..
+                DOT .. string.format(L["%d of %d spots open"], total, size))
+        end
         for _, letter in ipairs(LETTERS) do
             chips[letter]:SetShown(seek)
             captions[letter]:SetShown(seek)
@@ -532,29 +615,83 @@ local function buildComposer()
         anyBtn:SetShown(seek)
         UI:SetSelected(anyBtn, any)
 
-        -- Timing (#4, #5): one row. The starts are a group's alone; the lengths come after them.
-        timingLabel:SetText(seek and L["LISTING LASTS"] or L["STARTS  |  LISTING LASTS"])
-        for i, s in ipairs(startBtns) do
-            s.b:ClearAllPoints()
-            s.b:SetPoint("TOPLEFT", PAD + (i - 1) * (TIME_W + TIME_GAP), timingY)
-            s.b:SetShown(not seek)
-            UI:SetSelected(s.b, s.seconds == f.start)
+        -- Everything under the roles row is laid out here, top down, as the mode needs it.
+        local ty = rolesBottom - 8
+        for i, b in ipairs(presets) do
+            b:SetShown(not seek)
+            if not seek then
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", PAD + (i - 1) * 84, ty)
+            end
         end
-        local base = seek and PAD or (PAD + #startBtns * (TIME_W + TIME_GAP) + TIME_SEP)
+        if not seek then ty = ty - 20 end
+        ty = ty - 12
+        noteLabel:ClearAllPoints()
+        noteLabel:SetPoint("TOPLEFT", PAD, ty)
+        noteCount:ClearAllPoints()
+        noteCount:SetPoint("TOPRIGHT", -PAD, ty)
+        ty = ty - 16
+        note:ClearAllPoints()
+        note:SetPoint("TOPLEFT", PAD, ty)
+        ty = ty - 22 - 6
+        local cx = PAD
+        for _, b in ipairs(noteChips) do
+            local w = b:GetWidth()
+            if cx + w <= f:GetWidth() - PAD then
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", cx, ty)
+                b:Show()
+                cx = cx + w + 4
+            else
+                b:Hide()
+            end
+        end
+        ty = ty - 20 - 12
+
+        -- Timing (#4, #5): the start, a group's alone, then how long it stays listed; a label for each.
+        startLabel:SetShown(not seek)
+        if not seek then
+            startLabel:ClearAllPoints()
+            startLabel:SetPoint("TOPLEFT", PAD, ty)
+            ty = ty - 16
+        end
+        for i, st in ipairs(startBtns) do
+            st.b:SetShown(not seek)
+            if not seek then
+                st.b:ClearAllPoints()
+                st.b:SetPoint("TOPLEFT", PAD + (i - 1) * (TIME_W + TIME_GAP), ty)
+                UI:SetSelected(st.b, st.seconds == f.start)
+            end
+        end
+        if not seek then ty = ty - 22 - 10 end
+        durLabel:ClearAllPoints()
+        durLabel:SetPoint("TOPLEFT", PAD, ty)
+        ty = ty - 16
         for i, d in ipairs(durBtns) do
             d.b:ClearAllPoints()
-            d.b:SetPoint("TOPLEFT", base + (i - 1) * (TIME_W + TIME_GAP), timingY)
+            d.b:SetPoint("TOPLEFT", PAD + (i - 1) * (TIME_W + TIME_GAP), ty)
             UI:SetSelected(d.b, d.seconds == f.ttl)
         end
+        local sy = ty - 22 - 12
 
-        -- Sharing (#10): a group has the auto-invite and its hint; seeking has the chat box alone, moved up.
-        local sy = timingY - 22 - 12
+        -- Sharing (#10): a group has the auto-invite and its hint; seeking has the chat box alone.
         sharingLabel:ClearAllPoints()
         sharingLabel:SetPoint("TOPLEFT", PAD, sy)
         sy = sy - 16
         chat:ClearAllPoints()
         chat:SetPoint("TOPLEFT", PAD - 2, sy)
         sy = sy - 26
+        -- The guild line has a cooldown: when it is still on, say that this post will only list.
+        local toGuild = B:Pref("postToGuild") and true or false
+        local wait = B:GuildLineWait(nil, seek and "lastGuildLine" or "lastGroupLine")
+        chatHint:SetShown(toGuild and wait > 0)
+        if toGuild and wait > 0 then
+            chatHint:SetText(string.format(L["The last chat post was too recent: this one only lists, chat again in %dm."],
+                math.ceil(wait / 60)))
+            chatHint:ClearAllPoints()
+            chatHint:SetPoint("TOPLEFT", PAD + 20, sy + 4)
+            sy = sy - 16
+        end
         auto:SetShown(not seek)
         autoHint:SetShown(not seek)
         if not seek then
@@ -562,14 +699,30 @@ local function buildComposer()
             auto:SetPoint("TOPLEFT", PAD - 2, sy)
             autoHint:ClearAllPoints()
             autoHint:SetPoint("TOPLEFT", PAD + 20, sy - 18)
-            sy = sy - 40
+            sy = sy - 18 - 28
         end
-        hint:ClearAllPoints()
-        hint:SetPoint("TOPLEFT", PAD, sy)
 
-        -- What the post says, above Publish (#7).
+        -- Publish is off until the form can post, and says why (#8). An odd shape only warns.
+        local reason, warn
+        if not seek then
+            if not f.act then
+                reason = L["Pick an activity first"]
+            elseif total == 0 then
+                reason = L["Add at least one open spot"]
+            elseif (G:SizeOf(f.act) or 0) >= 5 then
+                local mine = B:Pref("roles") or ""
+                for _, letter in ipairs({ "H", "T" }) do
+                    if not warn and (f.need[letter] or 0) == 0 and not mine:find(letter, 1, true) then
+                        warn = string.format(L["No %s wanted. Fine for a quick run?"], B:RoleName(ROLE_OF[letter]))
+                    end
+                end
+            end
+        end
+
+        -- What the post says, above Publish (#7): the guild chat line itself when it goes out.
         local line = {}
         if namesText then line[#line + 1] = namesText end
+        local chatLine
         if seek then
             line[#line + 1] = #picked > 0 and table.concat(picked, ", ") or L["Any"]
         elseif f.act then
@@ -580,19 +733,36 @@ local function buildComposer()
             end
             line[#line + 1] = #needs > 0 and string.format(L["Need %s"], table.concat(needs, ", ")) or L["No open spots"]
             line[#line + 1] = (f.start or 0) > 0 and string.format(L["Starts in %d min"], math.floor(f.start / 60)) or L["Now"]
+            if total > 0 then
+                chatLine = G:_GuildLine({ act = f.act, n = 1, max = G:SizeOf(f.act), need = f.need,
+                    note = note:GetText() or "", start = (f.start or 0) > 0 and (GetServerTime() + f.start) or nil })
+                if toGuild and #chatLine > 255 and not warn then warn = L["The chat line is over 255 characters and may be cut."] end
+            end
         end
         if namesText then line[#line + 1] = B:DurationName(f.ttl) end
-        preview:SetText(table.concat(line, DOT))
-
-        -- Publish is off until the form can post, and says why (#8).
-        local reason
-        if not seek then
-            if not f.act then reason = L["Pick an activity first"]
-            elseif total == 0 then reason = L["Add at least one open spot"] end
+        local summary = table.concat(line, DOT)
+        if chatLine and toGuild then
+            preview:SetText(L["Guild chat: "] .. "\"" .. chatLine .. "\"")
+            preview:SetTextColor(C.text.r, C.text.g, C.text.b)
+        else
+            preview:SetText((chatLine and L["Not posted in guild chat. "] or "") .. summary)
+            preview:SetTextColor(C.textSoft.r, C.textSoft.g, C.textSoft.b)
         end
-        hint:SetText(reason or "")
+
+        hint:ClearAllPoints()
+        hint:SetPoint("TOPLEFT", PAD, sy)
+        hint:SetText(reason or warn or "")
+        local ink = reason and C.danger or C.warn
+        hint:SetTextColor(ink.r, ink.g, ink.b)
+        if reason or warn then sy = sy - 16 end
+        f:SetHeight(math.max(420, -sy + 112))
+
         local listed = (seek and B:Mine() ~= nil) or (not seek and G:Mine() ~= nil)
-        publish.label:SetText(listed and L["Update"] or L["Publish"])
+        local dur = B:DurationName(f.ttl)
+        local when = (f.start or 0) > 0 and string.format(L["starts in %dm"], math.floor(f.start / 60)) or L["starts now"]
+        publish.label:SetText(listed and L["Update"]
+            or (seek and string.format(L["Publish for %s"], dur) or string.format(L["Publish for %s, %s"], dur, when)))
+        publish:SetWidth(math.max(110, math.ceil(publish.label:GetStringWidth() or 0) + 28))
         down:SetShown(listed)
         if reason then publish:Disable() else publish:Enable() end
     end
@@ -620,6 +790,35 @@ local function buildComposer()
     onlyBtn:SetScript("OnClick", function()
         f.acts = { f.picked }
         paint()
+    end)
+    -- Every activity, once, in the order of the tabs: the change list.
+    local function buildOptions()
+        local list, Cat = {}, GuildOS.GroupActivities
+        for _, cat in ipairs({ "dungeon", "raid", "other" }) do
+            for _, sec in ipairs(Cat:Sections(cat)) do
+                for _, it in ipairs(sec.items) do list[#list + 1] = { value = it.id, text = B:ActivityName(it.id) } end
+            end
+        end
+        changeDD:SetOptions(list)
+    end
+    -- A group of another activity: its spots and timing as I last used them, else the defaults.
+    function f:SetActivity(id)
+        if not id or not GuildOS.GroupActivities.byId[id] then return end
+        self.act = id
+        local saved = GuildOS.db.lfgPrefs.perAct and GuildOS.db.lfgPrefs.perAct[id] or nil
+        self.need = saved and G:_SanitizeNeed(saved.need, G:SizeOf(id) - 1) or defaultNeed(id)
+        if saved then
+            self.ttl = B:_ClampTtl(saved.ttl)
+            self.start = saved.start or 0
+        end
+        paint()
+    end
+    changeDD.onSelect = function(_, id) f:SetActivity(id) end
+    viewBtn:SetScript("OnClick", function(self)
+        local act = self.act
+        f:Hide()
+        GuildOS.UI:OpenWindow("groups", "active")
+        if act and GuildOS.GroupsViewActivity then GuildOS.GroupsViewActivity(act) end
     end)
     down:SetScript("OnClick", function()
         if f.mode == "seek" then B:ClearAvailable() else G:Disband() end
@@ -658,9 +857,10 @@ local function buildComposer()
             local ok, why = G:Create(f.act, f.need, note:GetText(), f.ttl, toGuild, f.start)
             if not ok then
                 hint:SetText(why or "")
+                hint:SetTextColor(C.danger.r, C.danger.g, C.danger.b)
                 return
             end
-            rememberTiming(f.act, f.ttl, f.start, f.need)
+            rememberTiming(f.act, f.ttl, f.start, f.need, note:GetText() or "")
             confirm(string.format(L["Posted. %s now has %d groups forming."],
                 B:ActivityName(f.act), groupsForming({ f.act })))
         end
@@ -699,7 +899,8 @@ local function buildComposer()
         local roles = (mine and mine.roles) or B:Pref("roles") or ""
         for _, letter in ipairs(LETTERS) do chips[letter]:SetOn(roles:find(letter, 1, true) ~= nil) end
         local current = (mode == "group" and group) or (mode == "seek" and mine) or nil
-        note:SetText(current and current.note or "")
+        note:SetText((current and current.note) or (saved and saved.note) or "")
+        if not self.optionsBuilt then self.optionsBuilt = true; buildOptions() end
         chat.checkbox:SetChecked(B:Pref("postToGuild") and true or false)
         auto.checkbox:SetChecked(B:Pref("autoInvite") and true or false)
         hint:SetText("")
@@ -2981,6 +3182,11 @@ function GuildOS:CreateGroupsPanel(parent)
         GuildOS:SafeCall(paint)
     end
     parent.SelectSub = selectSub   -- deep links: /outlawos avail, Guild > Call to Arms
+    -- The composer's "View them": Active, showing only that activity's groups.
+    GuildOS.GroupsViewActivity = function(act)
+        actFilter = act
+        GuildOS:SafeCall(function() selectSub("active") end)
+    end
 
     for _, t in ipairs(SUBS) do
         local btn = UI:CreateTab(bar, t.label, TAB_MIN_W, true)
