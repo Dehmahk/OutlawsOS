@@ -22,7 +22,8 @@ local GUILD_LINE_COOLDOWN = 120   -- at most one group line and one LFG line in 
 
 LFGBoard.DEFAULTS = { notify = true, postToGuild = true, lastRole = "ANY", lastNote = "",
                       lastTtl = DEFAULT_TTL, allianceScope = false, roles = "", lastMode = "seek",
-                      autoInvite = true, toast = true, filterCat = "all", filterLevel = false }
+                      autoInvite = true, toast = true, filterCat = "all", filterLevel = false,
+                      groupSort = "best", forYouOnly = false }
 LFGBoard.ROLES    = { "ANY", "TANK", "HEALER", "DPS" }
 -- The roles of a listing since issue #341: a subset of these letters, in this order. `role` above
 -- still goes out beside it, which is all a client before #341 reads.
@@ -603,7 +604,8 @@ end
 -- The few choices the Groups tab keeps between sessions. The panel asks and tells through these two:
 -- it never writes the saved table itself.
 local PREFS = { postToGuild = "boolean", allianceScope = "boolean", roles = "string", lastMode = "string",
-                autoInvite = "boolean", toast = "boolean", filterCat = "string", filterLevel = "boolean" }
+                autoInvite = "boolean", toast = "boolean", filterCat = "string", filterLevel = "boolean",
+                groupSort = "string", forYouOnly = "boolean" }
 function LFGBoard:Pref(key)
     local prefs = GuildOS.db and GuildOS.db.lfgPrefs
     return prefs and PREFS[key] and prefs[key]

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.41.50
+
+### Groups
+- Cards: the level range reads "Lv 55-60" and is green when you are inside it, amber a few levels off and red past that. "for you" now says which seat ("for you: Healer"). The first seat is the leader's, in their class colour and icon; hover any seat for who it is or which role is open. The leader's level shows after their name.
+- The empty gap above "ask for a spot as" is gone: with no note from the leader the line says which seat you can fill, or the dungeon's levels. The Join button for the role you would take is marked, and roles you do not play are greyed.
+- A group for you that has just appeared keeps a gold outline for 45 seconds.
+- Layout: cards are cut to a sensible width and fill the row, up to six across, instead of stretching in thirds. The empty bar beside I PLAY now shows a "Search groups..." hint. A Sound: On/Off button next to it switches the group chime.
+- The figures are shortcuts: "groups forming" clears every filter, "looking" jumps to the players, "for you" shows only your groups (click again for all).
+- Sort button beside "Groups being formed": Best match, Soonest, Fewest missing, Newest. With an alliance, the scope button also sits on the top line.
+- Small text (the "ask for a spot as" line and the time on each card) is brighter.
+
 ## 1.41.49
 
 ### Groups

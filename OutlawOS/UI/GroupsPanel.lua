@@ -33,6 +33,8 @@ local NAME_W, ROLES_W, TIME_W = 130, 96, 44
 -- Never narrower than its widest action row: Whisper and three Join buttons at 60px, 4px apart, 8px in
 -- from each side (264 + 16). Three a row on the default window, two or one on a narrower one.
 local GROUP_MIN_W = 280
+local GROUP_IDEAL_W = 420   -- the width a card is cut to: as many a row as fit, none stretched past it much
+local NEW_SECONDS = 45      -- a group for me stays outlined this long after it first shows
 local BAND_H = 48
 local SLOT, SLOT_GAP = 16, 3
 local ROW_LEAD = BAND_H + 8
@@ -1326,6 +1328,15 @@ function GuildOS:CreateGroupsPanel(parent)
     groupBtn:SetPoint("RIGHT", 0, 0)
     local seekBtn = UI:CreateButton(actions, L["I am looking..."], 120, 26)
     seekBtn:SetPoint("RIGHT", groupBtn, "LEFT", -6, 0)
+    -- The chime a new group or a request makes: the same switch as Settings.
+    local soundBtn = UI:CreateButton(actions, "", 84, 26)
+    soundBtn:SetPoint("RIGHT", seekBtn, "LEFT", -6, 0)
+    soundBtn:SetScript("OnClick", function()
+        local st = GuildOS.GroupToastState()
+        st.sound = not st.sound
+        paint()
+    end)
+    UI:AddTooltip(soundBtn, L["Group sound"], { L["The chime when a group or a request shows up."] })
 
     -- The scroll child stops UI.SCROLL_GUTTER short of the frame (BindScrollChildWidth), so the frame
     -- reaches that far past the actions' right edge: the content then ends where the actions do, and
@@ -1363,6 +1374,9 @@ function GuildOS:CreateGroupsPanel(parent)
 
     local y, width = 0, 400
     local paint   -- forward: the handlers below repaint
+    -- Held in one table: the builder is one function and Lua 5.1 lets it reach 60 locals at most.
+    -- levels: the online guildmates' levels; seen/first: when a group for me first showed (#new).
+    local X = { levels = {}, first = {}, primed = false, lookingY = 0 }
 
     -- (#2) Search: filters the tiles and the lists by activity name. (#10) actFilter: the activity a
     -- tile opened, shown alone over Active until the Active tab is picked again.
@@ -1376,11 +1390,19 @@ function GuildOS:CreateGroupsPanel(parent)
     searchBox:SetHeight(22)
     searchBox:SetFontObject(GameFontHighlightSmall)
     searchBox:SetPoint("LEFT", myChips[LETTERS[#LETTERS]], "RIGHT", 14, 0)
-    searchBox:SetPoint("RIGHT", seekBtn, "LEFT", -10, 0)
+    searchBox:SetPoint("RIGHT", soundBtn, "LEFT", -10, 0)
+    -- A hint in the empty box, so it does not read as a stretched, broken input.
+    local hint = searchBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    hint:SetPoint("LEFT", 8, 0)
+    hint:SetText(L["Search groups by dungeon or raid name..."])
+    local function showHint(self) hint:SetShown((self:GetText() or "") == "" and not self:HasFocus()) end
     searchBox:SetScript("OnTextChanged", function(self)
         search = (self:GetText() or ""):lower()
+        showHint(self)
         GuildOS:SafeCall(function() paint() end)
     end)
+    searchBox:SetScript("OnEditFocusGained", function() hint:Hide() end)
+    searchBox:SetScript("OnEditFocusLost", showHint)
     searchBox:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
     searchBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
 
@@ -1518,7 +1540,7 @@ function GuildOS:CreateGroupsPanel(parent)
 
     -- Paint a band: the art, the title, the range, an optional badge, and the time left as a share of
     -- the listing's whole duration (`label` ink, `warn` in its last ten minutes).
-    local function paintBand(card, g, now, w, title, badgeText, badgeColor)
+    local function paintBand(card, g, now, w, title, badgeText, badgeColor, myLevel)
         local it = Cat.byId[g.act]
         if it and hasArt(it) then
             card.art:SetTexture(it.art)
@@ -1528,7 +1550,18 @@ function GuildOS:CreateGroupsPanel(parent)
         end
         card.title:SetText(title)
         oneLine(card.title, w - 16)
-        card.range:SetText(rangeOf(it))
+        -- The range reads "Lvl 55-60", green when I am inside it, amber a few levels off, red past that:
+        -- only on a card that is told my level (a group of someone else's).
+        local rng = rangeOf(it)
+        card.range:SetText(rng ~= "" and (L["Lv "] .. rng) or "")
+        local ink = C.textSoft
+        if myLevel and it and it.min then
+            local hi = it.max or it.min
+            if myLevel >= it.min and myLevel <= hi then ink = C.ok
+            elseif myLevel >= it.min - LEVEL_SLACK and myLevel <= hi + LEVEL_SLACK then ink = C.warn
+            else ink = C.danger end
+        end
+        card.range:SetTextColor(ink.r, ink.g, ink.b)
         if badgeText then
             card.badge:SetText(badgeText, badgeColor)
             card.badge:Show()
@@ -1564,6 +1597,14 @@ function GuildOS:CreateGroupsPanel(parent)
             s.icon:SetPoint("BOTTOMRIGHT", -1, 1)
             s.mark = UI:CreateText(s, "", 9)
             s.mark:SetPoint("CENTER", 0, 0)
+            s:EnableMouse(true)
+            s:SetScript("OnEnter", function(self)
+                if not self.tip then return end
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:AddLine(self.tip, GuildOS.Tip.text.r, GuildOS.Tip.text.g, GuildOS.Tip.text.b)
+                GameTooltip:Show()
+            end)
+            s:SetScript("OnLeave", function() GameTooltip:Hide() end)
             card.slots[i] = s
         end
         s:Show()
@@ -1572,9 +1613,12 @@ function GuildOS:CreateGroupsPanel(parent)
 
     -- A seat somebody has (`letter` nil) is a solid block: the listing counts its members, never their
     -- roles, so it names none. An open one is an empty seat with the role it is for.
-    local function paintSlot(s, letter)
+    local function paintSlot(s, letter, leader)
         s.role, s.filled = letter, letter == nil
+        s.tip = nil
+        s.icon:SetTexCoord(0, 1, 0, 1)
         if letter then
+            s.tip = string.format(L["Open: %s"], GuildOS.LFGBoard:RoleName(ROLE_OF[letter]))
             s:SetBackdropColor(C.well.r, C.well.g, C.well.b, 1)
             s:SetBackdropBorderColor(C.line.r, C.line.g, C.line.b, 1)
             local drawn = setRoleIcon(s.icon, letter)
@@ -1586,13 +1630,28 @@ function GuildOS:CreateGroupsPanel(parent)
             s:SetBackdropBorderColor(C.label.r, C.label.g, C.label.b, 1)
             s.icon:Hide()
             s.mark:SetText("")
+            s.tip = L["A guildmate"]
+            -- The first seat is the leader's: their class icon and colour, their name on hover. The
+            -- listing names nobody else, so the other filled seats stay plain blocks.
+            if leader then
+                s.tip = string.format(L["%s (leader)"], leader.name)
+                local coords = leader.classFile and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[leader.classFile]
+                if coords then
+                    local r, g, b = GuildOS:GetClassColor(leader.classFile)
+                    s:SetBackdropColor(r, g, b, 1)
+                    s:SetBackdropBorderColor(r, g, b, 1)
+                    s.icon:SetTexture(CLASS_ICONS)
+                    s.icon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+                    s.icon:Show()
+                end
+            end
         end
     end
 
     -- The seats: one a member, then one an open spot, by role, from `top`. `share` of the card at most,
     -- so what is missing stays legible beside them; a raid's surplus reads as "+N", open spots kept
     -- first. Returns the open roles and the x where the seats end.
-    local function paintSeats(card, g, w, top, share)
+    local function paintSeats(card, g, w, top, share, leader)
         local open = {}
         for _, letter in ipairs(LETTERS) do
             for _ = 1, (g.need[letter] or 0) do open[#open + 1] = letter end
@@ -1608,7 +1667,7 @@ function GuildOS:CreateGroupsPanel(parent)
             local s = slotOf(card, n)
             s:ClearAllPoints()
             s:SetPoint("TOPLEFT", 10 + (n - 1) * (SLOT + SLOT_GAP), -top)
-            paintSlot(s, letter)
+            paintSlot(s, letter, (letter == nil and n == 1) and leader or nil)
         end
         for _ = 1, showFilled do seat(nil) end
         for i = 1, showOpen do seat(open[i]) end
@@ -1703,14 +1762,14 @@ function GuildOS:CreateGroupsPanel(parent)
             addBand(f)
             f.lead = UI:CreateText(f, "", 11)
             f.lead:SetPoint("TOPLEFT", 10, -ROW_LEAD)
-            f.when = UI:CreateText(f, "", 10, C.labelDim.r, C.labelDim.g, C.labelDim.b)
+            f.when = UI:CreateText(f, "", 10, C.label.r, C.label.g, C.label.b)
             f.when:SetPoint("TOPRIGHT", -8, -(ROW_LEAD + 1))
             f.slots = {}
             f.more = UI:CreateText(f, "", 10, C.labelDim.r, C.labelDim.g, C.labelDim.b)
             f.missing = UI:CreateText(f, "", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
             f.note = UI:CreateText(f, "", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
             f.note:SetPoint("TOPLEFT", 10, -ROW_NOTE)
-            f.status = UI:CreateText(f, "", 10, C.label.r, C.label.g, C.label.b)
+            f.status = UI:CreateText(f, "", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
             f.whisper = smallButton(f)
             f.whisper.label:SetText(L["Whisper"])
             f.cancel = smallButton(f)
@@ -1733,22 +1792,55 @@ function GuildOS:CreateGroupsPanel(parent)
         -- The band: art, name and level range, as the activity's tile shows them, and "for you" on a
         -- group of my level with a spot in a role I play (#378).
         local bounty = bountyActs()[g.act]
-        paintBand(card, g, now, w, B:ActivityName(g.act), forMe and L["for you"] or (bounty and L["Bounty"]) or nil, forMe and C.ok or C.label)
+        local myRoles, myLevel = B:Pref("roles") or "", UnitLevel("player") or 1
+        local best = G:BestRole(g.need, myRoles)
+        -- "for you" says which seat: "for you: Healer".
+        local tag = forMe and (best and (L["for you"] .. ": " .. B:RoleName(ROLE_OF[best])) or L["for you"])
+            or (bounty and L["Bounty"]) or nil
+        paintBand(card, g, now, w, B:ActivityName(g.act), tag, forMe and C.ok or C.label, myLevel)
 
         -- Who leads, in their class colour; how full and for how long.
         local key, name = g.key, g.name
         card.when:SetText(whenText(g, now))
-        card.lead:SetText(string.format(L["led by %s"], coloured(name, classByKey[key])))
+        local lvl = X.levels[key]
+        card.lead:SetText(string.format(L["led by %s"], coloured(name, classByKey[key])) ..
+            (lvl and ("  |cff999999" .. L["Lv "] .. lvl .. "|r") or ""))
         oneLine(card.lead, w - 20 - math.ceil(card.when:GetStringWidth() or 0) - 8)
 
-        local open, after = paintSeats(card, g, w, ROW_SEATS, 0.5)
+        local open, after = paintSeats(card, g, w, ROW_SEATS, 0.5, { name = name, classFile = classByKey[key] })
         card.missing:ClearAllPoints()
         card.missing:SetPoint("LEFT", card, "TOPLEFT", after, -(ROW_SEATS + SLOT / 2))
         card.missing:SetText(#open > 0 and string.format(L["missing %s"], G:NeedText(g.need)) or "")
         oneLine(card.missing, w - after - 8)
 
-        card.note:SetText(g.note or "")
+        -- The leader's note; with none, the line says what is useful instead of leaving a gap: the seat
+        -- I would take, or the levels, or that there is no note.
+        local note = g.note or ""
+        if note ~= "" then
+            card.note:SetText(note)
+            card.note:SetTextColor(C.textSoft.r, C.textSoft.g, C.textSoft.b)
+        else
+            local it = Cat.byId[g.act]
+            local hint
+            if forMe and best then
+                hint = string.format(L["You can fill: %s"], B:RoleName(ROLE_OF[best]))
+            elseif it and it.min then
+                hint = levelText(it.min, it.max or it.min) or ""
+            else
+                hint = L["No note from the leader"]
+            end
+            card.note:SetText(hint)
+            card.note:SetTextColor(C.labelDim.r, C.labelDim.g, C.labelDim.b)
+        end
         oneLine(card.note, w - 20)
+
+        -- A group for me that has just shown is outlined in gold for a short while.
+        local fresh = forMe and X.first[key] and (now - X.first[key]) < NEW_SECONDS
+        if fresh then
+            card:SetBackdropBorderColor(C.gold.r, C.gold.g, C.gold.b, 1)
+        else
+            card:SetBackdropBorderColor(C.line.r, C.line.g, C.line.b, 1)
+        end
 
         -- The actions, as before #373: ask for a spot in a role it has open, or take the ask back.
         local asked = G:Asked(key)
@@ -1771,6 +1863,10 @@ function GuildOS:CreateGroupsPanel(parent)
                     local b = card.join[letter]
                     b:Show()
                     b:SetScript("OnClick", function() G:RequestSpot(key, letter) end)
+                    -- My own roles lead: the one I would take is marked, the ones I do not play greyed.
+                    local plays = myRoles == "" or myRoles:find(letter, 1, true) ~= nil
+                    if plays then b:Enable() else b:Disable() end
+                    UI:SetSelected(b, letter == best and myRoles ~= "")
                     buttons[#buttons + 1] = b
                 end
             end
@@ -1787,7 +1883,7 @@ function GuildOS:CreateGroupsPanel(parent)
 
     -- The cards wrap, two or three a row, each as wide as the row allows.
     local function groupGrid(groups, now, classByKey, forMe)
-        local cols = math.max(1, math.min(3, math.floor((width + GAP) / (GROUP_MIN_W + GAP))))
+        local cols = math.max(1, math.min(6, math.floor((width + GAP) / (GROUP_IDEAL_W + GAP))))
         local w = math.floor((width - GAP * (cols - 1)) / cols)
         local shown = math.min(#groups, GROUPS_MAX)
         for i = 1, shown do
@@ -1964,6 +2060,34 @@ function GuildOS:CreateGroupsPanel(parent)
                 UI:CreateMetricChip(f, "0", L["for you"]),
             }
             for i, chip in ipairs(f.chips) do chip:SetPoint("TOPLEFT", (i - 1) * 110, 0) end
+            -- The figures are shortcuts: groups forming clears every filter, looking jumps down to the
+            -- players, for you shows only my groups (and back).
+            local tips = {
+                { L["Groups forming"], L["Click to clear the filters and show every group."] },
+                { L["Looking"], L["Click to jump to the players looking for a group."] },
+                { L["For you"], L["Click to show only groups of your level with a spot in a role you play."] },
+            }
+            local actions = {
+                function()
+                    B:SetPref("filterCat", "all")
+                    B:SetPref("filterLevel", false)
+                    B:SetPref("forYouOnly", false)
+                    actFilter = nil
+                    paint()
+                end,
+                function()
+                    local top = math.max(0, X.lookingY - 4)
+                    scroll:SetVerticalScroll(math.min(top, scroll:GetVerticalScrollRange() or top))
+                end,
+                function()
+                    B:SetPref("forYouOnly", not B:Pref("forYouOnly"))
+                    paint()
+                end,
+            }
+            for i, chip in ipairs(f.chips) do
+                UI:AddTooltip(chip, tips[i][1], { tips[i][2] })
+                chip:SetScript("OnMouseUp", function() actions[i]() end)
+            end
             f.filters = {}
             for _, def in ipairs(K.FILTERS) do
                 local b = fit(smallButton(f), def.label)
@@ -1984,6 +2108,8 @@ function GuildOS:CreateGroupsPanel(parent)
         strip.chips[1]:SetValue(tostring(nGroups))
         strip.chips[2]:SetValue(tostring(nSeekers))
         strip.chips[3]:SetValue(tostring(nForMe))
+        local on = B:Pref("forYouOnly")
+        strip.chips[3].value:SetTextColor(on and C.gold.r or C.text.r, on and C.gold.g or C.text.g, on and C.gold.b or C.text.b)
         local idle = nGroups == 0 and nSeekers == 0 and nForMe == 0
         for _, chip in ipairs(strip.chips) do chip:SetShown(not idle) end
         local cat = B:Pref("filterCat") or "all"
@@ -2046,8 +2172,8 @@ function GuildOS:CreateGroupsPanel(parent)
 
     -- On its section title's line, flush with the content's right edge, which already stops clear of
     -- the scroll bar (#371).
-    local function scopeButton(strip)
-        local b = acquire("scope", function()
+    local function scopeButton(strip, top)
+        local b = acquire(strip and "scope" or "scopeTop", function()
             local s = smallButton(content)
             s:SetScript("OnClick", function()
                 B:SetPref("allianceScope", not B:Pref("allianceScope"))
@@ -2056,6 +2182,33 @@ function GuildOS:CreateGroupsPanel(parent)
             return s
         end)
         b.label:SetText(B:Pref("allianceScope") and L["Scope: Alliance"] or L["Scope: Guild"])
+        b:ClearAllPoints()
+        if strip then
+            b:SetPoint("RIGHT", strip, "RIGHT", 0, 0)
+        else
+            b:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -(top or 0))
+        end
+    end
+
+    -- Beside the groups' title: how they are ordered. One click moves to the next order.
+    local SORTS = { { key = "best", label = L["Sort: Best match"] }, { key = "soon", label = L["Sort: Soonest"] },
+        { key = "fewest", label = L["Sort: Fewest missing"] }, { key = "newest", label = L["Sort: Newest"] } }
+    local function sortButton(strip)
+        local b = acquire("sort", function()
+            local s = smallButton(content)
+            s:SetScript("OnClick", function()
+                local cur, nextKey = B:Pref("groupSort") or "best", SORTS[1].key
+                for i, def in ipairs(SORTS) do
+                    if def.key == cur then nextKey = SORTS[i % #SORTS + 1].key end
+                end
+                B:SetPref("groupSort", nextKey)
+                paint()
+            end)
+            return s
+        end)
+        local label = SORTS[1].label
+        for _, def in ipairs(SORTS) do if def.key == (B:Pref("groupSort") or "best") then label = def.label end end
+        fit(b, label)
         b:ClearAllPoints()
         b:SetPoint("RIGHT", strip, "RIGHT", 0, 0)
     end
@@ -2114,12 +2267,20 @@ function GuildOS:CreateGroupsPanel(parent)
         for _, def in ipairs(K.FILTERS) do known = known or def.key == cat end
         if not known then cat = "all" end
         local levelByKey = rosterLevels()
-        -- (#20) What this view is.
+        X.levels = levelByKey
+        local ally = GuildOS.Alliance
+        local inAlliance = ally and ally:Get() ~= nil
+        local forYouOnly = B:Pref("forYouOnly") and true or false
+        -- (#20) What this view is. The scope sits on this line when an alliance makes it a choice.
+        local lineTop = y
         if actFilter then
             line(string.format(L["Showing %s only. Pick Active now for every group."], B:ActivityName(actFilter)))
+        elseif forYouOnly then
+            line(L["Only groups for you. Click the for you figure again for all."])
         else
             line(L["Groups being formed right now, and players looking for one."])
         end
+        if inAlliance then scopeButton(nil, lineTop) end
 
         -- The groups of others that pass the filter, those for me first (#378), then newest.
         local groups, forMe, nForMe = {}, {}, 0
@@ -2133,18 +2294,38 @@ function GuildOS:CreateGroupsPanel(parent)
                 end
             end
         end
+        -- Sorted as I chose: best match (for me first, then newest), soonest start, fewest spots open, newest.
+        local sortKey = B:Pref("groupSort") or "best"
+        local function missingOf(g) return math.max(0, (g.max or 5) - (g.n or 1)) end
         table.sort(groups, function(a, b)
+            if sortKey == "soon" then
+                local sa, sb = G:StartsIn(a, now) or 0, G:StartsIn(b, now) or 0
+                if sa ~= sb then return sa < sb end
+            elseif sortKey == "fewest" then
+                if missingOf(a) ~= missingOf(b) then return missingOf(a) < missingOf(b) end
+            elseif sortKey == "newest" then
+                if (a.ts or 0) ~= (b.ts or 0) then return (a.ts or 0) > (b.ts or 0) end
+            end
             if (forMe[a.key] or false) ~= (forMe[b.key] or false) then return forMe[a.key] == true end
             if (a.ts or 0) ~= (b.ts or 0) then return (a.ts or 0) > (b.ts or 0) end
             return a.key < b.key
         end)
+        -- When a group for me is first seen. The first paint only learns what is already up, so a
+        -- group that was there before I opened the tab is not "new".
+        for _, g in ipairs(groups) do
+            if forMe[g.key] and not X.first[g.key] then X.first[g.key] = X.primed and now or 0 end
+        end
+        X.primed = true
+        if forYouOnly then
+            local kept = {}
+            for _, g in ipairs(groups) do if forMe[g.key] then kept[#kept + 1] = g end end
+            groups = kept
+        end
 
         local seekers = {}
         for _, e in ipairs(B:ActiveList(GuildOS.db.lfgBoard, now, onlineSet)) do
             if keepsSeeker(e, cat, levelOnly, myLevel) and seekerKeeps(e) then seekers[#seekers + 1] = e end
         end
-        local ally = GuildOS.Alliance
-        local inAlliance = ally and ally:Get() ~= nil
         if inAlliance and B:Pref("allianceScope") then
             for _, row in ipairs(B:AllianceList(now)) do seekers[#seekers + 1] = row end
         end
@@ -2173,7 +2354,8 @@ function GuildOS:CreateGroupsPanel(parent)
             end
         end
 
-        head(L["Groups being formed"], tostring(#groups))
+        local gstrip = head(L["Groups being formed"], tostring(#groups))
+        sortButton(gstrip)
         if #groups == 0 then
             local bountyLine = GuildOS.EKO and GuildOS.EKO.BountyNames and GuildOS.EKO:BountyNames()
             if bountyLine then line(string.format(L["Bounty Board this week: %s. Form a group for one."], bountyLine)) end
@@ -2182,6 +2364,7 @@ function GuildOS:CreateGroupsPanel(parent)
             groupGrid(groups, now, classByKey, forMe)
         end
 
+        X.lookingY = y
         local strip = head(L["Looking for a group"], tostring(#seekers))
         if inAlliance then scopeButton(strip) end
         if #seekers == 0 then
@@ -2783,6 +2966,7 @@ function GuildOS:CreateGroupsPanel(parent)
         local roles = B:Pref("roles") or ""
         for _, letter in ipairs(LETTERS) do myChips[letter]:SetOn(roles:find(letter, 1, true) ~= nil) end
         seekBtn.label:SetText(B:Mine() and L["Stop looking"] or L["I am looking..."])
+        soundBtn.label:SetText(GuildOS.GroupToastState().sound ~= false and L["Sound: On"] or L["Sound: Off"])
         groupBtn.label:SetText(G:Mine() and L["My group"] or L["+ Form a group"])
         if composer and composer:IsShown() then composer.Repaint() end
     end
