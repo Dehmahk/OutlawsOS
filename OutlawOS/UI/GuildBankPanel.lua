@@ -654,7 +654,7 @@ local VERB = {
 
 local function buildLedger(p)
     local B = Bank()
-    local st = { kind = "all", who = "" }
+    local st = { kind = "all", who = "", range = 30 }
 
     local filters = chipBar(p, {
         { "all", L["All"] }, { "d", L["Deposits"] }, { "w", L["Withdrawals"] }, { "m", L["Moves"] }, { "gold", L["Gold"] },
@@ -765,18 +765,25 @@ local function buildLedger(p)
     local chartCap = UI:CreateText(side, L["Last 30 days, one bar a day"], 10, C.label.r, C.label.g, C.label.b)
     chartCap:SetPoint("TOPLEFT", chart, "BOTTOMLEFT", 0, -4)
 
-    local topTitle = UI:CreateSectionTitle(side, L["Top contributors · 30 days"])
+    local topTitle = UI:CreateSectionTitle(side, L["Top contributors"])
     topTitle:SetPoint("TOPLEFT", chartCap, "BOTTOMLEFT", 0, -28)
+    -- 30 days, or everything the ledger still holds (it keeps the latest lines only).
+    local range = chipBar(side, { { 30, L["30 days"] }, { "all", L["All time"] } },
+        function(k) st.range = k; p.Draw() end, 80)
+    range:SetPoint("TOPLEFT", topTitle, "BOTTOMLEFT", 0, -6)
+    range:SetWidth(164)
+    range.Select(st.range)
     local tops = {}
     for i = 1, TOP_N do
         local r = CreateFrame("Frame", nil, side)
-        r:SetSize(SIDE_W, 26)
-        r:SetPoint("TOPLEFT", topTitle, "BOTTOMLEFT", 0, -8 - (i - 1) * 28)
+        r:SetSize(SIDE_W, 36)
+        r:SetPoint("TOPLEFT", range, "BOTTOMLEFT", 0, -8 - (i - 1) * 40)
         r.name = UI:CreateText(r, "", 12)
         r.name:SetPoint("TOPLEFT", 0, 0)
+        -- Under the name, not beside it: a long name and its totals overlapped in the narrow column.
         r.what = UI:CreateText(r, "", 10, C.textSoft.r, C.textSoft.g, C.textSoft.b)
         GuildOS:ApplyFont(r.what, 10, "tableNum")
-        r.what:SetPoint("TOPRIGHT", 0, -1)
+        r.what:SetPoint("TOPLEFT", 0, -16)
         r.bar = UI:CreateProgressBar(r, SIDE_W, 4)
         r.bar:SetPoint("BOTTOMLEFT", 0, 4)
         r.bar:SetPoint("BOTTOMRIGHT", 0, 4)
@@ -834,7 +841,7 @@ local function buildLedger(p)
         end
 
         local list2 = {}
-        for name, r in pairs(B:Contributions(30)) do
+        for name, r in pairs(B:Contributions(st.range ~= "all" and st.range or nil)) do
             local score = r.di + r.dg / 10000
             if score > 0 then list2[#list2 + 1] = { name = name, r = r, score = score } end
         end

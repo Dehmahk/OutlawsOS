@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.41.44
+
+### Bank
+- Top contributors has a 30 days / All time switch. All time covers every line the bank ledger still holds (it keeps the latest 2,000).
+- Each contributor's totals sit under their name, so a long name no longer runs into them.
+
 ## 1.41.43
 
 ### Fixes

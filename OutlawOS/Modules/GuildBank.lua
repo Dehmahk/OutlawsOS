@@ -533,10 +533,10 @@ function GuildBank:ReadLogs()
     end
 end
 
--- Totals per member over the last `days`: { name = { di, dg, wi, wg, n } } (items and copper in,
--- items and copper out, lines).
+-- Totals per member over the last `days`, or over the whole ledger when `days` is nil:
+-- { name = { di, dg, wi, wg, n } } (items and copper in, items and copper out, lines).
 function GuildBank:Contributions(days)
-    local since = now() - days * 86400
+    local since = days and (now() - days * 86400) or 0
     local out = {}
     for _, e in ipairs(self:Store().ledger) do
         if (e.t or 0) >= since and e.n and (e.ty == "d" or e.ty == "w" or e.ty == "r") then
