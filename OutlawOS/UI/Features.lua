@@ -136,11 +136,11 @@ UI:RegisterFeature({
     build = function(c, win) GuildOS:CreateManagementPanel(c, win) end,
 })
 
--- The officers' toolkit (v1.41.52): promotions, inactive members, milestones, Location of the Week, bounty history, health.
+-- The officers' Toolkit is a sub-tab of Inner Circle (UI/ManagementPanel.lua): its switch stays in Settings, and
+-- /outlawos open toolkit opens it.
 UI:RegisterFeature({
-    id = "toolkit", label = "Toolkit", order = 92, officerOnly = true,
-    subs = { "promote", "inactive", "dates", "lotw", "bounty", "health" },
-    build = function(c, win) GuildOS:CreateToolkitPanel(c, win) end,
+    id = "toolkit", label = "Toolkit", order = 92, tab = false, opens = { "management", "tk:promote" },
+    officerOnly = true,
 })
 
 UI:RegisterFeature({

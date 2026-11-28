@@ -603,4 +603,6 @@ function GuildOS:CreateToolkitPanel(parent)
         bar:SetWidth(math.max(TAB_MIN_W, w - 20))
         GuildOS:SafeCall(paint)
     end)
+    -- Inner Circle calls this when the sub-tab is shown.
+    return function() selectSub(parent.activeSub or "promote") end
 end

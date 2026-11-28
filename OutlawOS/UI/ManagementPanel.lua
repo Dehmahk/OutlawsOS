@@ -15,6 +15,7 @@ local SUBTABS = {
     { key = "ready",    label = "Ready for Outlaw" },  -- EKO patch (UI/EKO.lua)
     { key = "circle",   label = "Inner Circle" },      -- EKO patch (UI/EKO.lua)
     { key = "desk",     label = "Outlaw Desk" },       -- EKO patch (UI/EKO.lua)
+    { key = "toolkit",  label = "Toolkit" },           -- promotions, inactive, milestones, Location of the Week, bounty history, health (UI/ToolkitPanel.lua)
     { key = "quick",    label = "Quick Tools", leadersOnly = true },   -- EKO patch (UI/EKO.lua): leadership only
     { key = "office",   label = "The Office", gmOnly = true },   -- guild master, GM Alt and Co-GM only (UI/TheOffice.lua)
     { key = "inactive", label = L["Inactivity"] },
@@ -1176,7 +1177,10 @@ function GuildOS:CreateManagementPanel(parent, _mainFrame)
         return GuildOS.Office ~= nil and GuildOS.Office:CanAccess() == true
     end
 
-    local function selectSub(key)
+    local function selectSub(key, filter)
+        -- "tk:promote" opens the Toolkit on that one of its own pages (the tour, /outlawos open).
+        local tkSub = type(key) == "string" and key:match("^tk:(.+)$")
+        if tkSub then key = "toolkit" end
         if key == "quick" and not canQuick() then key = "ready" end
         if key == "office" and not canOffice() then key = "ready" end
         parent.activeSub = key
@@ -1187,6 +1191,7 @@ function GuildOS:CreateManagementPanel(parent, _mainFrame)
             btn:SetActive(k == key)
         end
         local info = parent.subPanels[key]
+        if tkSub and info and info.panel.SelectSub then info.panel.SelectSub(tkSub) end
         if info and info.refresh then GuildOS:SafeCall(info.refresh) end
     end
     parent.SelectSub = selectSub   -- deep links: /outlawos banlist, the Now tab
@@ -1234,6 +1239,7 @@ function GuildOS:CreateManagementPanel(parent, _mainFrame)
         circle   = function(p) return GuildOS.EKO and GuildOS.EKO:BuildCircleSub(p) end,
         desk     = function(p) return GuildOS.EKO and GuildOS.EKO:BuildDeskSub(p) end,
         quick    = function(p) return GuildOS.EKO and GuildOS.EKO:BuildQuickSub(p) end,
+        toolkit  = function(p) return GuildOS:CreateToolkitPanel(p) end,
         office   = function(p) return GuildOS.Office and GuildOS.Office:BuildSub(p) end,
     }
     for _, t in ipairs(SUBTABS) do

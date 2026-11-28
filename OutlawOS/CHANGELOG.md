@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.54
+
+### Toolkit moved into Inner Circle
+- Toolkit is now a tab of Inner Circle (after Outlaw Desk) instead of a tab of its own. Its pages (Promotions, Inactive, Milestones, Location of the Week, Bounty history, Health) are unchanged. /outlawos open toolkit and the officer tour open it there.
+
 ## 1.41.53
 
 ### The rest of the 50-suggestion list
