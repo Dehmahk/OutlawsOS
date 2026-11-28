@@ -110,6 +110,28 @@ local function state()
     return s
 end
 
+-- The ledger had the same line over and over: one deposit by one member at one time, 20 and 44 times
+-- over, which put hundreds of gold on the contributors list of a bank that held 44. Two equal lines in
+-- one hour can be real (the log gives whole hours), so two stay; any further copy is dropped.
+local sig
+local MAX_TWINS = 2
+local collapsedOnce = false
+local function collapseCopies(ledger)
+    local seen, drop = {}, 0
+    local kept = {}
+    for _, e in ipairs(ledger) do
+        local key = (e.k or 0) .. "|" .. (e.t or 0) .. "|" .. sig(e)
+        local n = (seen[key] or 0) + 1
+        seen[key] = n
+        if n <= MAX_TWINS then kept[#kept + 1] = e else drop = drop + 1 end
+    end
+    if drop > 0 then
+        for i = #ledger, 1, -1 do ledger[i] = nil end
+        for i, e in ipairs(kept) do ledger[i] = e end
+    end
+    return drop
+end
+
 function GuildBank:Store()
     local db = GuildOS.db.guildBank
     if not db then
@@ -121,6 +143,7 @@ function GuildBank:Store()
     -- repeats: started over once, refilled by the next bank read.
     if db.ledgerV ~= LEDGER_V then db.ledger, db.ledgerV, db.ledgerSince, db.lastRead = {}, LEDGER_V, now(), {} end
     db.ledger = db.ledger or {}
+    if not collapsedOnce then collapsedOnce = true; collapseCopies(db.ledger) end
     db.lastRead = db.lastRead or {}
     db.money = db.money or {}
     db.needs = db.needs or {}
@@ -389,7 +412,7 @@ local MONEY_TYPES = { deposit = "d", withdraw = "w", repair = "r", withdrawForTa
                       depositSummary = "s" }
 GuildBank.ITEM_TYPES, GuildBank.MONEY_TYPES = ITEM_TYPES, MONEY_TYPES
 
-local function sig(e)
+sig = function(e)
     return table.concat({ e.ty or "", e.n or "", e.id or 0, e.c or 0, e.g or 0, e.t2 or 0 }, "|")
 end
 GuildBank._sig = sig
@@ -474,6 +497,7 @@ function GuildBank:MergeStream(k, list)
         end
         table.insert(ledger, pos, { k = k, t = e.t, ty = e.ty, n = e.n, id = e.id, c = e.c, g = e.g, t2 = e.t2 })
     end
+    collapseCopies(ledger)
     while #ledger > LOG_KEEP do table.remove(ledger, 1) end
     return #new
 end

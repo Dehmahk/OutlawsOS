@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.45
+
+### Bank
+- Top contributors and the ledger no longer count the same line dozens of times. Some deposits were stored 20 to 44 times over, which put hundreds of gold on a bank that held 44. Any more than two identical lines at the same time are dropped, once on load and after each merge.
+
 ## 1.41.44
 
 ### Bank
