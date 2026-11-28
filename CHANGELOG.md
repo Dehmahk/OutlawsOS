@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.41.48
+
+### Trials
+- Sponsor: a trial that started on its own now names whoever invited the member, read from the guild's join log, instead of "Guild OS". When nobody is recorded it reads "Unclaimed", and an officer can click Claim (themselves) or Set sponsor (anyone) on the row. A named sponsor survives when two officers' copies of a trial merge.
+- Stale trials: a new member only becomes a trial if the addon first saw them within the trial length, so a late roster read or a lost baseline no longer puts the whole guild on trial. Close stale (with a days-overdue box) closes every trial that has waited that long past its end, after showing the count. Closed is its own status and changes nobody's rank.
+- The list: search by name; sort by days left, levels gained, last online, joined, activity or name; filter by Ready, In progress, Checklist met, class and level band. Column headers stay put, and the top line reads "Showing 32 of 450 trials". Rows are grouped (Ready to review, In progress, Decided/closed/left; decided is collapsed) and show 50 at a time with a Show more button.
+- Columns: Level (with the gain, or "offline" / "no data" instead of blank), Last on (red after 3 days), Joined (days), Sponsor, Due (days left, or +Nd overdue), a four-mark checklist (A OutlawOS, D Discord, L levels, O online; hover for what each means; D is ticked by an officer by hand), and an Activity count (dungeon clears, Bounty Board clears, Location of the Week). A row that meets the whole checklist is shaded green.
+- Buttons read Promote, Extend and Decline with hover text. Decline and Extend ask for an optional reason; every decision, with its reason, is written to the audit log (new Trial action filter). Extend gives 7 more days.
+- Bulk: tick rows (or Select ready), then Promote selected, Decline selected or Nudge selected. Nudge whispers what is still missing, in one message under 255 characters.
+- Undo last takes back the last action, one trial or a whole bulk or stale sweep, and the officers' copies follow. Open a row to see its comments, add one, and set the sponsor.
+
 ## 1.41.47
 
 ### Alts

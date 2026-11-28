@@ -449,10 +449,11 @@ local ACTION_LABELS = {
     info    = { txt = L["Info"],     color = "info" },
     join    = { txt = L["Joined"], color = "online" },
     leave   = { txt = L["Left"],   color = "offline" },
+    trial   = { txt = "Trial",     color = "info" },
 }
 
 -- Audit log filters and sorting. Everything is done on the list this client already holds.
-local LOG_ACTIONS = { "all", "promote", "demote", "kick", "join", "leave", "motd", "info" }
+local LOG_ACTIONS = { "all", "promote", "demote", "kick", "join", "leave", "trial", "motd", "info" }
 local LOG_PERIODS = { { "all", L["Any date"], nil }, { "day", L["Last 24 hours"], 86400 }, { "w", L["Last 7 days"], 7 * 86400 },
                       { "m", L["Last 30 days"], 30 * 86400 }, { "q", L["Last 90 days"], 90 * 86400 } }
 local LOG_SORTS = { { "new", L["Newest first"] }, { "old", L["Oldest first"] }, { "who", L["Person A-Z"] },

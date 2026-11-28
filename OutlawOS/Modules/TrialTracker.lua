@@ -21,6 +21,8 @@ TrialTracker.STATUS = {
     -- Written only by clients before #249, when their own end passed. Read as a trial nobody has
     -- decided yet: whether it is still running is worked out like any other's.
     EXPIRED  = "expired",
+    -- Closed by an officer without a decision (stale trials swept away); never touches a rank.
+    CLOSED   = "closed",
 }
 
 local DAY = 86400
@@ -36,6 +38,11 @@ TrialTracker.SETTLE_SECONDS = 60
 -- Who a trial started for a newcomer names as its sponsor: no officer vouched for them, and the same
 -- name on every client lets two officers' copies of one join meet as one (Merge).
 TrialTracker.AUTO_SPONSOR = "Guild OS"
+
+-- No officer vouched for the trial: the placeholder, or nothing at all.
+function TrialTracker.IsAutoSponsor(sponsor)
+    return sponsor == nil or sponsor == "" or sponsor == TrialTracker.AUTO_SPONSOR
+end
 
 -- Session state (Rule 6): `settled`, whether this login's settle window is over (nil until Arm's timer fires).
 local function session()
@@ -186,7 +193,7 @@ end
 
 -- When a trial ends: its start plus the guild's length. The record's own endDate is never read.
 function TrialTracker:EndOf(trial)
-    return (tonumber(trial.startDate) or 0) + self:GetDays() * DAY
+    return (tonumber(trial.startDate) or 0) + (self:GetDays() + (tonumber(trial.extraDays) or 0)) * DAY
 end
 
 -- Whether a trial waits for a decision: nobody made one, its end has passed, and its member is still here.
@@ -247,23 +254,233 @@ function TrialTracker:AddTrial(playerKey, sponsor)
     return true
 end
 
-function TrialTracker:UpdateStatus(playerKey, newStatus)
-    if not GuildOS:IsOfficer() then return end
-    local trial = GuildOS.db.trials[playerKey]
-    if not trial then return end
+----------------------------------------------------------------------
+-- Who invited them, and the history an officer can undo
+----------------------------------------------------------------------
+local function shortOf(key) return type(key) == "string" and (key:match("^([^-]+)") or key) or "" end
 
+local function normShort(name)
+    local RL = GuildOS.RosterLog
+    if RL and RL._NormShort then return RL:_NormShort(name) end
+    return name
+end
+
+-- Who invited this member, from the guild's join log (RosterLog fills a join's author when the
+-- inviter runs this addon, and officers share the log). Nil when nobody is recorded.
+function TrialTracker:InviterOf(playerKey)
+    local ev = GuildOS.db and GuildOS.db.rosterLog and GuildOS.db.rosterLog.events
+    if type(ev) ~= "table" then return nil end
+    local want = normShort(shortOf(playerKey))
+    for i = #ev, 1, -1 do
+        local e = ev[i]
+        if e.action == "join" and e.target == want and type(e.author) == "string" and e.author ~= "" then
+            return e.author
+        end
+    end
+    return nil
+end
+
+-- Fills the sponsor of every undecided trial that still names nobody, from the join log, in one pass.
+-- `quiet` skips the broadcast (the caller broadcasts). Returns how many it filled. At most once a minute.
+function TrialTracker:ResolveSponsors(quiet)
+    if not GuildOS:IsOfficer() or type(GuildOS.db.trials) ~= "table" then return 0 end
+    local st = session()
+    local t = GetServerTime()
+    if st.sponsorsAt and t - st.sponsorsAt < 60 then return 0 end
+    st.sponsorsAt = t
+    local ev = GuildOS.db.rosterLog and GuildOS.db.rosterLog.events
+    if type(ev) ~= "table" then return 0 end
+    local by = {}
+    for _, e in ipairs(ev) do
+        if e.action == "join" and type(e.author) == "string" and e.author ~= "" then by[e.target] = e.author end
+    end
+    local n = 0
+    for key, trial in pairs(GuildOS.db.trials) do
+        if type(trial) == "table" and self:IsUnresolved(trial) and self.IsAutoSponsor(trial.sponsor) then
+            local who = by[normShort(shortOf(key))]
+            if who then trial.sponsor, n = who, n + 1 end
+        end
+    end
+    if n > 0 and not quiet then self:BroadcastTrials() end
+    return n
+end
+
+local FIELDS = { "status", "resolvedDate", "resolvedBy", "resolveReason", "extraDays", "sponsor" }
+local HISTORY_MAX = 40
+
+local function snapshotOf(trial)
+    local s = {}
+    for _, f in ipairs(FIELDS) do s[f] = trial[f] end
+    return s
+end
+
+local function history()
+    local db = GuildOS.db
+    if type(db.trialHistory) ~= "table" then db.trialHistory = {} end
+    return db.trialHistory
+end
+
+-- One undoable action: `items` = { { key, prev } }, what the trials were before it.
+local function remember(kind, reason, items)
+    local h = history()
+    h[#h + 1] = { kind = kind, reason = reason, items = items, at = GetServerTime(),
+        by = GuildOS.Compat.PlayerName() }
+    while #h > HISTORY_MAX do table.remove(h, 1) end
+end
+
+-- The audit log (Management > Action log) carries every trial decision, with its reason.
+local function audit(key, text)
+    local RL = GuildOS.RosterLog
+    if RL and RL.Record then
+        GuildOS:SafeCall(RL.Record, RL, "trial", shortOf(key), GuildOS.Compat.PlayerName(), text)
+    end
+end
+
+local function cleanReason(reason)
+    if type(reason) ~= "string" then return nil end
+    reason = strtrim(reason)
+    if reason == "" then return nil end
+    return reason:sub(1, 80)
+end
+
+-- The status of one trial, without the broadcast: returns the undo item, or nil.
+local function applyStatus(self, key, newStatus, reason)
+    local trial = GuildOS.db.trials[key]
+    if type(trial) ~= "table" then return nil end
+    local prev = snapshotOf(trial)
     trial.status = newStatus
-    if newStatus == self.STATUS.APPROVED or newStatus == self.STATUS.DENIED then
+    trial.resolveReason = reason
+    trial.revertedAt = nil
+    if newStatus == self.STATUS.APPROVED or newStatus == self.STATUS.DENIED or newStatus == self.STATUS.CLOSED then
         trial.resolvedDate = GetServerTime()
         trial.resolvedBy = GuildOS.Compat.PlayerName()
     end
+    audit(key, string.format("%s%s", newStatus, reason and (": " .. reason) or ""))
+    return { key = key, prev = prev }
+end
+
+function TrialTracker:UpdateStatus(playerKey, newStatus, reason)
+    if not GuildOS:IsOfficer() then return end
+    reason = cleanReason(reason)
+    local item = applyStatus(self, playerKey, newStatus, reason)
+    if not item then return end
+    remember(newStatus, reason, { item })
     self:BroadcastTrials()
+    return true
+end
+
+-- Several trials in one action (bulk promote or decline, close stale): one undo, one broadcast.
+function TrialTracker:UpdateMany(keys, newStatus, reason)
+    if not GuildOS:IsOfficer() or type(keys) ~= "table" then return 0 end
+    reason = cleanReason(reason)
+    local items = {}
+    for _, key in ipairs(keys) do
+        local item = self:IsTrial(key) and applyStatus(self, key, newStatus, reason)
+        if item then items[#items + 1] = item end
+    end
+    if #items == 0 then return 0 end
+    remember(newStatus, reason, items)
+    self:BroadcastTrials()
+    return #items
+end
+
+-- More days for a trial that is close: its own, on top of the guild's length.
+function TrialTracker:Extend(playerKey, days, reason)
+    if not GuildOS:IsOfficer() then return false end
+    local trial = GuildOS.db.trials[playerKey]
+    if not self:IsUnresolved(trial) then return false end
+    days = tonumber(days) or 7
+    days = math.max(1, math.min(30, math.floor(days)))
+    reason = cleanReason(reason)
+    local prev = snapshotOf(trial)
+    trial.extraDays = (tonumber(trial.extraDays) or 0) + days
+    trial.revertedAt = nil
+    table.insert(trial.notes, {
+        text = string.format("Extended %d days%s", days, reason and (": " .. reason) or ""),
+        author = GuildOS.Compat.PlayerName(), timestamp = GetServerTime(),
+    })
+    audit(playerKey, string.format("extended %d days%s", days, reason and (": " .. reason) or ""))
+    remember("extended", reason, { { key = playerKey, prev = prev, note = true } })
+    self:BroadcastTrials()
+    return true
+end
+
+-- An officer claims a trial as theirs (or names who recruited the member).
+function TrialTracker:SetSponsor(playerKey, name)
+    if not GuildOS:IsOfficer() then return false end
+    local trial = GuildOS.db.trials[playerKey]
+    if type(trial) ~= "table" then return false end
+    name = cleanReason(name)
+    if not name then return false end
+    local prev = snapshotOf(trial)
+    trial.sponsor = name:sub(1, 24)
+    audit(playerKey, "sponsor: " .. trial.sponsor)
+    remember("sponsor", nil, { { key = playerKey, prev = prev } })
+    self:BroadcastTrials()
+    return true
+end
+
+-- The Discord tick an officer sets by hand: the addon cannot see who joined the Discord.
+function TrialTracker:SetDiscord(playerKey, on)
+    if not GuildOS:IsOfficer() then return false end
+    local trial = GuildOS.db.trials[playerKey]
+    if type(trial) ~= "table" then return false end
+    trial.discord = { on = on and true or false, at = GetServerTime() }
+    self:BroadcastTrials()
+    return true
+end
+
+function TrialTracker:HasDiscord(trial)
+    return type(trial) == "table" and type(trial.discord) == "table" and trial.discord.on == true
+end
+
+-- Whether the last action can be taken back, and what it was.
+function TrialTracker:LastAction()
+    local h = GuildOS.db and GuildOS.db.trialHistory
+    return type(h) == "table" and h[#h] or nil
+end
+
+-- Takes the last action back: every trial it touched returns to what it was. Returns the action.
+function TrialTracker:Undo()
+    if not GuildOS:IsOfficer() then return nil end
+    local h = history()
+    local act = table.remove(h)
+    if not act then return nil end
+    local now = GetServerTime()
+    for _, item in ipairs(act.items or {}) do
+        local trial = GuildOS.db.trials[item.key]
+        if type(trial) == "table" then
+            for _, f in ipairs(FIELDS) do trial[f] = item.prev[f] end
+            trial.revertedAt = now   -- newer than the decision, so the other officers' copies take it back too
+            if item.note and type(trial.notes) == "table" then trial.notes[#trial.notes] = nil end
+            audit(item.key, "undid " .. tostring(act.kind))
+        end
+    end
+    self:BroadcastTrials()
+    return act
+end
+
+-- Undecided trials of members still here that have waited `overdueDays` or more past their end.
+function TrialTracker:StaleList(overdueDays)
+    local now, out = GetServerTime(), {}
+    overdueDays = tonumber(overdueDays) or 0
+    for key, trial in pairs(GuildOS.db.trials or {}) do
+        if self:IsReady(trial, now) and now >= self:EndOf(trial) + overdueDays * DAY then out[#out + 1] = key end
+    end
+    table.sort(out)
+    return out
+end
+
+-- Closes them all without a decision, in one action. Returns how many.
+function TrialTracker:CloseStale(overdueDays, reason)
+    return self:UpdateMany(self:StaleList(overdueDays), self.STATUS.CLOSED, reason or "stale")
 end
 
 function TrialTracker:AddTrialNote(playerKey, text)
     if not GuildOS:IsOfficer() then return end
     local trial = GuildOS.db.trials[playerKey]
     if not trial then return end
+    if type(trial.notes) ~= "table" then trial.notes = {} end
 
     table.insert(trial.notes, {
         text = text,
@@ -365,6 +582,10 @@ function TrialTracker:MayAutoTrial(playerKey, onOfficerRank)
     if type(playerKey) ~= "string" or playerKey == "" or onOfficerRank then return false end
     if not GuildOS:IsOnGuildDB() then return false end
     if playerKey == GuildOS:GetPlayerKey(GuildOS.Compat.PlayerName()) then return false end
+    -- Known to this addon for longer than a trial lasts: they did not just join, so no trial starts
+    -- for them (a roster that was read late, or a baseline lost, must not put the whole guild on trial).
+    local seen = GuildOS.GetFirstSeen and GuildOS:GetFirstSeen(playerKey)
+    if seen and GetServerTime() - seen > self:GetDays() * DAY then return false end
     return GuildOS.db.trials[playerKey] == nil
 end
 
@@ -493,10 +714,11 @@ function TrialTracker:ScanRoster()
     local changed = markLeft(self, present, GetServerTime())
     for _, nc in ipairs(newcomers) do
         if self:MayAutoTrial(nc.key, nc.officer) then
-            newTrial(self, nc.key, self.AUTO_SPONSOR)
+            newTrial(self, nc.key, self:InviterOf(nc.key) or self.AUTO_SPONSOR)
             changed = true
         end
     end
+    if self:ResolveSponsors(true) > 0 then changed = true end
     if changed then self:BroadcastTrials() end
 end
 
@@ -643,14 +865,22 @@ function TrialTracker:Merge(existing, incoming)
         local keep, other = existing, incoming
         if (tonumber(incoming.startDate) or 0) < (tonumber(existing.startDate) or 0) then keep, other = incoming, existing end
         self:MergeNotes(keep, other)
+        -- Whoever named a sponsor, an extension, or a Discord tick keeps it, whichever copy started first.
+        if self.IsAutoSponsor(keep.sponsor) and not self.IsAutoSponsor(other.sponsor) then keep.sponsor = other.sponsor end
+        keep.extraDays = math.max(tonumber(keep.extraDays) or 0, tonumber(other.extraDays) or 0)
+        if keep.extraDays == 0 then keep.extraDays = nil end
+        local kd, od = keep.discord, other.discord
+        if type(od) == "table" and (type(kd) ~= "table" or (tonumber(od.at) or 0) > (tonumber(kd.at) or 0)) then keep.discord = od end
+        if (tonumber(other.revertedAt) or 0) > (tonumber(keep.revertedAt) or 0) then keep.revertedAt = other.revertedAt end
         if type(other.snapshots) == "table" and (type(keep.snapshots) ~= "table" or #other.snapshots > #keep.snapshots) then
             keep.snapshots = other.snapshots
         end
         return keep
     end
-    local function decided(t) return t.status == self.STATUS.APPROVED or t.status == self.STATUS.DENIED end
     local open, done = (eu and existing) or (iu and incoming), (eu and incoming) or (iu and existing)
-    if open and decided(done) and open.sponsor == self.AUTO_SPONSOR then
+    local function decided(t) return t.status == self.STATUS.APPROVED or t.status == self.STATUS.DENIED or t.status == self.STATUS.CLOSED end
+    if open and decided(done) and open.sponsor == self.AUTO_SPONSOR
+        and (tonumber(open.revertedAt) or 0) <= (tonumber(done.resolvedDate) or 0) then
         self:MergeNotes(done, open)
         return done
     end
@@ -659,6 +889,7 @@ function TrialTracker:Merge(existing, incoming)
         local last = type(t.notes) == "table" and t.notes[#t.notes]
         if type(last) == "table" and (tonumber(last.timestamp) or 0) > at then at = tonumber(last.timestamp) end
         if (tonumber(t.resolvedDate) or 0) > at then at = tonumber(t.resolvedDate) end
+        if (tonumber(t.revertedAt) or 0) > at then at = tonumber(t.revertedAt) end
         return at
     end
     local it, et = latest(incoming), latest(existing)
