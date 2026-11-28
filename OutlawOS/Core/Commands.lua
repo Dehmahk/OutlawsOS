@@ -6,8 +6,10 @@
 -- Primary slash command: /outlawos and /outlawos
 SLASH_GUILDOS1 = "/guildos"
 SLASH_GUILDOS2 = "/gos"
-SLASH_OUTLAWSOS1 = "/outlawsos"
-SLASH_OUTLAWOS1 = "/outlawos"
+-- A slash word works only under the key of the SlashCmdList entry that answers it, and the one entry here is
+-- GUILDOS: /outlawos and /outlawsos were registered under keys with no handler, so they did nothing.
+SLASH_GUILDOS3 = "/outlawos"
+SLASH_GUILDOS4 = "/outlawsos"
 
 
 local L = GuildOS.L

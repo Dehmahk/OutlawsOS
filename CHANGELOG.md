@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.55
+
+### Fixes
+- /outlawos (and /outlawsos) did nothing: the words were registered but no command answered them, so only /gos and /guildos worked. They now run every command, so /outlawos tour, /outlawos help and the rest all work.
+
 ## 1.41.54
 
 ### Toolkit moved into Inner Circle
