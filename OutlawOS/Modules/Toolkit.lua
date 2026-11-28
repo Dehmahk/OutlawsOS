@@ -555,6 +555,66 @@ function Toolkit.Ago(ts)
 end
 
 ----------------------------------------------------------------------
+-- The Outlaw record on a member's card (#10): a few lines from what the guild tools already keep
+----------------------------------------------------------------------
+function Toolkit:Record(name, level)
+    local E = eko()
+    name = short(name)
+    if not (E and name) then return nil end
+    local lines = {}
+    local joined = E.JoinedAt and E:JoinedAt(name)
+    if joined then
+        local days = math.floor((now() - joined) / DAY)
+        lines[#lines + 1] = string.format(L["In the guild since %s (%d days)"], date("%b %d, %Y", joined), days)
+    end
+    local first = E.FirstLevel and level and E:FirstLevel(name, level)
+    if first and level and level > first then
+        lines[#lines + 1] = string.format(L["Level %d when first seen, %d now"], first, level)
+    end
+    local score, st = 0, nil
+    if E.Notoriety then score, st = E:Notoriety(name, level or 0) end
+    local clears = st and st.clears or (E.DungeonClears and E:DungeonClears(name)) or 0
+    local finds = E.LotwFinds and E:LotwFinds(name) or 0
+    local bounty = E.BountyDoneBy and E:BountyDoneBy(name) or 0
+    lines[#lines + 1] = string.format(L["Dungeon clears: %d  |  Bounty clears this week: %d  |  Location of the Week finds: %d"], clears, bounty, finds)
+    if score and score > 0 then
+        lines[#lines + 1] = string.format(L["Notoriety %d"], score)
+    end
+    if GuildOS:IsOfficer() then
+        for _, e in ipairs(self:PromotionQueue()) do
+            if e.name == name then
+                lines[#lines + 1] = "|cff66dd66" .. L["Ready for promotion: "] .. table.concat(e.why, ", ") .. "|r"
+                break
+            end
+        end
+    end
+    return lines
+end
+
+----------------------------------------------------------------------
+-- One player's characters side by side (#39): level, class and professions of a main and its alts
+----------------------------------------------------------------------
+function Toolkit:AltOverview(key)
+    local keys = GuildOS.GetLinkedChars and GuildOS:GetLinkedChars(key) or {}
+    if #keys < 2 then return nil end
+    local out = {}
+    for _, k in ipairs(keys) do
+        local name = short(k)
+        local rec = GuildOS.GetMemberRecord and GuildOS:GetMemberRecord(name)
+        local stored = GuildOS.db and GuildOS.db.members and GuildOS.db.members[k] or {}
+        local profs = {}
+        for _, p in ipairs((rec and rec.professions) or stored.professions or {}) do
+            profs[#profs + 1] = p.rank and string.format("%s %d", L[p.name] or p.name, p.rank) or (L[p.name] or p.name)
+        end
+        out[#out + 1] = { key = k, name = name, class = (rec and rec.class) or stored.class,
+            level = (rec and rec.level) or stored.level or 0, online = rec and rec.isOnline,
+            here = rec ~= nil, profs = #profs > 0 and table.concat(profs, ", ") or "" }
+    end
+    table.sort(out, function(a, b) if a.level ~= b.level then return a.level > b.level end return a.name < b.name end)
+    return out
+end
+
+----------------------------------------------------------------------
 -- Login: milestones today, the board remembered, this week's LotW kept
 ----------------------------------------------------------------------
 local ev = CreateFrame("Frame")

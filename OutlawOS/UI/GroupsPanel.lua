@@ -273,6 +273,14 @@ local function rememberTiming(act, ttl, start, need, note)
     local spots = {}
     for _, k in ipairs(LETTERS) do spots[k] = need[k] or 0 end
     prefs.perAct[act] = { ttl = ttl, start = start, need = spots, note = note ~= "" and note or nil }
+    -- The last few groups formed, newest first (#34): "Again" re-forms the newest in one click.
+    local hist = prefs.history or {}
+    prefs.history = hist
+    for i = #hist, 1, -1 do
+        if hist[i].act == act then table.remove(hist, i) end
+    end
+    table.insert(hist, 1, { act = act, ttl = ttl, start = start, need = spots, note = note ~= "" and note or nil, ts = GetServerTime() })
+    for i = #hist, 6, -1 do hist[i] = nil end
 end
 
 local function buildComposer()
@@ -1537,6 +1545,21 @@ function GuildOS:CreateGroupsPanel(parent)
         st.sound = not st.sound
         paint()
     end)
+    -- Again (#34): the group I last formed, listed again with the same spots, timing and note.
+    local againBtn = UI:CreateButton(actions, "", 130, 26)
+    againBtn:SetPoint("RIGHT", soundBtn, "LEFT", -6, 0)
+    againBtn:SetScript("OnClick", function()
+        local h = (GuildOS.db.lfgPrefs.history or {})[1]
+        if not h then return end
+        local ok, why = G:Create(h.act, h.need, h.note, h.ttl, B:Pref("postToGuild") and true or false, h.start)
+        if not ok then
+            GuildOS:Print(why or L["Could not list the group."])
+        else
+            GuildOS:Print(string.format(L["Listed %s again."], B:ActivityName(h.act)))
+        end
+        paint()
+    end)
+    UI:AddTooltip(againBtn, L["Form the same group again"], { L["Lists the last group you formed with the same spots, timing and note. Right after, you can still change it from My group."] })
     UI:AddTooltip(soundBtn, L["Group sound"], { L["The chime when a group or a request shows up."] })
 
     -- The scroll child stops UI.SCROLL_GUTTER short of the frame (BindScrollChildWidth), so the frame
@@ -3169,6 +3192,13 @@ function GuildOS:CreateGroupsPanel(parent)
         seekBtn.label:SetText(B:Mine() and L["Stop looking"] or L["I am looking..."])
         soundBtn.label:SetText(GuildOS.GroupToastState().sound ~= false and L["Sound: On"] or L["Sound: Off"])
         groupBtn.label:SetText(G:Mine() and L["My group"] or L["+ Form a group"])
+        local lastGroup = (GuildOS.db.lfgPrefs.history or {})[1]
+        if lastGroup and not G:Mine() then
+            againBtn.label:SetText(L["Again: "] .. string.sub(B:ActivityName(lastGroup.act) or "", 1, 14))
+            againBtn:Show()
+        else
+            againBtn:Hide()
+        end
         if composer and composer:IsShown() then composer.Repaint() end
     end
 

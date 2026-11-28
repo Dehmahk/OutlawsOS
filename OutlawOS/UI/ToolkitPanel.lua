@@ -252,6 +252,15 @@ function GuildOS:CreateToolkitPanel(parent)
             b:ClearAllPoints()
             b:SetPoint("RIGHT", row, "RIGHT", x, 0)
             b:SetScript("OnClick", def.fn)
+            -- A tooltip for an icon-like button (#49); a pooled button keeps none it was not given.
+            b.tip = def.tip
+            b:SetScript("OnEnter", function(self)
+                if not self.tip then return end
+                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                GameTooltip:AddLine(self.tip, 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
             UI:SetSelected(b, def.selected and true or false)
             if def.disabled then b:Disable() else b:Enable() end
             b:Show()
@@ -409,15 +418,17 @@ function GuildOS:CreateToolkitPanel(parent)
                     for _, c in ipairs(T.CHECKS) do
                         local flag, name = c[1], c[2]
                         buttons[#buttons + 1] = { text = name:sub(1, 1), w = 24, selected = e[flag], disabled = not officer,
+                            tip = (e[flag] and L["Checked: "] or L["Tick when checked: "]) .. name,
                             fn = function() T:SetFlag(e.key, flag, not e[flag]); paint() end }
                     end
                     buttons[#buttons + 1] = { text = e.mailed and L["Mailed"] or L["Mail"], w = 62, selected = e.mailed,
+                        tip = L["Mark the prize as mailed, so it leaves the list of prizes still to mail."],
                         disabled = not officer or e.prize == "",
                         fn = function() T:SetFlag(e.key, "mailed", not e.mailed); paint() end }
                     tableRow(cols, { e.name, e.tier:sub(1, 1):upper() .. e.tier:sub(2), tostring(e.place), e.prize,
                         #missing == 0 and ("|cff66dd66" .. L["complete"] .. "|r") or ("|cffFFB347" .. table.concat(missing, ", ") .. "|r") }, buttons)
                 end
-                line(L["S = screenshot, L = location, R... see the Missing column; the right-most button marks the prize mailed."])
+                line(L["Each letter is a check (hover to see which); the right-most button marks the prize mailed."])
             end
         end
 

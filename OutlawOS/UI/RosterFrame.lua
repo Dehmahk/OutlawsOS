@@ -17,6 +17,28 @@ local function SaveOfficerNote(data, text)
     end
 end
 
+GuildOS.Dialogs["GUILDOS_BULK_NOTE"] = {
+    text = L["Officer note for %s members"],
+    button1 = L["Save"], button2 = CANCEL,
+    hasEditBox = true, maxLetters = 200,
+    OnShow = function(self)
+        local box = GuildOS.Compat.PopupEditBox(self)
+        if box then box:SetText(""); box:SetFocus() end
+    end,
+    OnAccept = function(self)
+        local box = GuildOS.Compat.PopupEditBox(self)
+        local text = box and strtrim(box:GetText() or "") or ""
+        if text == "" or not GuildOS.OfficerNotes then return end
+        local n = 0
+        for key in pairs(GuildOS.bulkNoteTargets or {}) do
+            if GuildOS.OfficerNotes:AddNote(key, text) then n = n + 1 end
+        end
+        GuildOS:Print(string.format(L["Note added for %d members."], n))
+        GuildOS:RefreshRosterUI()
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+
 GuildOS.Dialogs["GUILDOS_OFFICER_NOTE"] = {
     text = L["Officer note for %s"],
     button1 = L["Save"], button2 = CANCEL,
@@ -814,11 +836,18 @@ function GuildOS:CreateRosterPanel(parent, host)
                 host:RefreshRoster()
             end)
 
+            -- What the column is and what a click does (#49).
             btn:SetScript("OnEnter", function(self)
                 self.text:SetTextColor(C.white.r, C.white.g, C.white.b)
+                GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+                GameTooltip:AddLine(col.name or col.label or "", C.gold.r, C.gold.g, C.gold.b)
+                GameTooltip:AddLine(L["Click to sort by this column; click again to flip the order."], 1, 1, 1, true)
+                GameTooltip:AddLine(L["Right-click to choose which columns show."], C.textSoft.r, C.textSoft.g, C.textSoft.b, true)
+                GameTooltip:Show()
             end)
             btn:SetScript("OnLeave", function(self)
                 self.text:SetTextColor(C.label.r, C.label.g, C.label.b)
+                GameTooltip:Hide()
             end)
 
             host.headerButtons[col.key] = btn
@@ -843,6 +872,67 @@ function GuildOS:CreateRosterPanel(parent, host)
     host.scrollFrame = scrollFrame
     host.rows = {}
     host.visibleRows = 0
+
+    -- Bulk actions (#14): Ctrl-click rows to pick several members, then act on them together.
+    host.bulk, host.bulkCount = {}, 0
+    local bulkBar = CreateFrame("Frame", nil, rosterContainer, "BackdropTemplate")
+    bulkBar:SetHeight(30)
+    bulkBar:SetPoint("BOTTOMLEFT", 6, 6)
+    bulkBar:SetPoint("BOTTOMRIGHT", -24, 6)
+    bulkBar:SetFrameLevel(rosterContainer:GetFrameLevel() + 20)
+    bulkBar:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+    bulkBar:SetBackdropColor(C.popup.r, C.popup.g, C.popup.b, 0.97)
+    bulkBar:SetBackdropBorderColor(C.gold.r, C.gold.g, C.gold.b, 0.9)
+    bulkBar:Hide()
+    local bulkText = UI:CreateText(bulkBar, "", 11, C.text.r, C.text.g, C.text.b)
+    bulkText:SetPoint("LEFT", 10, 0)
+    local function bulkNames()
+        local names = {}
+        for _, name in pairs(host.bulk) do names[#names + 1] = name end
+        table.sort(names)
+        return names
+    end
+    local function bulkBtn(label, w, fn)
+        local b = UI:CreateButton(bulkBar, label, w, 22)
+        b:SetScript("OnClick", fn)
+        return b
+    end
+    local bClear = bulkBtn(L["Clear"], 56, function() host:ClearBulk() end)
+    bClear:SetPoint("RIGHT", -6, 0)
+    local bNote = bulkBtn(L["Add a note to all"], 120, function()
+        GuildOS.bulkNoteTargets = {}
+        for key, name in pairs(host.bulk) do GuildOS.bulkNoteTargets[key] = name end
+        GuildOS:ShowDialog("GUILDOS_BULK_NOTE", host.bulkCount)
+    end)
+    bNote:SetPoint("RIGHT", bClear, "LEFT", -4, 0)
+    local bWhisper = bulkBtn(L["Whisper first"], 96, function()
+        local names = bulkNames()
+        if names[1] then ChatFrame_OpenChat("/w " .. GuildOS:WhisperTarget(names[1]) .. " ") end
+    end)
+    bWhisper:SetPoint("RIGHT", bNote, "LEFT", -4, 0)
+    local bCopy = bulkBtn(L["Copy names"], 90, function()
+        GuildOS:ShowExportPopup(L["Selected members"], table.concat(bulkNames(), ", "), 160)
+    end)
+    bCopy:SetPoint("RIGHT", bWhisper, "LEFT", -4, 0)
+    function host:RefreshBulkBar()
+        bulkText:SetText(string.format(L["%d selected (Ctrl-click rows to add or remove)"], self.bulkCount))
+        bulkBar:SetShown(self.bulkCount > 0)
+        if self.UpdateRows then self:UpdateRows() end
+    end
+    function host:ToggleBulk(data)
+        if self.bulk[data.key] then
+            self.bulk[data.key] = nil
+            self.bulkCount = self.bulkCount - 1
+        else
+            self.bulk[data.key] = data.name
+            self.bulkCount = self.bulkCount + 1
+        end
+        self:RefreshBulkBar()
+    end
+    function host:ClearBulk()
+        self.bulk, self.bulkCount = {}, 0
+        self:RefreshBulkBar()
+    end
 
     -- Rows are pooled and grown on demand: how many exist depends on how
     -- tall the window is right now, which changes while the grip is dragged.
@@ -1596,7 +1686,7 @@ end
 -- One fill per state, the sketch's (#377): the table's well, panel under the cursor, popup for the
 -- selected member, who also gets the gold edge. A selected row stays popup under the cursor.
 local function PaintRow(row)
-    local c = (row.selected and C.popup) or (row.hovered and C.panel) or C.well
+    local c = (row.selected and C.popup) or (row.bulked and C.popup) or (row.hovered and C.panel) or C.well
     row:SetBackdropColor(c.r, c.g, c.b, 1)
     row.selMark:SetShown(row.selected == true)
 end
@@ -1761,6 +1851,8 @@ function CreateRosterRow(parent, rowIndex, uid, host)
         if not self.memberData then return end
         if button == "RightButton" then
             GuildOS:ShowMemberContextMenu(self, self.memberData)
+        elseif IsControlKeyDown and IsControlKeyDown() and self.host and self.host.ToggleBulk and GuildOS:IsOfficer() then
+            self.host:ToggleBulk(self.memberData)
         else
             GuildOS:ShowMemberDetail(self.memberData)
             if self.host and self.host.SelectMember then self.host:SelectMember(self.memberData.key) end
@@ -1780,6 +1872,7 @@ function UpdateRosterRow(row, data)
     -- selected one is read from the member each time, never left on the row.
     local host = row.host
     row.selected = host ~= nil and host.selectedKey ~= nil and host.selectedKey == data.key
+    row.bulked = host ~= nil and host.bulk ~= nil and host.bulk[data.key] ~= nil
     PaintRow(row)
 
     -- Grayscale helper for offline members

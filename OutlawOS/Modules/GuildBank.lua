@@ -1016,6 +1016,40 @@ function GuildBank:NeedRows()
     return rows
 end
 
+-- Low stock (#38): once a day, an officer is told what the bank holds less than its needs ask for.
+-- Quiet when nothing is short, when no bank picture has been read yet, or when it was said today.
+function GuildBank:LowStockAlert(force)
+    if not GuildOS:IsOfficer() then return end
+    local store = self:Store()
+    if not store.needs or next(store.needs) == nil then return end
+    if not self:Newest() or self:Newest() == 0 then return end
+    local day = date("%Y%m%d", now())
+    if not force and store.alertDay == day then return end
+    local short, shown = {}, 0
+    for _, r in ipairs(self:NeedRows()) do
+        if r.have < r.n then short[#short + 1] = r end
+    end
+    store.alertDay = day
+    if #short == 0 then
+        if force then GuildOS:Print(L["The bank holds everything it needs."]) end
+        return
+    end
+    GuildOS:Print(string.format(L["The bank is short of %d item(s) it needs:"], #short))
+    for _, r in ipairs(short) do
+        shown = shown + 1
+        if shown > 5 then break end
+        local name = self:LinkOf(r.id) or select(1, GuildOS.Compat.ItemDetails(r.id)) or ("item:" .. r.id)
+        GuildOS:Print(string.format("  %s: %d of %d", name, r.have, r.n))
+    end
+    if #short > 5 then GuildOS:Print(string.format(L["  ... and %d more. /outlawos bank need lists them all."], #short - 5)) end
+end
+
+local lowEv = CreateFrame("Frame")
+lowEv:RegisterEvent("PLAYER_LOGIN")
+lowEv:SetScript("OnEvent", function()
+    C_Timer.After(100, function() GuildOS:SafeCall(function() GuildBank:LowStockAlert() end) end)
+end)
+
 -- What is missing, one line per item: "12x [Flask of …]", for the chat or a shopping list.
 function GuildBank:ShoppingList()
     local lines = {}
@@ -1716,6 +1750,7 @@ function GuildBank:HandleCommand(args)
         GuildOS:Print(L["Asked the guild for the bank."])
     elseif verb == "need" then
         for _, line in ipairs(self:ShoppingList()) do GuildOS:Print(line) end
+        self:LowStockAlert(true)
     elseif GuildOS.UI and GuildOS.UI.OpenWindow then
         GuildOS.UI:OpenWindow("bank")
     end

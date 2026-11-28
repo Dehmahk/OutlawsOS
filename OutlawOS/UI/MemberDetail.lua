@@ -331,6 +331,30 @@ function PopulateDetail(frame, data)
     end
 
     ----------------------------------------------------------------
+    -- Section: the Outlaw record (#10): join date, clears, finds, notoriety, promotion readiness
+    ----------------------------------------------------------------
+    if GuildOS.Toolkit then
+        local okR, recLines = pcall(GuildOS.Toolkit.Record, GuildOS.Toolkit, data.name, data.level)
+        if okR and recLines and #recLines > 0 then
+            yOff = yOff - 6
+            yOff = CreateSectionHeader(child, L["OUTLAW RECORD"], yOff, contentWidth)
+            for _, text in ipairs(recLines) do
+                local fs = _pFS(child)
+                GuildOS:ApplyFont(fs, 10)
+                fs:SetPoint("TOPLEFT", 15, yOff - 2)
+                fs:SetWidth(contentWidth - 30)
+                fs:SetJustifyH("LEFT")
+                fs:SetWordWrap(true)
+                fs:SetTextColor(C.silver.r, C.silver.g, C.silver.b)
+                fs:SetText(text)
+                fs:Show()
+                yOff = yOff - (fs:GetStringHeight() + 4)
+            end
+            yOff = yOff - 4
+        end
+    end
+
+    ----------------------------------------------------------------
     -- Section: Trial Status (officer only)
     ----------------------------------------------------------------
     ----------------------------------------------------------------
@@ -932,6 +956,29 @@ function PopulateDetail(frame, data)
     ----------------------------------------------------------------
     local myKey = GuildOS:GetPlayerKey(GuildOS.Compat.PlayerName(), GetRealmName())
     local isSelfManage = (playerKey == myKey)
+    if (GuildOS:IsOfficer() or isSelfManage) and GuildOS.Toolkit then
+        local okA, alts = pcall(GuildOS.Toolkit.AltOverview, GuildOS.Toolkit, playerKey)
+        if okA and alts then
+            yOff = yOff - 10
+            yOff = CreateSectionHeader(child, L["ALL CHARACTERS"] .. "  --  " .. #alts, yOff, contentWidth)
+            yOff = yOff - 3
+            for _, a in ipairs(alts) do
+                local fs = _pFS(child)
+                GuildOS:ApplyFont(fs, 10)
+                fs:SetPoint("TOPLEFT", 15, yOff - 2)
+                fs:SetWidth(contentWidth - 30)
+                fs:SetJustifyH("LEFT")
+                fs:SetWordWrap(true)
+                local hex = GuildOS:GetClassColorHex(a.class or "")
+                fs:SetTextColor(C.silver.r, C.silver.g, C.silver.b)
+                fs:SetText(string.format("|cff%s%s|r  %d%s%s", hex, a.name, a.level or 0,
+                    a.online and "  |cff66dd66on|r" or (a.here and "" or "  |cff888888not in guild|r"),
+                    a.profs ~= "" and ("  |  " .. a.profs) or ""))
+                fs:Show()
+                yOff = yOff - (fs:GetStringHeight() + 4)
+            end
+        end
+    end
     if GuildOS:IsOfficer() or isSelfManage then
         yOff = yOff - 10
         local linkedKeys = GuildOS:GetLinkedChars(playerKey)

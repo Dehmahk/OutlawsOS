@@ -67,6 +67,7 @@ local function printHelp()
     helpLine("/outlawos avail",         L["List yourself as available for a group"])
     helpLine("/outlawos signup <core>", L["Sign up for a raid core"])
     helpLine("/outlawos mentions",      L["Name mention alerts"])
+    helpLine("/outlawos tour",          L["A short tour of the officer screens"])
     helpLine("/outlawos myalts",        L["Detect and link your own alts"])
     if GuildOS.AttunementTracker then  -- TBC content (ADR-0014)
         helpLine("/outlawos attune",    L["Your attunement progress"])
@@ -206,6 +207,8 @@ local function handleCommand(msg)
         GuildOS:CollectMyDataNow()
     elseif msg == "selftest" then
         if GuildOS.SelfTest then GuildOS.SelfTest:Run() end
+    elseif msg == "tour" then
+        GuildOS:ShowOfficerTour()
     elseif msg == "myalts" then
         if GuildOS.AltAutoDetect then GuildOS.AltAutoDetect:PromptNow() end
     elseif msg == "sync" then

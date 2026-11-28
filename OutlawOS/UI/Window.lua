@@ -938,6 +938,36 @@ local function createWindow()
 
     table.insert(UISpecialFrames, NAME)   -- ESC closes it
 
+    -- Keyboard (#46): Ctrl+Right / Ctrl+Left move through the tabs, Ctrl+F searches the roster. Every other key
+    -- goes on to the game, so movement and bindings keep working with the window open.
+    if f.EnableKeyboard and f.SetPropagateKeyboardInput then
+        f:EnableKeyboard(true)
+        f:SetPropagateKeyboardInput(true)
+        f:SetScript("OnKeyDown", function(self, key)
+            local ctrl = IsControlKeyDown and IsControlKeyDown()
+            local handled = false
+            if ctrl and (key == "RIGHT" or key == "LEFT") then
+                local list = {}
+                for _, tab in ipairs(self.tabs) do
+                    if allowed(tab.key) then list[#list + 1] = tab.key end
+                end
+                local at
+                for i, k in ipairs(list) do if k == self.activeTab then at = i end end
+                if at and #list > 1 then
+                    local nextAt = key == "RIGHT" and (at % #list + 1) or ((at - 2) % #list + 1)
+                    handled = self:SetActiveTab(list[nextAt], true)
+                end
+            elseif ctrl and key == "F" then
+                if self:SetActiveTab("roster", true) then
+                    local box = self.searchBox
+                    if box and box.SetFocus then box:SetFocus() end
+                    handled = true
+                end
+            end
+            self:SetPropagateKeyboardInput(not handled)
+        end)
+    end
+
     local saved = store().tab
     if not (saved and f:SetActiveTab(saved)) then f:UpdateTabVisibility() end
     -- EKO patch: the Outlaw look (UI/EKO.lua)

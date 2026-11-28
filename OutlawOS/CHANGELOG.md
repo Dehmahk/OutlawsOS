@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.41.53
+
+### The rest of the 50-suggestion list
+- Member card: an OUTLAW RECORD section (in the guild since, level then and now, dungeon clears, Bounty clears, Location of the Week finds, notoriety, ready for promotion) and an ALL CHARACTERS section listing a player's main and alts with level, class and professions.
+- The Ledger: Ctrl-click rows to select several members, then Copy names, Whisper first, Add a note to all, or Clear. Column headers explain themselves on hover.
+- Calendar: when the realm's clock differs from yours, the event time shows the server time beside it.
+- Groups: an Again button lists the last group you formed (spots, timing, note) in one click.
+- Guild bank: once a day an officer is told which needed items the bank is short of; /outlawos bank need lists them with the alert.
+- Keyboard: Ctrl+Right / Ctrl+Left move between tabs, Ctrl+F jumps to the Ledger search; other keys pass through to the game.
+- Settings: a search box finds a setting by its words and opens its page. Compact mode (Interface) shrinks the window to 85% and puts back your scale when turned off.
+- Officer tour: /outlawos tour (or Settings > Data and support > Officer tour) walks through the officer screens, each step opens the screen. Officers are told once in chat that it exists.
+- Toolkit: tooltips on the Location of the Week check buttons.
+
 ## 1.41.52
 
 ### New Toolkit tab (officers)

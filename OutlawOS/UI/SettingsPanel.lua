@@ -81,6 +81,26 @@ end
 local Form = {}
 Form.__index = Form
 
+-- Settings search (#47): every title and label a page draws is noted as the page is built, so the box
+-- on top can find a setting by its words and open the page it lives on.
+local INDEX = {}
+function Form:Index(...)
+    local key = self.opts and self.opts.key
+    if not key then return end
+    local list = INDEX[key]
+    if not list then list = { seen = {} }; INDEX[key] = list end
+    for i = 1, select("#", ...) do
+        local text = select(i, ...)
+        if type(text) == "string" and text ~= "" then
+            text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            if not list.seen[text] then
+                list.seen[text] = true
+                list[#list + 1] = text
+            end
+        end
+    end
+end
+
 local function newForm(content, opts)
     return setmetatable({ content = content, rows = {}, syncs = {}, opts = opts or {} }, Form)
 end
@@ -206,6 +226,7 @@ end
 -- title's font role), anchor (a name the page can jump to), toggle, isCollapsed and group: a header button
 -- folds the section's rows; group.collapsed says when they are folded.
 function Form:Section(title, shown, opts)
+    self:Index(title)
     opts = opts or {}
     if #self.rows > 0 then
         self:Row(UI:CreateSeparator(self.content), { gap = 20, wide = true, h = 1, shown = shown, rule = true })
@@ -238,6 +259,7 @@ end
 
 -- A sub-heading inside a section: gold, one line.
 function Form:Subhead(text, opts)
+    self:Index(text)
     opts = opts or {}
     local fs = UI:CreateText(self.content, text, 12, C.gold.r, C.gold.g, C.gold.b)
     fs:SetJustifyH("LEFT")
@@ -258,6 +280,7 @@ end
 -- A checkbox, its explanation under the label. `set` gets true or false; the page re-syncs after it,
 -- so a sub-option greys out with its parent. opts: indent, enabled (a function), shown.
 function Form:Check(label, desc, get, set, opts)
+    self:Index(label, desc)
     opts = opts or {}
     local indent = opts.indent or 0
     local f = UI:CreateCheckbox(self.content, label, 18)
@@ -290,6 +313,7 @@ function Form:Buttons(list, opts)
     holder:SetSize(1, 26)
     local btns = {}
     for _, spec in ipairs(list) do
+        self:Index(spec[1])
         local b = UI:CreateButton(holder, spec[1], spec.w or 150, 26)
         if spec.variant then UI:SetButtonVariant(b, spec.variant) end
         b:SetScript("OnClick", spec[2])
@@ -314,6 +338,7 @@ end
 
 -- One test or tool: its button, and what it does beside it on one line.
 function Form:Action(label, desc, onClick)
+    self:Index(label, desc)
     local holder = CreateFrame("Frame", nil, self.content)
     holder:SetSize(1, 26)
     local b = UI:CreateButton(holder, label, 200, 26)
@@ -331,6 +356,7 @@ end
 -- A box with a label before it and a Save button after it (UI:AttachSaveButton). The border turns gold
 -- while it has the keyboard. opts: w, max, numeric, get (fills it), save(box), saveText, hint, indent.
 function Form:Field(label, opts)
+    self:Index(label)
     local holder = CreateFrame("Frame", nil, self.content)
     holder:SetSize(1, 24)
     local lbl = UI:CreateText(holder, label, 12, C.text.r, C.text.g, C.text.b)
@@ -430,6 +456,7 @@ end
 
 -- A rule a member reads: its label, then its value, on one line.
 function Form:Value(label, value, opts)
+    self:Index(label)
     opts = opts or {}
     local holder = CreateFrame("Frame", nil, self.content)
     holder:SetSize(1, 18)
@@ -523,7 +550,8 @@ PAGES.profile = function(F)
     end
 
     F:Section(L["Getting started"])
-    F:Buttons({ { L["Show welcome again"], function() if GuildOS.ShowOnboarding then GuildOS:ShowOnboarding() end end, w = 170 } })
+    F:Buttons({ { L["Show welcome again"], function() if GuildOS.ShowOnboarding then GuildOS:ShowOnboarding() end end, w = 170 },
+        { L["Officer tour"], function() if GuildOS.ShowOfficerTour then GuildOS:ShowOfficerTour() end end, w = 130 } })
     F:Note(L["Replay the first-run intro"], { gap = 6 })
 end
 
@@ -587,6 +615,25 @@ PAGES.interface = function(F)
         scale:SetWidth(math.max(100, math.min(200, w - lw - 8 - 40)))
         return 34
     end })
+
+    -- Compact mode (#48): the window at 85% so more fits on a small screen; turning it off returns the scale you had.
+    F:Buttons({ { L["Compact mode"], function()
+        local cur = GuildOS:GetSetting("uiScale") or 1
+        if GuildOS:GetSetting("compactBefore") then
+            GuildOS:SetSetting("uiScale", GuildOS:GetSetting("compactBefore"))
+            GuildOS:SetSetting("compactBefore", nil)
+        else
+            GuildOS:SetSetting("compactBefore", cur)
+            GuildOS:SetSetting("uiScale", 0.85)
+        end
+        UI:ApplyScale()
+        F:Refresh()
+    end, w = 150 } }, { gap = 4 })
+    F:Note(L["Shrinks the window to 85% of its size, or puts back the scale you had. The slider above sets any size."], { gap = 4 })
+    F:Sync(function()
+        local slider = _G["GuildOSScaleSlider"]
+        if slider then slider:SetValue(GuildOS:GetSetting("uiScale") or 1) end
+    end)
 
     -- The interface style (issue #122), where the client draws more than one.
     local styleRow = CreateFrame("Frame", nil, F.content)
@@ -1792,7 +1839,7 @@ function GuildOS:RefreshSettingsPanel(content, key)
             for _, child in pairs({ content:GetChildren() }) do child:Hide() end
             for _, region in pairs({ content:GetRegions() }) do region:Hide() end
         end
-        F = newForm(content, { bright = key == "rules" })
+        F = newForm(content, { bright = key == "rules", key = key })
         PAGES[key](F, isOfficer)
         content.__settingsForm, content.__settingsShape = F, shape
     end
@@ -1827,6 +1874,81 @@ function GuildOS:CreateSettingsPanel(parent, _mainFrame)
     strip:Hide()
 
     local tabs, tabList = {}, {}
+    local SEARCH_W = 170
+    local searchBox = UI:CreateInput(parent, SEARCH_W, 22, { max = 30, placeholder = L["Search settings"] })
+    searchBox:SetPoint("TOPRIGHT", -12, -10)
+    local results = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    results:SetPoint("TOPRIGHT", searchBox, "BOTTOMRIGHT", 0, -2)
+    results:SetSize(380, 20)
+    results:SetFrameStrata("DIALOG")
+    results:SetBackdrop({ bgFile = WHITE8, edgeFile = WHITE8, edgeSize = 1 })
+    results:SetBackdropColor(C.popup.r, C.popup.g, C.popup.b, 0.98)
+    results:SetBackdropBorderColor(C.line.r, C.line.g, C.line.b, 1)
+    results:Hide()
+    local resultRows = {}
+    local RESULTS_MAX = 8
+    local selectSub
+    local function pageLabel(key)
+        for _, s2 in ipairs(SUBS) do if s2.key == key then return s2.label end end
+        return key
+    end
+    local function runSearch(text)
+        text = (text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+        for _, r in ipairs(resultRows) do r:Hide() end
+        if #text < 2 then results:Hide(); return end
+        -- A page is indexed once it has been built: build the rest, once, so the search covers all of them.
+        for _, s2 in ipairs(SUBS) do
+            local info = parent.subPanels[s2.key]
+            if info and not INDEX[s2.key] then
+                GuildOS:SafeCall(function() info.form = GuildOS:RefreshSettingsPanel(info.content, s2.key) end)
+            end
+        end
+        local found = {}
+        for _, s2 in ipairs(SUBS) do
+            local list = INDEX[s2.key]
+            for _, line in ipairs(list or {}) do
+                if line:lower():find(text, 1, true) then
+                    found[#found + 1] = { key = s2.key, text = line }
+                    if #found >= RESULTS_MAX then break end
+                end
+            end
+            if #found >= RESULTS_MAX then break end
+        end
+        for i, hit in ipairs(found) do
+            local row = resultRows[i]
+            if not row then
+                row = UI:CreateButton(results, "", 370, 20)
+                row:SetPoint("TOPLEFT", 5, -5 - (i - 1) * 22)
+                row.label:SetJustifyH("LEFT")
+                resultRows[i] = row
+            end
+            row.label:SetText(string.format("%s  >  %s", pageLabel(hit.key), string.sub(hit.text, 1, 60)))
+            row:SetScript("OnClick", function()
+                results:Hide()
+                searchBox:SetText("")
+                searchBox:ClearFocus()
+                selectSub(hit.key)
+            end)
+            row:Show()
+        end
+        if #found == 0 then
+            local row = resultRows[1]
+            if not row then
+                row = UI:CreateButton(results, "", 370, 20)
+                row:SetPoint("TOPLEFT", 5, -5)
+                resultRows[1] = row
+            end
+            row.label:SetText(L["Nothing matches that."])
+            row:SetScript("OnClick", function() results:Hide() end)
+            row:Show()
+            found[1] = true
+        end
+        results:SetHeight(10 + #found * 22)
+        results:Show()
+    end
+    searchBox:HookScript("OnTextChanged", function(self) runSearch(self:GetText()) end)
+    searchBox:HookScript("OnEscapePressed", function(self) self:SetText(""); results:Hide() end)
+
     local function anchorScroll(info, stripShown)
         info.scroll:ClearAllPoints()
         info.scroll:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 2, -10)
@@ -1836,7 +1958,7 @@ function GuildOS:CreateSettingsPanel(parent, _mainFrame)
         for _, info in pairs(parent.subPanels) do anchorScroll(info, shown) end
     end
 
-    local function selectSub(key)
+    function selectSub(key)
         key = OLD_KEYS[key] or key
         if not parent.subPanels[key] then key = "profile" end
         parent.activeSub = key
@@ -1866,7 +1988,7 @@ function GuildOS:CreateSettingsPanel(parent, _mainFrame)
 
     parent:SetScript("OnShow", function() selectSub(parent.activeSub) end)
     UI:MakeResponsive(parent, function(_, w)
-        bar:SetWidth(math.max(TAB_MIN, w - 20))
+        bar:SetWidth(math.max(TAB_MIN, w - 20 - SEARCH_W - 8))
         UI:FlowBar(bar, tabList, { gap = 4, rowGap = 4, rowH = TAB_H })
         local info = parent.subPanels[parent.activeSub]
         if info and info.form then info.form:Layout(info.content:GetWidth()) end

@@ -33,6 +33,26 @@ local GRID_X  = 0
 -- so a palette the style re-points carries them too (#371).
 local function tint(text, c) return string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, text) end
 
+-- Times are shown in the player's own clock. When the realm's clock differs, the realm time sits
+-- beside it ("20:00 (server 17:00)") so a guild spread over time zones reads one event the same way (#27).
+local function serverOffsetMinutes()
+    if not GetGameTime then return 0 end
+    local sh, sm = GetGameTime()
+    local lt = date("*t", GetServerTime())
+    local diff = (sh * 60 + sm) - (lt.hour * 60 + lt.min)
+    if diff > 720 then diff = diff - 1440 elseif diff < -720 then diff = diff + 1440 end
+    return math.floor(diff / 30 + 0.5) * 30
+end
+
+local function timeWithServer(ts)
+    local mine = date("%H:%M", ts)
+    local off = serverOffsetMinutes()
+    if off == 0 then return mine end
+    local t = date("*t", ts)
+    local mins = (t.hour * 60 + t.min + off) % 1440
+    return string.format("%s (%s %02d:%02d)", mine, L["server"], math.floor(mins / 60), mins % 60)
+end
+
 -- Date helpers (noon avoids DST edge issues).
 local function noon(y, m, d) return time({ year = y, month = m, day = d, hour = 12 }) end
 local function daysInMonth(y, m) return date("*t", noon(y, m + 1, 0)).day end
@@ -1015,7 +1035,7 @@ function GuildOS:CreateCalendarSub(panel)
                 rule:SetPoint("TOPRIGHT", 0, -(yy + 2))
                 yy = yy + 10
             end
-            local head = UI:CreateText(child, tint(date("%H:%M ", e.when), C.gold) .. tag .. (e.title or "") .. "  "
+            local head = UI:CreateText(child, tint(timeWithServer(e.when) .. " ", C.gold) .. tag .. (e.title or "") .. "  "
                 .. tint("(" .. (e.size or DEFAULT_SIZE) .. ")", soft) .. shareMark .. repMark,
                 12, C.text.r, C.text.g, C.text.b)
             head:SetPoint("TOPLEFT", 0, -yy)
