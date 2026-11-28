@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.49
+
+### Groups
+- The "Groups being formed" popup shows the dungeon's level range after its name, for example "Krol'dok Stronghold (Lvl 24-32)", so you can tell at a glance whether it is one for you. It was only in the hover text before.
+
 ## 1.41.48
 
 ### Trials

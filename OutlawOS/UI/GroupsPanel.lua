@@ -1131,7 +1131,11 @@ local function showToast(n)
         if classFile and GuildOS.ClassColors and GuildOS.ClassColors[classFile] then
             who = "|cff" .. GuildOS:GetClassColorHex(classFile) .. n.name .. "|r"
         end
-        toast.body:SetText(who .. "  " .. GuildOS.GoldEsc() .. B:ActivityName(n.act) .. "|r")
+        -- The dungeon's level range after its name, in grey (the tooltip had it; the card did not).
+        local it = GuildOS.GroupActivities and GuildOS.GroupActivities.byId[n.act]
+        local range = rangeOf(it)
+        local lvlText = range ~= "" and ("  |cffAAAAAA(Lvl " .. range .. ")|r") or ""
+        toast.body:SetText(who .. "  " .. GuildOS.GoldEsc() .. B:ActivityName(n.act) .. "|r" .. lvlText)
         paintGroupCard(toast, n, B, G)
         -- The Ask button: my role's icon on it (click the icon for another open role of mine), greyed
         -- with the reason when I cannot ask. Repainted every second while it is up.
