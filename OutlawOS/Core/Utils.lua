@@ -107,17 +107,59 @@ function GuildOS:MergeAltLinks(links, stamps, inLinks, inStamps)
     return outL, outS, changed
 end
 
+-- The main at the end of a chain of links (Dewey -> Joanna -> Leviticus gives Leviticus). The links are
+-- meant to be one step deep, but a main that was linked as somebody's alt used to leave its own alts
+-- pointing at it. A loop gives up and returns where it stood.
+local function rootOf(links, key)
+    local seen = {}
+    while links[key] and not seen[key] do
+        seen[key] = true
+        key = links[key]
+    end
+    return key
+end
+GuildOS.AltRootOf = rootOf
+
+-- Points every alt straight at its group's main. Returns how many links changed. An officer stamps and
+-- shares them (SetAltLinks); a member's copy is only fixed here.
+function GuildOS:FlattenAltLinks()
+    local links = self.db and self.db.altLinks
+    if not links then return 0 end
+    local out, changed = {}, 0
+    for k, v in pairs(links) do
+        local root = rootOf(links, k)
+        -- A loop has no main: left as it is.
+        if root == k then out[k] = v else out[k] = root end
+        if out[k] ~= v then changed = changed + 1 end
+    end
+    if changed > 0 then
+        self:SetAltLinks(out)
+        if self:IsOfficer() and self.CommSystem then self.CommSystem:BroadcastAltLinks() end
+    end
+    return changed
+end
+
 function GuildOS:LinkAlt(altKey, mainKey)
     if not self:IsOfficer() then return false end
     if not altKey or not mainKey or altKey == mainKey then return false end
     self.db.altLinks = self.db.altLinks or {}
-    -- Prevent circular links: mainKey must not itself be an alt
-    if self.db.altLinks[mainKey] then
-        self:Print(L["Error: "] .. mainKey .. L[" is already an alt. Unlink it first."])
+    -- Linking to somebody's alt joins that alt's group: the main is the one at the end of the chain.
+    mainKey = rootOf(self.db.altLinks, mainKey)
+    -- Prevent circular links: the character being linked must not be the main it is linked under.
+    if mainKey == altKey then
+        self:Print(L["Error: "] .. altKey .. L[" is already the main of that group. Unlink it first."])
         return false
     end
     self.db.altLinks[altKey] = mainKey
     self:StampAltLink(altKey)
+    -- A character that had alts of its own brings them along: they were pointing at it, and it is now
+    -- an alt itself, so they point at the main instead (Dewey was an alt of Joanna, Joanna of Leviticus).
+    for k, v in pairs(self.db.altLinks) do
+        if v == altKey then
+            self.db.altLinks[k] = mainKey
+            self:StampAltLink(k)
+        end
+    end
     if self.CommSystem then
         self.CommSystem:BroadcastAltLinks()
     end
@@ -138,12 +180,12 @@ end
 -- Returns all keys in the same account group as playerKey (includes playerKey itself)
 function GuildOS:GetLinkedChars(playerKey)
     local altLinks = (self.db and self.db.altLinks) or {}
-    -- Resolve canonical main
-    local mainKey = altLinks[playerKey] or playerKey
+    -- Resolve canonical main, at the end of the chain if a main was linked under another one
+    local mainKey = GuildOS.AltRootOf(altLinks, playerKey)
     local result = { mainKey }
     local seen = { [mainKey] = true }
-    for altK, mK in pairs(altLinks) do
-        if mK == mainKey and not seen[altK] then
+    for altK in pairs(altLinks) do
+        if GuildOS.AltRootOf(altLinks, altK) == mainKey and not seen[altK] then
             seen[altK] = true
             table.insert(result, altK)
         end

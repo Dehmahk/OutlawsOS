@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.41.47
+
+### Alts
+- Linking a character that already has alts of its own now moves them with it. Dewey Daggers was an alt of Joanna Tresserhorn; when Joanna was linked under Leviticus Tresserhorn, Dewey stayed pointing at Joanna and was missing from Leviticus until it was linked again by hand. All three now end up under the main.
+- Linking a new alt to an alt of a group puts it under that group's main instead of refusing.
+- Links that were already left that way are mended when an officer logs in, and shared with the guild. The linked characters list reads through such a chain either way.
+
 ## 1.41.46
 
 ### Bank

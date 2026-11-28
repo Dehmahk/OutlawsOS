@@ -434,6 +434,9 @@ end
 -- seconds after login).
 function AltAutoDetect:_SchedulePrompt()
     GuildOS.Compat.After(10, function()
+        -- An officer's links are made one step deep: a main linked under another one left its alts
+        -- pointing at it, and that is mended here and shared.
+        if GuildOS:IsOfficer() then GuildOS:FlattenAltLinks() end
         AltAutoDetect:ResendPending()
         if AltAutoDetect._prompted then return end
         local r = AltAutoDetect:DetectOwnAlts(GuildOSDB.accountChars, AltAutoDetect:_GuildSet(), GuildOS.db.altLinks)
