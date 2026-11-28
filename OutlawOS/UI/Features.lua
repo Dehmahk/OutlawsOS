@@ -136,6 +136,13 @@ UI:RegisterFeature({
     build = function(c, win) GuildOS:CreateManagementPanel(c, win) end,
 })
 
+-- The officers' toolkit (v1.41.52): promotions, inactive members, milestones, Location of the Week, bounty history, health.
+UI:RegisterFeature({
+    id = "toolkit", label = "Toolkit", order = 92, officerOnly = true,
+    subs = { "promote", "inactive", "dates", "lotw", "bounty", "health" },
+    build = function(c, win) GuildOS:CreateToolkitPanel(c, win) end,
+})
+
 UI:RegisterFeature({
     id = "web", label = L["Web"], order = 95,   -- on retail too since issue #182
     -- Not officerOnly: publishing is each player's own choice, and the

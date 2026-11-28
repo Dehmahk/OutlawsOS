@@ -49,6 +49,8 @@ function Backup:Import(text)
     local data, err = self:Decode(text)
     if not data then return false, err end
     if not GuildOS.guildKey or not GuildOSDB then return false, "no_guild" end
+    -- What is here now is kept first, so a restore of the wrong thing can be taken back.
+    self:Snapshot("before a restore", true)
     GuildOSDB[GuildOS.guildKey] = data
     GuildOS:Print(L["Backup restored. Reloading..."])
     ReloadUI()
@@ -79,7 +81,7 @@ function Backup:ShowRestore()
         f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = GuildOS.UI:Edge(f) })
         f:SetBackdropColor(GuildOS.Colors.bg.r, GuildOS.Colors.bg.g, GuildOS.Colors.bg.b, 0.98)
         f:SetBackdropBorderColor(C.border.r, C.border.g, C.border.b, C.border.a)
-        UI:StylePopup(f)
+        UI:StylePopup(f, { closeOnEscape = true })
         f:SetFrameStrata("DIALOG")
         f:SetMovable(true)
         f:EnableMouse(true)
@@ -130,3 +132,70 @@ function Backup:ShowRestore()
     f.box:SetText("")
     f:Show()
 end
+
+----------------------------------------------------------------------
+-- Snapshots: the guild's data kept inside the saved variables, taken by itself
+--
+-- An addon cannot write a file to the disk, so the copy is kept where the addon already saves: in
+-- GuildOSDB, beside (never inside) the guild's own table, as the same print-safe text the Backup
+-- button gives. One a day while you play, the newest kept; one more before any restore.
+----------------------------------------------------------------------
+Backup.SNAPSHOT_EVERY = 20 * 3600     -- seconds between the automatic ones
+Backup.SNAPSHOT_KEEP = 4              -- automatic ones kept (the "before a restore" ones are extra, two at most)
+Backup.SNAPSHOT_MAX_BYTES = 1500000   -- a guild bigger than this is not copied: the saved file would grow too much
+
+local function nowTs() return (GetServerTime and GetServerTime()) or time() end
+
+function Backup:Snapshots()
+    if not GuildOSDB or not GuildOS.guildKey then return {} end
+    GuildOSDB._snapshots = GuildOSDB._snapshots or {}
+    GuildOSDB._snapshots[GuildOS.guildKey] = GuildOSDB._snapshots[GuildOS.guildKey] or {}
+    return GuildOSDB._snapshots[GuildOS.guildKey]
+end
+
+-- Take one now. `manual` (a button or a restore) skips the once-a-day gate. Returns the entry, or nil and why.
+function Backup:Snapshot(reason, manual)
+    local list = self:Snapshots()
+    local t = nowTs()
+    if not manual and list[1] and t - (list[1].ts or 0) < self.SNAPSHOT_EVERY then return nil, "recent" end
+    local str = self:Export()
+    if not str then return nil, "export" end
+    if #str > self.SNAPSHOT_MAX_BYTES then return nil, "big" end
+    table.insert(list, 1, { ts = t, reason = reason or "automatic", text = str, size = #str })
+    -- Keep the newest automatic ones, and two of the "before a restore" ones.
+    local keepAuto, keepBefore, out = 0, 0, {}
+    for _, e in ipairs(list) do
+        local isBefore = e.reason == "before a restore"
+        if isBefore then
+            keepBefore = keepBefore + 1
+            if keepBefore <= 2 then out[#out + 1] = e end
+        else
+            keepAuto = keepAuto + 1
+            if keepAuto <= self.SNAPSHOT_KEEP then out[#out + 1] = e end
+        end
+    end
+    for i = #list, 1, -1 do list[i] = nil end
+    for i, e in ipairs(out) do list[i] = e end
+    return list[1]
+end
+
+function Backup:RestoreSnapshot(index)
+    local e = self:Snapshots()[index]
+    if not e then return false, "missing" end
+    return self:Import(e.text)
+end
+
+local snapEv = CreateFrame("Frame")
+snapEv:RegisterEvent("PLAYER_LOGIN")
+snapEv:SetScript("OnEvent", function()
+    C_Timer.After(75, function()
+        GuildOS:SafeCall(function()
+            if not GuildOS.db or not GuildOS.isGuilded then return end
+            local e, why = Backup:Snapshot("automatic")
+            if not e and why == "big" and not Backup.toldBig then
+                Backup.toldBig = true
+                GuildOS:Print(L["Your guild's data is too big for an automatic snapshot. Use Backup in Settings to copy it by hand."])
+            end
+        end)
+    end)
+end)

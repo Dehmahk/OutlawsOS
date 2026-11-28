@@ -166,6 +166,14 @@ function Helpers:StylePopup(frame, opts)
     end
     if not opts.noFade then self:EnableFadeIn(frame, opts.fadeDuration) end
     Style:Paint(frame, "popup")
+    -- Escape closes a named popup that asks for it (a dialog), as the game's own windows (#46); a bar or
+    -- a HUD that stays up never asks.
+    local name = frame.GetName and frame:GetName()
+    if name and UISpecialFrames and opts.closeOnEscape then
+        local known = false
+        for _, n in ipairs(UISpecialFrames) do if n == name then known = true break end end
+        if not known then table.insert(UISpecialFrames, name) end
+    end
     return frame
 end
 
@@ -183,7 +191,7 @@ function Helpers:CreateDialogFrame(name, width, height)
     })
     f:SetBackdropColor(GuildOS.Colors.bg.r, GuildOS.Colors.bg.g, GuildOS.Colors.bg.b, 0.98)
     f:SetBackdropBorderColor(C.border.r, C.border.g, C.border.b, C.border.a)
-    self:StylePopup(f)
+    self:StylePopup(f, { closeOnEscape = true })
     f:SetFrameStrata("DIALOG")
     f:SetMovable(true)
     f:EnableMouse(true)
@@ -1146,6 +1154,43 @@ function Helpers:CreateMetricChip(parent, value, caption, size)
     function chip:SetValue(t) self.value:SetText(t or "") end
     chip:SetSize(math.max(CHIP_MIN, v:GetStringWidth() or 0, l:GetStringWidth() or 0), px + CHIP_PAD + 20)
     return chip
+end
+
+-- A view with nothing to show (#45): what it is, what fills it, and one button to get started.
+-- Anchored by the caller; `Set(title, body, buttonText, onClick)` fills it and sizes it to its text.
+function Helpers:CreateEmptyState(parent, width)
+    local f = CreateFrame("Frame", nil, parent)
+    width = width or 420
+    f:SetSize(width, 110)
+    f.title = self:CreateText(f, "", 13)
+    f.title:SetPoint("TOPLEFT", 0, -4)
+    f.title:SetWidth(width)
+    f.title:SetJustifyH("LEFT")
+    f.body = self:CreateText(f, "", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
+    f.body:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -6)
+    f.body:SetWidth(width)
+    f.body:SetJustifyH("LEFT")
+    f.body:SetWordWrap(true)
+    f.button = self:SetButtonVariant(self:CreateButton(f, "", 150, 24), "primary")
+    function f:Set(title, body, buttonText, onClick)
+        self.title:SetText(title or "")
+        self.body:SetText(body or "")
+        local h = 4 + (self.title:GetStringHeight() or 14) + 6 + (self.body:GetStringHeight() or 14)
+        if buttonText and onClick then
+            self.button.label:SetText(buttonText)
+            self.button:SetWidth(math.max(120, math.ceil(self.button.label:GetStringWidth() or 80) + 28))
+            self.button:ClearAllPoints()
+            self.button:SetPoint("TOPLEFT", self.body, "BOTTOMLEFT", 0, -10)
+            self.button:SetScript("OnClick", onClick)
+            self.button:Show()
+            h = h + 10 + 24
+        else
+            self.button:Hide()
+        end
+        self:SetHeight(h + 6)
+        return self:GetHeight()
+    end
+    return f
 end
 
 -- Tooltip on hover: a paper title and white lines.

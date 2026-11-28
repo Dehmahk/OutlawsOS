@@ -1,0 +1,595 @@
+----------------------------------------------------------------------
+-- OutlawOS - The Toolkit tab (officers)
+-- Promotions, Inactive, Milestones, Location of the Week, Bounty history, Health. Modules/Toolkit.lua
+-- answers; this draws it. One scroll area, repainted from pools (a repaint that created its rows would
+-- leak them: the client never frees a frame).
+----------------------------------------------------------------------
+local UI = GuildOS.UI
+local C = GuildOS.Colors
+local L = GuildOS.L
+local WHITE = "Interface\\Buttons\\WHITE8x8"
+
+local TAB_H, TAB_MIN_W, TAB_PAD = 28, 70, 20
+local GAP = UI.GAP
+local ROW_H, HEAD_H, HEAD_ABOVE = 26, 26, 20
+local ROWS_MAX = 150
+
+local SUBS = {
+    { key = "promote",  label = L["Promotions"] },
+    { key = "inactive", label = L["Inactive"] },
+    { key = "dates",    label = L["Milestones"] },
+    { key = "lotw",     label = L["Location of the Week"] },
+    { key = "bounty",   label = L["Bounty history"] },
+    { key = "health",   label = L["Health"] },
+}
+
+local function TK() return GuildOS.Toolkit end
+
+local function coloured(name, classFile)
+    if not classFile then return name end
+    return "|cff" .. GuildOS:GetClassColorHex(classFile) .. name .. "|r"
+end
+
+local function whisperTo(name)
+    local target = GuildOS.WhisperTarget and GuildOS:WhisperTarget(name) or name
+    if ChatFrame_SendTell then ChatFrame_SendTell(target) else ChatFrame_OpenChat("/w " .. target .. " ") end
+end
+
+local function copyText(title, text, height)
+    GuildOS:ShowExportPopup(title, text, height)
+end
+
+local function oneLine(fs, width)
+    fs:SetWidth(math.max(10, width))
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+end
+
+----------------------------------------------------------------------
+-- Confirm before a snapshot replaces the guild's data
+----------------------------------------------------------------------
+GuildOS.Dialogs = GuildOS.Dialogs or {}
+GuildOS.Dialogs["OUTLAWOS_RESTORE_SNAPSHOT"] = {
+    text = "Restore the snapshot from %s?\nThis replaces ALL of this guild's OutlawOS data and reloads. What is here now is kept as a snapshot first.",
+    button1 = "Restore and reload", button2 = CANCEL,
+    OnAccept = function(self, data)
+        local ok, why = GuildOS.Backup:RestoreSnapshot(data.index)
+        if not ok then GuildOS:Print("Restore failed: " .. tostring(why)) end
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+
+----------------------------------------------------------------------
+-- The panel
+----------------------------------------------------------------------
+function GuildOS:CreateToolkitPanel(parent)
+    parent.activeSub = parent.activeSub or "promote"
+
+    local bar = CreateFrame("Frame", nil, parent)
+    bar:SetPoint("TOPLEFT", 10, -8)
+    bar:SetSize(400, TAB_H)
+    UI:StyleSubTabBar(bar)
+    local subTabs, subList = {}, {}
+
+    local scroll, content = UI:CreateScrollFrame(parent, "GuildOSToolkitScroll")
+    scroll:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -UI.GAP)
+    scroll:SetPoint("BOTTOMRIGHT", -(10 + UI.GAP - UI.SCROLL_GUTTER), 8)
+    UI:BindScrollChildWidth(scroll, content)
+
+    ------------------------------------------------------------------
+    -- Pools
+    ------------------------------------------------------------------
+    local pools = {}
+    local function acquire(kind, make)
+        local pool = pools[kind]
+        if not pool then
+            pool = { used = 0, items = {} }
+            pools[kind] = pool
+        end
+        pool.used = pool.used + 1
+        local item = pool.items[pool.used]
+        if not item then
+            item = make()
+            pool.items[pool.used] = item
+        end
+        item:Show()
+        return item
+    end
+    local function releaseAll()
+        for _, pool in pairs(pools) do
+            for _, item in ipairs(pool.items) do item:Hide() end
+            pool.used = 0
+        end
+    end
+
+    local y, width = 0, 400
+    local paint
+
+    local function head(text, extra)
+        local strip = acquire("head", function()
+            local s = CreateFrame("Frame", nil, content)
+            s:SetHeight(18)
+            s.title = UI:CreateSectionTitle(s, "", false)
+            s.title:SetPoint("TOPLEFT", 0, 0)
+            return s
+        end)
+        local first = y == 0
+        if not first then y = y + HEAD_ABOVE end
+        strip:ClearAllPoints()
+        strip:SetPoint("TOPLEFT", 0, -y)
+        strip:SetPoint("TOPRIGHT", 0, -y)
+        strip.title.rule:SetShown(not first)
+        strip.title:SetText(extra and (text .. "  |cff888888" .. extra .. "|r") or text)
+        y = y + HEAD_H
+        return strip
+    end
+
+    local function line(text, ink)
+        local fs = acquire("line", function()
+            local t = UI:CreateText(content, "", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
+            t:SetJustifyH("LEFT")
+            t:SetWordWrap(true)
+            return t
+        end)
+        ink = ink or C.textSoft
+        fs:SetTextColor(ink.r, ink.g, ink.b)
+        fs:ClearAllPoints()
+        fs:SetPoint("TOPLEFT", 0, -y)
+        fs:SetWidth(math.max(10, width))
+        fs:SetText(text)
+        y = y + math.max(16, fs:GetStringHeight() or 16) + 6
+    end
+
+    -- A row of buttons across the top of a view: { { text, fn, selected, disabled, tip }, ... }.
+    local function toolbar(items)
+        local x = 0
+        for _, it in ipairs(items) do
+            local b = acquire("tbtn", function() return UI:CreateButton(content, "", 100, 22) end)
+            b.label:SetText(it.text)
+            b:SetWidth(math.max(70, math.ceil(b.label:GetStringWidth() or 60) + 22))
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", x, -y)
+            b:SetScript("OnClick", it.fn)
+            UI:SetSelected(b, it.selected and true or false)
+            if it.disabled then b:Disable() else b:Enable() end
+            x = x + b:GetWidth() + 6
+        end
+        y = y + 22 + GAP
+    end
+
+    local emptyState
+    local function empty(title, body, btnText, fn)
+        emptyState = emptyState or UI:CreateEmptyState(content, 460)
+        emptyState:ClearAllPoints()
+        emptyState:SetPoint("TOPLEFT", 0, -y)
+        emptyState:Show()
+        y = y + emptyState:Set(title, body, btnText, fn) + GAP
+    end
+
+    ------------------------------------------------------------------
+    -- A table: a header and rows. cols = { { title, w }, ... } (the last takes what is left, minus
+    -- the buttons); each row: { cells = { text, ... }, buttons = { { text, fn, w, disabled }, ... } }.
+    ------------------------------------------------------------------
+    local function colX(cols)
+        local xs, x = {}, 6
+        for i, c in ipairs(cols) do
+            xs[i] = x
+            x = x + (c[2] or 80) + 6
+        end
+        return xs
+    end
+
+    local function tableHead(cols)
+        local row = acquire("thead", function()
+            local f = CreateFrame("Frame", nil, content)
+            f.cells = {}
+            f.rule = UI:CreateSeparator(f)
+            f.rule:SetPoint("BOTTOMLEFT", 0, 0)
+            f.rule:SetPoint("BOTTOMRIGHT", 0, 0)
+            return f
+        end)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -y)
+        row:SetPoint("TOPRIGHT", 0, -y)
+        row:SetHeight(20)
+        local xs = colX(cols)
+        for i, c in ipairs(cols) do
+            local fs = row.cells[i]
+            if not fs then
+                fs = UI:CreateText(row, "", 10, C.label.r, C.label.g, C.label.b)
+                row.cells[i] = fs
+            end
+            fs:ClearAllPoints()
+            fs:SetPoint("LEFT", xs[i], 0)
+            oneLine(fs, c[2] or 80)
+            fs:SetText(c[1])
+            fs:Show()
+        end
+        for i = #cols + 1, #row.cells do row.cells[i]:Hide() end
+        y = y + 22
+    end
+
+    local function tableRow(cols, cells, buttons, dim)
+        local row = acquire("trow", function()
+            local f = CreateFrame("Frame", nil, content)
+            f.cells, f.btns = {}, {}
+            f.rule = UI:CreateSeparator(f)
+            f.rule:SetPoint("BOTTOMLEFT", 0, 0)
+            f.rule:SetPoint("BOTTOMRIGHT", 0, 0)
+            f.rule:SetAlpha(0.35)
+            return f
+        end)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -y)
+        row:SetPoint("TOPRIGHT", 0, -y)
+        row:SetHeight(ROW_H)
+        local xs = colX(cols)
+        local ink = dim and C.textSoft or C.text
+        for i, c in ipairs(cols) do
+            local fs = row.cells[i]
+            if not fs then
+                fs = UI:CreateText(row, "", 11)
+                row.cells[i] = fs
+            end
+            fs:ClearAllPoints()
+            fs:SetPoint("LEFT", xs[i], 0)
+            oneLine(fs, c[2] or 80)
+            fs:SetTextColor(ink.r, ink.g, ink.b)
+            fs:SetText(cells[i] or "")
+            fs:Show()
+        end
+        for i = #cols + 1, #row.cells do row.cells[i]:Hide() end
+        local x = -6
+        for i = #(buttons or {}), 1, -1 do
+            local def = buttons[i]
+            local b = row.btns[i]
+            if not b then
+                b = UI:CreateButton(row, "", 64, 20)
+                row.btns[i] = b
+            end
+            b.label:SetText(def.text)
+            b:SetWidth(def.w or math.max(54, math.ceil(b.label:GetStringWidth() or 40) + 18))
+            b:ClearAllPoints()
+            b:SetPoint("RIGHT", row, "RIGHT", x, 0)
+            b:SetScript("OnClick", def.fn)
+            UI:SetSelected(b, def.selected and true or false)
+            if def.disabled then b:Disable() else b:Enable() end
+            b:Show()
+            x = x - b:GetWidth() - 4
+        end
+        for i = #(buttons or {}) + 1, #row.btns do row.btns[i]:Hide() end
+        y = y + ROW_H
+    end
+
+    ------------------------------------------------------------------
+    -- Promotions (#8)
+    ------------------------------------------------------------------
+    local function paintPromote()
+        local list = TK():PromotionQueue()
+        line(L["Recruits who have been here long enough, gained levels and been seen lately, plus trials that reached their review. Promote opens the steps: Blizzard keeps rank changes to the game's own guild window."])
+        toolbar({
+            { text = L["Copy all names"], fn = function()
+                copyText(L["Ready for promotion"], TK():NamesText(list, L["Promotions"]), 180)
+            end, disabled = #list == 0 },
+            { text = L["Copy wave post"], fn = function()
+                local text = GuildOS.EKO and GuildOS.EKO.WaveText and GuildOS.EKO:WaveText()
+                if text then copyText(L["Promotion wave"], text, 360) else GuildOS:Print(L["Promote someone first: the wave post lists who was promoted."]) end
+            end },
+            { text = L["Open guild window"], fn = function()
+                if GuildOS.GuildManager and GuildOS.GuildManager.OpenNativeGuild then GuildOS.GuildManager:OpenNativeGuild() end
+            end },
+        })
+        head(L["Ready for promotion"], tostring(#list))
+        if #list == 0 then
+            empty(L["Nobody is ready right now"], L["Recruits show up here once they meet the checklist (days, levels gained, seen lately), and so do trials that reached their review. Trials is where those are decided."],
+                L["Open Trials"], function() UI:OpenWindow("recruitment", "trials") end)
+            return
+        end
+        local cols = { { L["Name"], 130 }, { L["Rank"], 80 }, { L["Days"], 40 }, { L["Levels"], 70 }, { L["Clears"], 50 },
+            { L["Why"], 170 }, { L["Sponsor"], 100 } }
+        tableHead(cols)
+        for i, e in ipairs(list) do
+            if i > ROWS_MAX then break end
+            tableRow(cols, {
+                coloured(e.name, e.class), e.rank or "", tostring(e.days or 0),
+                e.gained and string.format("+%d (%d)", e.gained, e.level or 0) or tostring(e.level or ""),
+                tostring(e.clears or 0), table.concat(e.why, ", "), e.sponsor or L["Unclaimed"],
+            }, {
+                { text = L["Steps"], fn = function() copyText(L["Promotion steps"], TK():Steps(e), 280) end },
+                { text = L["Whisper"], fn = function() whisperTo(e.name) end },
+            })
+        end
+    end
+
+    ------------------------------------------------------------------
+    -- Inactive (#9)
+    ------------------------------------------------------------------
+    local function paintInactive()
+        local T = TK():DB()
+        local hideAway = T.hideAway and true or false
+        local list = TK():Inactive(T.inactiveDays, hideAway)
+        line(L["Members offline for a while, longest first, with their notes. A note that says away, vacation or the like is flagged, so you can leave those alone."])
+        toolbar({
+            { text = string.format(L["Off %d+ days"], T.inactiveDays), fn = function()
+                local steps, nextDays = TK().INACTIVE_STEPS, TK().INACTIVE_STEPS[1]
+                for i, d in ipairs(steps) do
+                    if d == T.inactiveDays then nextDays = steps[i % #steps + 1] end
+                end
+                T.inactiveDays = nextDays
+                paint()
+            end },
+            { text = hideAway and L["Away notes: hidden"] or L["Away notes: shown"], selected = hideAway, fn = function()
+                T.hideAway = not T.hideAway
+                paint()
+            end },
+            { text = L["Copy names"], fn = function()
+                copyText(L["Inactive members"], TK():NamesText(list, string.format(L["Off %d+ days"], T.inactiveDays)), 240)
+            end, disabled = #list == 0 },
+        })
+        head(L["Inactive members"], tostring(#list))
+        if #list == 0 then
+            empty(L["Nobody has been away that long"], L["Raise the number of days, or show the away notes again. The list reads the guild roster, so it is as fresh as the game's last roster update."])
+            return
+        end
+        local cols = { { L["Name"], 130 }, { L["Rank"], 90 }, { L["Lv"], 30 }, { L["Last on"], 70 }, { L["Note"], 260 } }
+        tableHead(cols)
+        for i, m in ipairs(list) do
+            if i > ROWS_MAX then break end
+            local note = m.why ~= "" and m.why or ""
+            if m.away then note = "|cffFFB347" .. L["away"] .. "|r  " .. note end
+            tableRow(cols, { coloured(m.name, m.class), m.rank or "", tostring(m.level), m.days .. "d", note }, {
+                { text = L["Check in"], fn = function()
+                    if SendChatMessage then SendChatMessage(TK():CheckInText(m.name), "WHISPER", nil, m.full or m.name) end
+                    GuildOS:Print(string.format(L["Sent a check-in to %s."], m.name))
+                end },
+                { text = L["Whisper"], fn = function() whisperTo(m.name) end },
+            }, m.away)
+        end
+        if #list > ROWS_MAX then line(string.format(L["... and %d more. Raise the days to narrow it."], #list - ROWS_MAX)) end
+    end
+
+    ------------------------------------------------------------------
+    -- Milestones (#12)
+    ------------------------------------------------------------------
+    local function paintDates()
+        local list = TK():Milestones(3, 7)
+        local shout = TK():MilestoneText(list)
+        line(L["Who reaches a month, three months, six months or a year in the guild: the last three days and the next week. The date is the join the roster log or their trial recorded."])
+        toolbar({
+            { text = L["Copy shoutout"], fn = function() copyText(L["Guild chat shoutout"], shout, 160) end, disabled = shout == nil },
+        })
+        head(L["Milestones"], tostring(#list))
+        if #list == 0 then
+            empty(L["No milestones this week"], L["A milestone shows here three days before and after it. Members whose join date the addon never saw are not counted."])
+            return
+        end
+        local cols = { { L["Name"], 150 }, { L["Milestone"], 100 }, { L["When"], 110 }, { L["Online"], 60 } }
+        tableHead(cols)
+        for _, e in ipairs(list) do
+            local when = e.delta == 0 and L["today"] or (e.delta > 0 and string.format(L["in %d days"], e.delta)
+                or string.format(L["%d days ago"], -e.delta))
+            tableRow(cols, { coloured(e.name, e.class), e.label, when, e.online and (GuildOS.Esc and GuildOS.Esc("66dd66") or "") .. L["yes"] .. "|r" or "" }, {
+                { text = L["Whisper"], fn = function() whisperTo(e.name) end },
+            }, e.delta > 0)
+        end
+    end
+
+    ------------------------------------------------------------------
+    -- Location of the Week (#28 to #32)
+    ------------------------------------------------------------------
+    local lotwBoard = "month"
+    local BOARD_LABEL = { month = L["This month"], last = L["Last month"], all = L["All time"] }
+    local function paintLotw()
+        local T = TK()
+        local entries, l = T:LotwEntries()
+        local officer = GuildOS:IsOfficer()
+        local E = GuildOS.EKO
+        if not l then
+            empty(L["No spots posted this week"], L["Post the week's three spots and prizes first. The checklist, the winners post, the mail list and the season board all read from it."],
+                L["Post this week's spots"], function() if E and E.EditLotw then E:EditLotw() end end)
+        end
+        local post, chatLine = T:WinnersPost()
+        toolbar({
+            { text = L["Winners post (Discord)"], fn = function() copyText(L["Winners post"], post, 330) end, disabled = post == nil },
+            { text = L["Winners line (chat)"], fn = function() copyText(L["Winners line"], chatLine, 170) end, disabled = chatLine == nil },
+            { text = L["Edit spots"], fn = function() if E and E.EditLotw then E:EditLotw() end end, disabled = not officer },
+        })
+
+        if l then
+            head(L["This week's entries"], tostring(#entries))
+            line(L["Tick what you checked in each submission. An entry with a gap shows what is missing. Ticks are shared with the other officers."])
+            if #entries == 0 then
+                line(L["Nobody is listed as a finder yet."])
+            else
+                local cols = { { L["Finder"], 130 }, { L["Tier"], 60 }, { L["Place"], 40 }, { L["Prize"], 70 }, { L["Missing"], 190 } }
+                tableHead(cols)
+                for _, e in ipairs(entries) do
+                    local missing = T:Missing(e)
+                    local buttons = {}
+                    for _, c in ipairs(T.CHECKS) do
+                        local flag, name = c[1], c[2]
+                        buttons[#buttons + 1] = { text = name:sub(1, 1), w = 24, selected = e[flag], disabled = not officer,
+                            fn = function() T:SetFlag(e.key, flag, not e[flag]); paint() end }
+                    end
+                    buttons[#buttons + 1] = { text = e.mailed and L["Mailed"] or L["Mail"], w = 62, selected = e.mailed,
+                        disabled = not officer or e.prize == "",
+                        fn = function() T:SetFlag(e.key, "mailed", not e.mailed); paint() end }
+                    tableRow(cols, { e.name, e.tier:sub(1, 1):upper() .. e.tier:sub(2), tostring(e.place), e.prize,
+                        #missing == 0 and ("|cff66dd66" .. L["complete"] .. "|r") or ("|cffFFB347" .. table.concat(missing, ", ") .. "|r") }, buttons)
+                end
+                line(L["S = screenshot, L = location, R... see the Missing column; the right-most button marks the prize mailed."])
+            end
+        end
+
+        local unmailed, owed = T:Unmailed()
+        head(L["Still to mail"], string.format("%d  |  %s", #unmailed, T.MoneyText(owed)))
+        if #unmailed == 0 then
+            line(L["Nothing is waiting to be mailed."])
+        else
+            local cols = { { L["Week"], 80 }, { L["Finder"], 140 }, { L["Tier"], 60 }, { L["Prize"], 80 } }
+            tableHead(cols)
+            for i, e in ipairs(unmailed) do
+                if i > ROWS_MAX then break end
+                tableRow(cols, { date("%b %d", e.week), e.name, e.tier:sub(1, 1):upper() .. e.tier:sub(2), e.prize }, {
+                    { text = L["Mailed"], disabled = not officer, fn = function() T:SetFlag(e.key, "mailed", true); paint() end },
+                })
+            end
+        end
+
+        head(L["Season board"], BOARD_LABEL[lotwBoard])
+        toolbar({
+            { text = BOARD_LABEL[lotwBoard], fn = function()
+                lotwBoard = (lotwBoard == "month" and "last") or (lotwBoard == "last" and "all") or "month"
+                paint()
+            end },
+        })
+        local board = T:Leaderboard(lotwBoard)
+        if #board == 0 then
+            line(L["No finds in that period yet."])
+        else
+            local cols = { { "#", 30 }, { L["Finder"], 160 }, { L["Finds"], 60 }, { L["Points"], 60 }, { L["1st places"], 80 } }
+            tableHead(cols)
+            for i, r in ipairs(board) do
+                if i > 15 then break end
+                tableRow(cols, { tostring(i), r.name, tostring(r.finds), tostring(r.points), tostring(r.golds) }, nil, false)
+            end
+            line(L["Points: Easy 1, Medium 2, Hard 3 for each find. All time counts finds from before the history began."])
+        end
+    end
+
+    ------------------------------------------------------------------
+    -- Bounty history (#31)
+    ------------------------------------------------------------------
+    local function paintBounty()
+        local list = TK():BountyHistory(12)
+        line(L["Past weeks of Bounty Board dungeon clears, read from the journal: how many runs, how many Outlaws, who cleared the most."])
+        head(L["Bounty Board weeks"], tostring(#list))
+        if #list == 0 then
+            empty(L["No board clears logged yet"], L["Each week with a Bounty Board clear appears here once the journal has it. The board's own text is kept from now on."])
+            return
+        end
+        local cols = { { L["Week of"], 90 }, { L["Runs"], 50 }, { L["Outlaws"], 60 }, { L["Top clearer"], 140 }, { L["Board"], 260 } }
+        tableHead(cols)
+        for _, w in ipairs(list) do
+            local board = w.board and w.board:gsub("\n", "  /  ") or "|cff888888-|r"
+            tableRow(cols, { date("%b %d", w.week), tostring(w.runs), tostring(w.people),
+                w.top and string.format("%s (%d)", w.top, w.topCount) or "", board }, nil)
+        end
+    end
+
+    ------------------------------------------------------------------
+    -- Health (#5, #6)
+    ------------------------------------------------------------------
+    local function paintHealth()
+        local T = TK()
+        local rep = T:SyncReport()
+        local recent = math.max(rep.lastSend or 0, rep.lastRecv or 0)
+        local age = recent > 0 and (GetServerTime() - recent) or nil
+        local light, ink = L["No sync traffic yet this session"], C.textSoft
+        if age and age < 1800 then light, ink = L["Sync is flowing"], C.ok
+        elseif age and age < 6 * 3600 then light, ink = L["Sync was quiet for a while"], C.warn
+        elseif age then light, ink = L["Sync has been silent for hours"], C.danger end
+        head(L["Sync"])
+        line(light .. "  |  " .. string.format(L["last received %s, last sent %s, older copies ignored: %d"],
+            T.Ago(rep.lastRecv), T.Ago(rep.lastSend), rep.stale), ink)
+        if #rep.domains == 0 then
+            line(L["Nothing has gone through the officer sync since you logged in."])
+        else
+            local cols = { { L["Domain"], 110 }, { L["Sent"], 50 }, { L["Received"], 70 }, { L["Last in"], 80 }, { L["From"], 120 }, { L["Dropped"], 60 } }
+            tableHead(cols)
+            for i, d in ipairs(rep.domains) do
+                if i > 25 then break end
+                tableRow(cols, { d.dom, tostring(d.sent), tostring(d.recv), T.Ago(d.lastRecv), d.lastFrom and d.lastFrom:match("^[^-]+") or "",
+                    tostring(d.dropped) })
+            end
+        end
+
+        head(L["Versions"], string.format(L["you run %s"], rep.version))
+        if #rep.people == 0 then
+            line(L["Everyone the addon has seen runs your version."])
+        else
+            local cols = { { L["Name"], 140 }, { L["Version"], 80 }, { L["Status"], 120 }, { L["Role"], 80 } }
+            tableHead(cols)
+            for i, p in ipairs(rep.people) do
+                if i > 40 then break end
+                tableRow(cols, { p.name, p.version, p.behind and ("|cffFFB347" .. L["behind"] .. "|r") or L["ahead"],
+                    p.officer and L["officer"] or "" }, nil, not p.online)
+            end
+            line(L["Anyone behind misses the newest screens and syncs; officers are listed first."])
+        end
+
+        head(L["Snapshots"])
+        line(L["The addon keeps a copy of your guild's data inside its own saved file: one a day while you play, plus one before any restore. An addon cannot write a file to your disk; for a copy you can keep, use Backup in Settings."])
+        toolbar({
+            { text = L["Take a snapshot now"], fn = function()
+                local e, why = GuildOS.Backup:Snapshot("manual", true)
+                if not e then GuildOS:Print(why == "big" and L["Too big to snapshot: use Backup in Settings."] or L["Could not take a snapshot."]) end
+                paint()
+            end },
+            { text = L["Backup (copy text)"], fn = function() GuildOS.Backup:ShowExport() end },
+        })
+        local snaps = GuildOS.Backup:Snapshots()
+        if #snaps == 0 then
+            line(L["No snapshots yet. The first is taken about a minute after you log in."])
+        else
+            local cols = { { L["Taken"], 130 }, { L["Why"], 130 }, { L["Size"], 70 } }
+            tableHead(cols)
+            for i, e in ipairs(snaps) do
+                tableRow(cols, { date("%b %d %H:%M", e.ts), e.reason or "", string.format("%d KB", math.floor((e.size or 0) / 1024 + 0.5)) }, {
+                    { text = L["Restore"], fn = function()
+                        GuildOS:ShowDialog("OUTLAWOS_RESTORE_SNAPSHOT", date("%b %d %H:%M", e.ts), nil, { index = i })
+                    end },
+                })
+            end
+        end
+    end
+
+    local PAINTERS = { promote = paintPromote, inactive = paintInactive, dates = paintDates, lotw = paintLotw,
+        bounty = paintBounty, health = paintHealth }
+
+    paint = function()
+        if not parent:IsVisible() then return end
+        releaseAll()
+        if emptyState then emptyState:Hide() end
+        local w = scroll:GetWidth() or 0
+        width = (w > 1 and w or 400) - UI.SCROLL_GUTTER
+        content:SetWidth(width)
+        UI:FlowBar(bar, subList, { gap = 4, rowGap = 4, rowH = TAB_H })
+        y = 0
+        local painter = PAINTERS[parent.activeSub] or paintPromote
+        painter()
+        content:SetHeight(math.max(1, y + 8))
+    end
+
+    local function selectSub(key)
+        local known = false
+        for _, t in ipairs(SUBS) do known = known or t.key == key end
+        parent.activeSub = known and key or "promote"
+        for k, btn in pairs(subTabs) do btn:SetActive(k == parent.activeSub) end
+        scroll:SetVerticalScroll(0)
+        GuildOS:SafeCall(paint)
+    end
+    parent.SelectSub = selectSub
+
+    for _, t in ipairs(SUBS) do
+        local btn = UI:CreateTab(bar, t.label, TAB_MIN_W, true)
+        btn:SetWidth(math.max(TAB_MIN_W, math.ceil(btn.label:GetStringWidth()) + TAB_PAD))
+        btn:SetScript("OnClick", function() selectSub(t.key) end)
+        subTabs[t.key] = btn
+        subList[#subList + 1] = btn
+    end
+    UI:FlowBar(bar, subList, { gap = 4, rowGap = 4, rowH = TAB_H })
+
+    parent:SetScript("OnShow", function() selectSub(parent.activeSub or "promote") end)
+    local since = 0
+    parent:SetScript("OnUpdate", function(_, elapsed)
+        since = since + elapsed
+        if since < 30 then return end
+        since = 0
+        GuildOS:SafeCall(paint)
+    end)
+    UI:MakeResponsive(parent, function(_, w)
+        bar:SetWidth(math.max(TAB_MIN_W, w - 20))
+        GuildOS:SafeCall(paint)
+    end)
+end

@@ -21,6 +21,19 @@
 local SyncService = {}
 GuildOS.SyncService = SyncService
 
+-- What went out and came in, for the Toolkit's health view: per domain, with the last time of each.
+-- Counted here, in the one place every envelope passes through; never sent anywhere.
+SyncService.stats = { byDomain = {}, stale = 0 }
+local function statOf(dom)
+    local by = SyncService.stats.byDomain
+    local d = by[dom]
+    if not d then
+        d = { sent = 0, recv = 0, dropped = 0 }
+        by[dom] = d
+    end
+    return d
+end
+
 local LibSerialize = LibStub("GuildOS-LibSerialize")
 
 SyncService.PROTOCOL_VERSION = 2
@@ -174,6 +187,11 @@ function SyncService:Publish(domain, action, data, opts)
     local ok, serialized = pcall(function() return LibSerialize:Serialize(env) end)
     if not ok or type(serialized) ~= "string" then return nil end
     if not GuildOS.CommSystem then return nil end
+    do
+        local d = statOf(tostring(domain))
+        d.sent, d.lastSend = d.sent + 1, GetServerTime and GetServerTime() or time()
+        self.stats.lastSend = d.lastSend
+    end
 
     GuildOS.CommSystem:SendMessage(self.ENVELOPE_MSGTYPE, serialized, opts.target, opts.priority,
         self.ENVELOPE_MSGTYPE .. " " .. tostring(domain))   -- /outlawos perf counts it by domain (issue #324)
@@ -227,7 +245,15 @@ function SyncService:OnEnvelope(sender, raw, channel)
         return
     end
 
-    if not self:Validate(env, sender, channel) then return end
+    if not self:Validate(env, sender, channel) then
+        if env.dom then statOf(tostring(env.dom)).dropped = statOf(tostring(env.dom)).dropped + 1 end
+        return
+    end
+    do
+        local d = statOf(tostring(env.dom))
+        d.recv, d.lastRecv, d.lastFrom = d.recv + 1, GetServerTime and GetServerTime() or time(), sender
+        self.stats.lastRecv = d.lastRecv
+    end
 
     -- Duplicate: drop, but honour a re-ack request so a lost ACK recovers.
     if env.id and self:IsDuplicate(env.id) then
@@ -321,7 +347,9 @@ end
 -- True if an incoming revision should be applied. Unversioned (nil) always applies.
 function SyncService:ShouldApply(domain, key, rev)
     if not rev then return true end
-    return rev > self:GetRevision(domain, key)
+    if rev > self:GetRevision(domain, key) then return true end
+    self.stats.stale = self.stats.stale + 1   -- an older copy of something already held, ignored
+    return false
 end
 
 -- Record a revision we have applied (only ever increases).

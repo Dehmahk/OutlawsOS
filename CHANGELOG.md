@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.41.52
+
+### New Toolkit tab (officers)
+- Promotions: recruits who meet the checklist plus trials at their review, with Steps (rank-change walkthrough to copy), Whisper, Copy names and the wave post.
+- Inactive: members off for 7/14/21/30/60/90+ days with their notes, away notes flagged or hidden, a one-click check-in whisper.
+- Milestones: who hits 30 days, 3, 6 or 12 months in the guild; a daily officer reminder and a guild chat shoutout to copy.
+- Location of the Week: per-entry checklist (screenshot, location, difficulty) shared between officers, winners post for Discord and a chat line, a list of prizes still to mail with Mailed buttons, and a season board (this month, last month, all time).
+- Bounty history: past weeks of Bounty Board clears (runs, Outlaws, top clearer, the board's text).
+- Health: a sync light with per-domain traffic, who runs an older version, and automatic snapshots of the guild's data (one a day, kept four, plus one before any restore) with a Restore button. Copying a backup text is still in Settings: an addon cannot write files.
+- Empty screens explain themselves and offer the next step. Popups made with the shared style now close with Escape where the screen is meant to (export, restore, dialogs).
+
 ## 1.41.51
 
 ### Groups: the Form a group popup
