@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.63
+
+### Trials
+- The Unclaimed filter now shows only open trials (Ready to Review and In Progress). Decided, closed and left members no longer appear in it.
+
 ## 1.41.62
 
 ### Trials

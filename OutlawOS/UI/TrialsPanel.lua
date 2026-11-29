@@ -214,7 +214,8 @@ local function passes(e, st)
     if st.status == "ready" and e.state ~= "review" then return false end
     if st.status == "progress" and e.state ~= "trial" then return false end
     if st.status == "checked" and not e.ready then return false end
-    if st.status == "unclaimed" and not TT().IsAutoSponsor(e.data and e.data.sponsor) then return false end
+    -- Unclaimed is for trials still open: decided, closed and left ones have nobody left to credit.
+    if st.status == "unclaimed" and (not TT().IsAutoSponsor(e.data and e.data.sponsor) or (e.state ~= "review" and e.state ~= "trial")) then return false end
     if st.class ~= "any" and e.class ~= st.class then return false end
     local band = BANDS[st.band]
     if band[2] > 0 and not (e.level and e.level >= band[1] and e.level <= band[2]) then return false end
