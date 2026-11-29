@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.76
+
+### Title bar
+- The next event's name is no longer cut off. "Weekly Bounty Board" and "Location of the Week" show in full (names over 28 characters still shorten).
+
 ## 1.41.75
 
 ### Recruiting

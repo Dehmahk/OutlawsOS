@@ -778,7 +778,7 @@ local function createWindow()
             if cal and cal.GetUpcoming and GuildOS.db and GuildOS.db.calendar then nextEv = cal:GetUpcoming(false)[1] end
             if nextEv then
                 local title = GuildOS.SanitizeUserText and GuildOS:SanitizeUserText(nextEv.title or "?") or (nextEv.title or "?")
-                if GuildOS:Utf8Len(title) > 18 then title = GuildOS:Utf8Head(title, 17) .. "..." end
+                if GuildOS:Utf8Len(title) > 28 then title = GuildOS:Utf8Head(title, 27) .. "..." end
                 setCaption(evBtn, title .. DOT .. A.Short((nextEv.when or 0) - nowSec()))
             end
             self.hasNextEvent = nextEv ~= nil
