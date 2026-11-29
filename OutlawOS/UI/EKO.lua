@@ -3417,27 +3417,58 @@ function EKO:BuildRaffleSub(panel)
         local entries, total = EKO:ParseRaffle(r.text)
         local y = 0
         local hdr = sectionAt(child, string.format("SUNDAY RAFFLE  ·  %d entries from %d Outlaws", total, #entries), y, true)
+        y = y + 22
         if GuildOS:IsOfficer() then
             local x = 0
-            local function hb(label, w, fn)
-                local b = btn(hdr, label, w, fn)
-                b:SetPoint("TOPRIGHT", -x, 2)
-                x = x + w + 6
+            local function tip(b, title, body)
+                b:HookScript("OnEnter", function(self)
+                    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                    GameTooltip:SetText(title, 1, 0.82, 0.2)
+                    GameTooltip:AddLine(body, 1, 1, 1, true)
+                    GameTooltip:Show()
+                end)
+                b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+            end
+            local function hb(label, w, fn, variant, title, body)
+                local b = btn(child, label, w, fn)
+                if variant then GuildOS.UI:SetButtonVariant(b, variant) end
+                b:SetHeight(24)
+                b:SetPoint("TOPLEFT", child, "TOPLEFT", x, -y)
+                x = x + w + 8
+                tip(b, title, body)
                 return b
             end
-            hb("Reset", 60, function() EKO:SetShared("raffle", { text = r.text, prizes = r.prizes, winners = {}, week = r.week }) end)
-            hb("Announce", 80, function()
-                local a = EKO:RaffleAnnouncement()
-                if a then ChatFrame_OpenChat("/g " .. a) else GuildOS:Print("Draw a winner first.") end
-            end)
-            hb("Draw next place", 120, function() EKO:DrawRaffle() end)
-            hb("Prizes", 70, function() EKO:EditRafflePrizes() end)
-            hb("Set entries", 90, function()
+            -- The main action first: it says which place it will draw and what that place pays.
+            local nextPlace = #(r.winners or {}) + 1
+            local drawLabel
+            if nextPlace > #r.prizes then drawLabel = "All places drawn"
+            else drawLabel = string.format("Draw %s place  (%s)", PLACE_WORD[nextPlace] or (nextPlace .. "th"), prizeText(r.prizes[nextPlace] or 0)) end
+            local drawBtn = hb(drawLabel, 190, function() EKO:DrawRaffle() end, "primary", "Draw the next place",
+                "Does one /roll over every ticket still in the draw. The winner pops up on everyone's screen with OutlawOS and is saved to the winners list below.")
+            if nextPlace > #r.prizes then drawBtn:Disable() end
+            hb("Edit entries", 100, function()
                 EKO:TextPopup("Raffle entries", "Entries are counted from this week's clears. Set a list here only to override them for this week, one Outlaw per line, e.g.  Ryzen Moros 4. Clear the box to go back to the counted entries.",
                     r.text or "", function(t) EKO:SetShared("raffle", { text = t, prizes = r.prizes, winners = {}, week = (t ~= "" and EKO:WeekStart()) or nil }) end)
-            end)
+            end, nil, "Edit entries", "Type in the entries by hand for this week. Clear the box to go back to the counted ones.")
+            hb("Edit prizes", 100, function() EKO:EditRafflePrizes() end, nil, "Edit prizes", "Set the gold paid for each place.")
+            hb("Announce winners", 130, function()
+                local a = EKO:RaffleAnnouncement()
+                if a then ChatFrame_OpenChat("/g " .. a) else GuildOS:Print("Draw a winner first.") end
+            end, nil, "Announce winners", "Opens guild chat with the winners and prizes typed in, ready to send.")
+            local armed
+            local rb
+            rb = hb("Reset winners", 110, function()
+                if not armed then
+                    armed = true
+                    rb.label:SetText("Click again")
+                    C_Timer.After(3, function() armed = false; if rb.label then rb.label:SetText("Reset winners") end end)
+                    return
+                end
+                armed = false
+                EKO:SetShared("raffle", { text = r.text, prizes = r.prizes, winners = {}, week = r.week })
+            end, "danger", "Reset winners", "Clears every winner so you can draw from 1st place again. Click twice to confirm.")
         end
-        y = y + 26
+        if GuildOS:IsOfficer() then y = y + 32 end
         local prizes = r.prizes
         local places = PLACE_WORD
         local pp = {}

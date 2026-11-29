@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.101
+
+### Raffle tab
+- The officer buttons moved to their own row and are easier to read. The gold button says which place it draws and the prize ("Draw 1st place (5g)"). The others are Edit entries, Edit prizes and Announce winners. Reset winners is red and needs a second click. Hover any button for what it does.
+
 ## 1.41.100
 
 ### Raffle
