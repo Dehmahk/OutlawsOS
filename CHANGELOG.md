@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.72
+
+### Fixes
+- The paste box in Verified clears (and every other text popup of the same kind) no longer spills over the window when the text is long. It now scrolls inside its box, with a scroll bar, and follows the cursor.
+
 ## 1.41.71
 
 ### Matriarch's entrance

@@ -1717,16 +1717,31 @@ function EKO:TextPopup(title, hint, text, onSave)
         well:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
         well:SetBackdropColor(C.well.r, C.well.g, C.well.b, 1)
         well:SetBackdropBorderColor(C.lineHi.r, C.lineHi.g, C.lineHi.b, 1)
-        local edit = CreateFrame("EditBox", nil, well)
-        edit:SetPoint("TOPLEFT", 6, -6)
-        edit:SetPoint("BOTTOMRIGHT", -6, 6)
+        -- A long paste (a week of clears) has to scroll inside the box, not spill out of it: the edit box is the
+        -- scroll child, as wide as the scroll area, and as tall as its text.
+        if well.SetClipsChildren then well:SetClipsChildren(true) end
+        local sf = CreateFrame("ScrollFrame", nil, well, "UIPanelScrollFrameTemplate")
+        sf:SetPoint("TOPLEFT", 6, -6)
+        sf:SetPoint("BOTTOMRIGHT", -26, 6)
+        local edit = CreateFrame("EditBox", nil, sf)
         edit:SetMultiLine(true)
         edit:SetAutoFocus(false)
+        edit:SetWidth(460)
         GuildOS:ApplyFont(edit, 12)
         edit:SetTextColor(C.text.r, C.text.g, C.text.b)
         edit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+        sf:SetScrollChild(edit)
+        sf:SetScript("OnSizeChanged", function(self, w) if w and w > 0 then edit:SetWidth(w) end end)
+        edit:SetScript("OnCursorChanged", function(self, x, y, w, h)
+            local top = sf:GetVerticalScroll()
+            local view = sf:GetHeight() or 0
+            y = -(y or 0)
+            if y < top then sf:SetVerticalScroll(y)
+            elseif y + (h or 0) > top + view then sf:SetVerticalScroll(y + (h or 0) - view) end
+        end)
         well:EnableMouse(true)
         well:SetScript("OnMouseDown", function() edit:SetFocus() end)
+        f.scroll = sf
         f.edit = edit
         local cancel = UI:CreateButton(f, "Cancel", 80, 24)
         cancel:SetPoint("BOTTOMRIGHT", -12, 12)
@@ -1745,6 +1760,7 @@ function EKO:TextPopup(title, hint, text, onSave)
     f.onSave = onSave
     f.edit:SetText(text or "")
     f:Show(); f:Raise()
+    if f.scroll then f.scroll:SetVerticalScroll(0) end
 end
 
 ----------------------------------------------------------------------
