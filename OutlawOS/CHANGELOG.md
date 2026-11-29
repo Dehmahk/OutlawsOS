@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.41.75
+
+### Recruiting
+- New "Unclaimed recruits" tab next to Join requests, for officers and recruiters. It lists open trials nobody has claimed, with a Claim button on each, and the tab shows the count, like "Unclaimed recruits (7)".
+- Officers' Claim is recorded straight away; recruiters' still goes through an online officer. Either way it credits the join to the claimer.
+- Replaces the recruiter-only Claim tab.
+
 ## 1.41.74
 
 ### Recruiting

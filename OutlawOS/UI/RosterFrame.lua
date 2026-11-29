@@ -3296,12 +3296,12 @@ function GuildOS:CreateRecruitmentPanel(parent, _mainFrame)
         { key = "scanner",    label = L["Scanner"] },
         { key = "trials",     label = L["Trials"], feature = "trials" },
         { key = "requests",   label = L["Join requests"] },   -- EKO patch
-        { key = "claim",      label = "Claim" },              -- recruiters who are not officers
+        { key = "claim",      label = "Unclaimed recruits" }, -- officers and recruiters
     }
     local function subOffered(key)
         if root.subPanels[key] and root.subPanels[key].failed then return false end
         if key == "requests" then return GuildOS.JoinRequests ~= nil and not GuildOS.Client.isAnniversary end
-        if key == "claim" then return GuildOS.TrialClaims ~= nil and GuildOS:CanRecruit() and not GuildOS:IsOfficer() end
+        if key == "claim" then return GuildOS.TrialClaims ~= nil and (GuildOS:CanRecruit() or GuildOS:IsOfficer()) end
         for _, t in ipairs(RECRUIT_SUBTABS) do
             if t.key == key then return not t.feature or UI:IsFeatureAllowed(UI:GetFeature(t.feature)) end
         end
@@ -3357,8 +3357,19 @@ function GuildOS:CreateRecruitmentPanel(parent, _mainFrame)
     if GuildOS.JoinRequests and GuildOS.JoinRequests.Listen then GuildOS.JoinRequests:Listen(paintRequestsTab) end
     paintRequestsTab()
 
+    -- The Unclaimed recruits tab says how many wait: "Unclaimed recruits (7)".
+    local function paintClaimTab()
+        local btn = subTabBtns.claim
+        if not (btn and btn.label and GuildOS.TrialClaims) then return end
+        local n = GuildOS.TrialClaims:Count()
+        btn.label:SetText(n > 0 and ("Unclaimed recruits (" .. n .. ")") or "Unclaimed recruits")
+        btn:SetWidth(math.max(90, math.ceil(btn.label:GetStringWidth()) + 20))
+    end
+    GuildOS.RosterFrameClaimTab = paintClaimTab
+
     -- Flow the offered tabs only, so a sub-tab switched off leaves no gap in the bar.
     local function layoutTabs()
+        paintClaimTab()
         local shown = {}
         for _, t in ipairs(RECRUIT_SUBTABS) do
             local btn = subTabBtns[t.key]

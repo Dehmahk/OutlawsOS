@@ -45,6 +45,15 @@ end
 
 -- What a recruiter sees: the officers' list, minus what they have just claimed.
 function Claims:Listed()
+    if GuildOS:IsOfficer() then
+        -- Officers read their own trials; no shared list needed.
+        self.sent = self.sent or {}
+        local out = {}
+        for _, n in ipairs(self:UnclaimedNames()) do
+            if not self.sent[n] then out[#out + 1] = n end
+        end
+        return out
+    end
     local db = GuildOS.EKO and GuildOS.EKO.DB and GuildOS.EKO:DB()
     local rec = db and db.shared and db.shared.unclaimed
     local list = rec and rec.data
@@ -58,8 +67,26 @@ function Claims:Listed()
 end
 
 function Claims:Send(name)
-    if not GuildOS.SyncService or type(name) ~= "string" then return end
+    if type(name) ~= "string" then return end
     self.sent = self.sent or {}
+    if GuildOS:IsOfficer() then
+        -- An officer records it here: the claimer becomes the sponsor and the join is credited.
+        local tt, trials = TT(), GuildOS.db and GuildOS.db.trials
+        if not tt or type(trials) ~= "table" then return end
+        local want, me = shortOf(name):lower(), shortOf(UnitName("player"))
+        for key, trial in pairs(trials) do
+            if shortOf(key):lower() == want and tt:IsUnresolved(trial) and tt.IsAutoSponsor(trial.sponsor) then
+                if tt:SetSponsor(key, me) then
+                    self.sent[name] = true
+                    GuildOS:Print("You claimed " .. shortOf(key) .. ". It counts toward your recruits.")
+                    self:Publish()
+                end
+                return
+            end
+        end
+        return
+    end
+    if not GuildOS.SyncService then return end
     self.sent[name] = true
     GuildOS.SyncService:Publish("claimreq", "claim", { name = name }, { priority = "NORMAL" })
     GuildOS:Print("Claim sent for " .. name .. ". An officer's game records it, so it can take a moment.")
@@ -110,10 +137,15 @@ do
 end
 
 -- The recruiter's panel: one row per unclaimed recruit, with Claim.
+function Claims:Count()
+    local ok, list = pcall(self.Listed, self)
+    return ok and #list or 0
+end
+
 function GuildOS:CreateClaimPanel(parent)
     local C = UI.COLORS or {}
     local GAP = UI.GAP or 8
-    local title = UI:CreateText(parent, "Claim your recruits", 13, 1, 1, 1)
+    local title = UI:CreateText(parent, "Unclaimed recruits", 13, 1, 1, 1)
     title:SetPoint("TOPLEFT", 10, -GAP)
     local info = UI:CreateText(parent, "", 10, 0.7, 0.7, 0.7)
     info:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
@@ -127,8 +159,9 @@ function GuildOS:CreateClaimPanel(parent)
     local function refresh()
         local list = Claims:Listed()
         info:SetText(#list > 0
-            and string.format("%d open recruit(s) with no sponsor. Click Claim on the ones you invited. Officers record it and it counts toward your recruits.", #list)
-            or "Nothing to claim right now. An officer's game shares the list, so it fills in when one is online.")
+            and string.format("%d open recruit(s) with no sponsor. Click Claim on the ones you invited and it counts toward your recruits.", #list)
+            or "Nothing to claim right now.")
+        if GuildOS.RosterFrameClaimTab then GuildOS.RosterFrameClaimTab() end
         for _, r in ipairs(rows) do r:Hide() end
         local y = 0
         for i, name in ipairs(list) do
