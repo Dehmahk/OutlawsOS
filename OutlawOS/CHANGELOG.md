@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.41.64
+
+### Recruiters
+- Recruiters who are not officers get a Claim tab in Recruitment: a list of open recruits with no sponsor, each with a Claim button. Claim is all they get; Promote, Decline, Extend and the rest of the Trials panel stay with officers.
+- A claim is sent to the officers' game, which checks the sender is a recruiter and records them as the sponsor, so the join is credited to them in the join log. A recruit already credited to someone is left alone.
+- Officers' games share the unclaimed list automatically, so the tab fills in once an officer is online. A claim is only recorded while an officer is online.
+
 ## 1.41.63
 
 ### Trials

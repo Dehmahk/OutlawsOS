@@ -3223,6 +3223,7 @@ function GuildOS:CreateRecruitmentPanel(parent, _mainFrame)
     local scannerSub = makeSubPanel()
     local trialsSub = makeSubPanel()
     local requestsSub = makeSubPanel()   -- EKO patch: Join requests, moved out of Recruiting
+    local claimSub = makeSubPanel()      -- a recruiter's Claim list; officers use the Trials panel
 
     -- root.subPanels[key] = { panel, refresh } — same shape as
     -- UI/ManagementPanel.lua. selectSub() below both flips visibility AND
@@ -3236,6 +3237,9 @@ function GuildOS:CreateRecruitmentPanel(parent, _mainFrame)
     root.subPanels.scanner = { panel = scannerSub, refresh = scannerRefresh }
     -- Built the first time it opens. CreateTrialsPanel redraws it on its own OnShow, so no refresh here.
     root.subPanels.trials = { panel = trialsSub, build = function(p) GuildOS:CreateTrialsPanel(p) end }
+    root.subPanels.claim = { panel = claimSub, build = function(p)
+        root.subPanels.claim.refresh = GuildOS:CreateClaimPanel(p)
+    end }
     root.subPanels.requests = { panel = requestsSub, build = function(p)
         root.subPanels.requests.refresh = GuildOS:CreateJoinRequestsPanel(p)
     end }
@@ -3247,10 +3251,12 @@ function GuildOS:CreateRecruitmentPanel(parent, _mainFrame)
         { key = "scanner",    label = L["Scanner"] },
         { key = "trials",     label = L["Trials"], feature = "trials" },
         { key = "requests",   label = L["Join requests"] },   -- EKO patch
+        { key = "claim",      label = "Claim" },              -- recruiters who are not officers
     }
     local function subOffered(key)
         if root.subPanels[key] and root.subPanels[key].failed then return false end
         if key == "requests" then return GuildOS.JoinRequests ~= nil and not GuildOS.Client.isAnniversary end
+        if key == "claim" then return GuildOS.TrialClaims ~= nil and GuildOS:CanRecruit() and not GuildOS:IsOfficer() end
         for _, t in ipairs(RECRUIT_SUBTABS) do
             if t.key == key then return not t.feature or UI:IsFeatureAllowed(UI:GetFeature(t.feature)) end
         end
