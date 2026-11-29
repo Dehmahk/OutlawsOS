@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.70
+
+### Matriarch's entrance
+- The banner now rotates through seven lines ("The Gilded Feather falls quiet. The Matriarch is here.", "Raise a glass, Outlaws. The Matriarch is home." and so on). The Guild Master's client picks one and sends it with the news, so every member sees the same line. A client without this update shows the original line.
+
 ## 1.41.69
 
 ### Ledger

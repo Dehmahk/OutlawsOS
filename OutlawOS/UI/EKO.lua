@@ -280,6 +280,16 @@ end
 
 -- The line the banner shows when the Guild Master logs in, on every OutlawOS client in the guild.
 local MATRIARCH_LINE = "The Matriarch has arrived."
+-- The Guild Master's client picks one of these at random and sends it with the news, so everybody sees the same line.
+EKO.MATRIARCH_LINES = {
+    "The Matriarch has arrived.",
+    "The Gilded Feather falls quiet. The Matriarch is here.",
+    "Stand tall, Outlaws. The Matriarch walks among you.",
+    "The Ledger is open. The Matriarch has arrived.",
+    "A feather on the wind: the Matriarch returns.",
+    "Raise a glass, Outlaws. The Matriarch is home.",
+    "The Matriarch rides in. Make room by the fire.",
+}
 
 -- The Matriarch's entrance: a fanfare, and the character kneels. Each member can turn it off (Settings >
 -- Notices, or /eko entrance). The kneel is skipped whenever it would get in the way: combat, a mount, a
@@ -323,11 +333,16 @@ bannerEv:SetScript("OnEvent", function(_, _, isLogin)
             if gname ~= "Eastern Kingdoms Outlaws" then return end
             local isMatriarch = rankIndex == 0
             -- The Guild Master's login goes out to the guild, whatever this client's banner setting is.
+            local line = MATRIARCH_LINE
+            if isMatriarch then
+                local pool = EKO.MATRIARCH_LINES
+                line = pool[math.random(#pool)]
+            end
             if isMatriarch and GuildOS.SyncService then
-                GuildOS.SyncService:Publish("matriarch", "arrived", { by = UnitName("player") }, { priority = "NORMAL" })
+                GuildOS.SyncService:Publish("matriarch", "arrived", { by = UnitName("player"), line = line }, { priority = "NORMAL" })
             end
             if not EKO.themeOn or (db and db.noBanner) then return end
-            EKO:ShowBanner(isMatriarch and MATRIARCH_LINE or nil)
+            EKO:ShowBanner(isMatriarch and line or nil)
             if isMatriarch then EKO:Entrance(false) end
         end)
     end)
@@ -346,7 +361,7 @@ local function isMatriarchOnRoster(sender)
 end
 
 if GuildOS.SyncService then
-    GuildOS.SyncService:On("matriarch", function(_, sender)
+    GuildOS.SyncService:On("matriarch", function(env, sender)
         GuildOS:SafeCall(function()
             if not IsInGuild or not IsInGuild() then return end
             local db = EKO:DB()
@@ -354,7 +369,10 @@ if GuildOS.SyncService then
             local gname = GetGuildInfo("player")
             if gname ~= "Eastern Kingdoms Outlaws" then return end
             if not isMatriarchOnRoster(sender) then return end
-            EKO:ShowBanner(MATRIARCH_LINE)
+            -- The line comes from the Guild Master's client; a client from before the lines sends none.
+            local d = type(env) == "table" and env.data
+            local line = type(d) == "table" and type(d.line) == "string" and d.line ~= "" and d.line:sub(1, 90) or MATRIARCH_LINE
+            EKO:ShowBanner(line)
             EKO:Entrance(true)
         end)
     end)
