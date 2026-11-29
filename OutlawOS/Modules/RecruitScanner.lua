@@ -90,18 +90,31 @@ function RecruitScanner:_CandidateOK(cand, filters, isBannedFn)
     return true
 end
 
--- EKO patch: true when the audit log shows this player leaving or being kicked in the last 30 days.
+-- Somebody who left the guild or was kicked is never offered by the Scanner again. The name is kept in
+-- recruitScanner.leftGuild (the audit log is pruned with age), and the log is read too, so people who
+-- left before this was kept are caught as soon as they come up.
+function RecruitScanner:NoteLeft(name, ts)
+    if type(name) ~= "string" or name == "" then return end
+    local rs = GuildOS.db and GuildOS.db.recruitScanner
+    if not rs then return end
+    rs.leftGuild = rs.leftGuild or {}
+    local short = (name:match("^([^-]+)") or name):lower()
+    if not rs.leftGuild[short] then rs.leftGuild[short] = tonumber(ts) or GetServerTime() end
+end
+
 function RecruitScanner:_EkoRecentlyLeft(name)
     if not name then return false end
+    local rs = GuildOS.db and GuildOS.db.recruitScanner
+    local short = (name:match("^([^-]+)") or name):lower()
+    if rs and rs.leftGuild and rs.leftGuild[short] then return true end
     local rl = GuildOS.db and GuildOS.db.rosterLog
     local store = rl and rl.events
     if not store then return false end
-    local short = (name:match("^([^-]+)") or name):lower()
-    local cutoff = GetServerTime() - 30 * 86400
     for i = #store, 1, -1 do
         local e = store[i]
-        if (e.timestamp or 0) >= cutoff and (e.action == "leave" or e.action == "kick")
+        if (e.action == "leave" or e.action == "kick")
             and e.target and ((e.target:match("^([^-]+)") or e.target):lower() == short) then
+            self:NoteLeft(e.target, e.timestamp)
             return true
         end
     end
@@ -178,7 +191,7 @@ function RecruitScanner:GetResults()
     local res = self._results or {}
     for i = #res, 1, -1 do
         local c = res[i]
-        if bannedNow(c.full or c.name) then
+        if bannedNow(c.full or c.name) or self:_EkoRecentlyLeft(c.name) then
             table.remove(res, i)
             self._hiddenCount = (self._hiddenCount or 0) + 1
             if self._selected then self._selected[self:Addr(c)] = nil end

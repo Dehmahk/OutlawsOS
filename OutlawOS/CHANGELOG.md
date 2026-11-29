@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.98
+
+### Recruit Scanner
+- Anyone who left the guild or was kicked is now skipped by the Scanner for good. It used to skip them for 30 days only. The names are kept even after the audit log forgets the event, and people who left earlier are caught from the log as they come up.
+
 ## 1.41.97
 
 ### Now tab

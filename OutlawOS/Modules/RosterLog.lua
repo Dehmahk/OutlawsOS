@@ -94,6 +94,10 @@ function RosterLog:_Insert(evt, store)
     end
     store[#store + 1] = evt
     while #store > CAP do table.remove(store, 1) end
+    -- Somebody who left or was kicked is kept apart from the log, which is pruned: the Scanner skips them for good.
+    if (evt.action == "leave" or evt.action == "kick") and GuildOS.RecruitScanner and GuildOS.RecruitScanner.NoteLeft then
+        GuildOS.RecruitScanner:NoteLeft(evt.target, evt.timestamp)
+    end
     return true
 end
 
