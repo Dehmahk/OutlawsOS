@@ -543,7 +543,7 @@ PAGES.profile = function(F)
 
     -- The Guild Master's login: the banner is on for everyone; this is its sound and the kneel.
     if GuildOS.EKO and GuildOS.EKO.Entrance then
-        F:Check("Matriarch's entrance: sound and kneel", "When the Guild Master logs in, a fanfare plays and your character kneels (never in combat, mounted, moving or in an instance).",
+        F:Check("Matriarch's entrance: sound and kneel", "When the Guild Master logs in, a fanfare plays and your character kneels (never in combat, mounted, flying, in an instance, dead or in a vehicle).",
             function() local d = GuildOS.EKO:DB(); return not (d and d.noEntrance) end,
             function(checked) local d = GuildOS.EKO:DB(); if d then d.noEntrance = not checked or nil end end)
     end

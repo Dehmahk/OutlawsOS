@@ -283,7 +283,7 @@ local MATRIARCH_LINE = "The Matriarch has arrived."
 
 -- The Matriarch's entrance: a fanfare, and the character kneels. Each member can turn it off (Settings >
 -- Notices, or /eko entrance). The kneel is skipped whenever it would get in the way: combat, a mount, a
--- flight, an instance, moving, being dead or in a vehicle.
+-- flight, an instance, being dead or in a vehicle (moving is fine).
 local ENTRANCE_SOUND = (SOUNDKIT and SOUNDKIT.LEVELUP) or 888
 function EKO:Entrance(kneel)
     local db = EKO:DB()
@@ -295,9 +295,8 @@ function EKO:Entrance(kneel)
         or (IsInInstance and select(1, IsInInstance()))
         or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player"))
         or (UnitInVehicle and UnitInVehicle("player"))
-        or (GetUnitSpeed and (GetUnitSpeed("player") or 0) > 0)
     if busy then return end
-    C_Timer.After(1.2, function() pcall(DoEmote, "KNEEL") end)
+    C_Timer.After(0.7, function() pcall(DoEmote, "KNEEL") end)
 end
 
 local bannerEv = CreateFrame("Frame")

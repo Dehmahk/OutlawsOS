@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.68
+
+### Matriarch's entrance
+- The kneel now comes 0.7 seconds after the banner (was 1.2) and no longer waits for you to stand still. It is still skipped in combat, on a mount, in flight, in an instance, when dead or in a vehicle.
+
 ## 1.41.67
 
 ### Matriarch's entrance
