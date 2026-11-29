@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.61
+
+### Trials
+- New Unclaimed filter next to Checklist met: shows only trials with no sponsor, so an officer can Claim them or Set sponsor. The filter buttons are a little narrower to make room.
+
 ## 1.41.60
 
 ### Inner Circle
