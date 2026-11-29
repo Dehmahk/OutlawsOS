@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.86
+
+### Matriarch's banner
+- The arrival banner, fanfare and kneel no longer show while you are inside a dungeon or a raid. Everywhere else it works as before.
+
 ## 1.41.85
 
 ### Bounty Board and Location of the Week

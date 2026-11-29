@@ -340,6 +340,13 @@ function EKO:Entrance(kneel)
     C_Timer.After(0.7, try)
 end
 
+-- No banner, fanfare or kneel in a dungeon or a raid: it would cover the fight.
+local function inDungeonOrRaid()
+    if not IsInInstance then return false end
+    local inside, kind = IsInInstance()
+    return inside and (kind == "party" or kind == "raid" or kind == "scenario") and true or false
+end
+
 local bannerEv = CreateFrame("Frame")
 bannerEv:RegisterEvent("PLAYER_ENTERING_WORLD")
 bannerEv:SetScript("OnEvent", function(_, _, isLogin)
@@ -359,7 +366,7 @@ bannerEv:SetScript("OnEvent", function(_, _, isLogin)
             if isMatriarch and GuildOS.SyncService then
                 GuildOS.SyncService:Publish("matriarch", "arrived", { by = UnitName("player"), line = line }, { priority = "NORMAL" })
             end
-            if not EKO.themeOn or (db and db.noBanner) then return end
+            if not EKO.themeOn or (db and db.noBanner) or inDungeonOrRaid() then return end
             EKO:ShowBanner(isMatriarch and line or nil)
             if isMatriarch then EKO:Entrance(false) end
         end)
@@ -383,7 +390,7 @@ if GuildOS.SyncService then
         GuildOS:SafeCall(function()
             if not IsInGuild or not IsInGuild() then return end
             local db = EKO:DB()
-            if not EKO.themeOn or (db and db.noBanner) then return end
+            if not EKO.themeOn or (db and db.noBanner) or inDungeonOrRaid() then return end
             local gname = GetGuildInfo("player")
             if gname ~= "Eastern Kingdoms Outlaws" then return end
             if not isMatriarchOnRoster(sender) then return end
