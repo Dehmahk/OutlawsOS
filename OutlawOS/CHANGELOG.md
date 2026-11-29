@@ -1,21 +1,21 @@
 # Changelog
 
-## 1.41.103
+## 1.42.3
 
 ### Raffle tab
 - New "How the raffle works" box for everyone: how entries are earned, how the single weighted roll works, which places are open at today's entrant count, and your own entries and chance.
 
-## 1.41.102
+## 1.42.2
 
 ### Raffle
 - New default prizes: 7g, 5g, 3g, then 2g x2, 1g x2, and 50s x3. A prize list an officer edited by hand is left alone.
 
-## 1.41.101
+## 1.42.1
 
 ### Raffle tab
 - The officer buttons moved to their own row and are easier to read. The gold button says which place it draws and the prize ("Draw 1st place (5g)"). The others are Edit entries, Edit prizes and Announce winners. Reset winners is red and needs a second click. Hover any button for what it does.
 
-## 1.41.100
+## 1.42.0
 
 ### Raffle
 - The draw popup tickets now fit the whole name, and bigger holders get bigger tickets (x8 is about 1.8x). The winning ticket lights up and flies to the center, then the name shows.
