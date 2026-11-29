@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.41.90
+
+### Banned players
+- A player on the Banned Players list no longer shows in the Scanner: not in the results (even ones found before the ban), and not in the reply inbox.
+- Outlaw Messenger (needs its matching update) shows a red BANNED tag with the reason on their thread, and prints a warning when they whisper you.
+
 ## 1.41.89
 
 ### Recruitment popup

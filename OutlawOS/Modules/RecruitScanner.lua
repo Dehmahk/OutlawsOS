@@ -167,7 +167,25 @@ function RecruitScanner:_FinishScan()
     if self._onScanDone then GuildOS:SafeCall(self._onScanDone) end
 end
 
-function RecruitScanner:GetResults() return self._results or {} end
+-- A banned player never shows in the results, even one found before the ban was added: the list is
+-- cleaned when it is read, and the hidden count grows by what was dropped.
+local function bannedNow(name)
+    local b = GuildOS.BanList
+    return name and b and b:IsBanned(name) or false
+end
+
+function RecruitScanner:GetResults()
+    local res = self._results or {}
+    for i = #res, 1, -1 do
+        local c = res[i]
+        if bannedNow(c.full or c.name) then
+            table.remove(res, i)
+            self._hiddenCount = (self._hiddenCount or 0) + 1
+            if self._selected then self._selected[self:Addr(c)] = nil end
+        end
+    end
+    return res
+end
 
 ----------------------------------------------------------------------
 -- Mass-whisper (throttled, cooldown, batch-capped)
@@ -288,7 +306,11 @@ end
 
 function RecruitScanner:GetInbox()
     self:_ExpireInbox()
-    return (GuildOS.db.recruitScanner and GuildOS.db.recruitScanner.inbox) or {}
+    local inbox = (GuildOS.db.recruitScanner and GuildOS.db.recruitScanner.inbox) or {}
+    for i = #inbox, 1, -1 do   -- a banned player's reply is not an applicant waiting
+        if type(inbox[i]) == "table" and bannedNow(inbox[i].name) then table.remove(inbox, i) end
+    end
+    return inbox
 end
 
 -- Opening the inbox view reads it: only replies newer than this count as waiting (issue #311).
