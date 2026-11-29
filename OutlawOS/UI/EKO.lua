@@ -614,10 +614,12 @@ function EKO:BuildCircleSub(panel)
             cell(row, m and classColored(m) or ldr.name, 4, 170)
             cell(row, ldr.role, 180, 125, C.textDim.r, C.textDim.g, C.textDim.b)
             local want = EKO.ROLE_RANK[ldr.role]
+            -- Herald is the in-game rank for both Recruiter and Event Organizer, so show the role instead.
+            local function shownRank(r) return (r == "Herald") and ldr.role or r end
             local rankText
             if not m then rankText = GuildOS.Esc("ff6666") .. "not in guild|r"
-            elseif m.rank == want then rankText = GuildOS.Esc("66dd66") .. m.rank .. "|r"
-            else rankText = GuildOS.Esc("ffcc33") .. "! " .. (m.rank or "?") .. "|r (" .. want .. ")" end
+            elseif m.rank == want then rankText = GuildOS.Esc("66dd66") .. shownRank(m.rank) .. "|r"
+            else rankText = GuildOS.Esc("ffcc33") .. "! " .. shownRank(m.rank or "?") .. "|r (" .. shownRank(want) .. ")" end
             cell(row, rankText, 310, 135)
             cell(row, m and hoursText(m) or "-", 450, 105, C.textDim.r, C.textDim.g, C.textDim.b)
             local cbw = UI:CreateCheckbox(row, "", 18)

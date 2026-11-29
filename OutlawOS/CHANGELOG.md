@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.60
+
+### Inner Circle
+- The leadership trials table shows Recruiter or Event Organizer in the Rank column instead of Herald. A leader whose rank doesn't match their role is still flagged with a yellow !.
+
 ## 1.41.59
 
 ### Recruitment
