@@ -1494,3 +1494,104 @@ function Recruitment:RegisterWelcomeEvent()
         end)
     end)
 end
+
+----------------------------------------------------------------------
+-- New-zone nudge (EKO): a recruiter who walks into a new zone gets a small popup offering to post
+-- the recruitment message to General. The click is the send (Forever needs a click for channel
+-- chat). Never in combat, instances, dead, or a vehicle; at most one every few minutes; off switch
+-- in Settings and /eko zoneprompt.
+----------------------------------------------------------------------
+Recruitment.ZONE_PROMPT_GAP = 180   -- seconds between two nudges
+
+local function zoneOff()
+    local d = GuildOS.EKO and GuildOS.EKO.DB and GuildOS.EKO:DB()
+    return d and d.noZonePrompt
+end
+
+-- The General channel's number: its name carries the zone ("General - Elwynn Forest").
+function Recruitment:_GeneralChannel()
+    local list = { GetChannelList() }
+    for i = 1, #list, 3 do
+        local id, name = list[i], list[i + 1]
+        if type(name) == "string" and name:lower():find("^general") then return id, name end
+    end
+end
+
+function Recruitment:PostToGeneral()
+    if not self:_CanSendNow(self._lastSendAt, GetTime(), self.SEND_MIN_GAP) then return end
+    local settings = self:_ActiveConfig()
+    local msg = settings and settings.message
+    if not msg or msg == "" then
+        GuildOS:Print(L["|cffFF4444No recruitment message set.|r"])
+        return
+    end
+    msg = GuildOS:SanitizeUserText(self:ExpandFields(msg), self.MSG_MAX)
+    msg = self:_StripRaidIcons(msg)   -- General shows icon codes as text
+    if msg == "" then return end
+    local id = self:_GeneralChannel()
+    if not id then
+        GuildOS:Print("|cffFF4444You are not in the General channel here. Join it first.|r")
+        return
+    end
+    SendChatMessage(msg, "CHANNEL", nil, id)
+    self._lastSendAt = GetTime()
+    self.lastSend = GetTime()
+    GuildOS.db.recruitLastPosted = time()
+    if self._LogPost then self:_LogPost({ "General" }) end
+    if GuildOS.RecruitEngagement then GuildOS.RecruitEngagement:RecordPost() end
+    GuildOS:Print(L["Recruitment message sent!"])
+end
+
+function Recruitment:ShowZonePrompt(zone)
+    local f = self.zoneFrame
+    if not f then
+        f = CreateFrame("Frame", "OutlawOSZonePrompt", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+        f:SetSize(300, 78)
+        f:SetPoint("TOP", UIParent, "TOP", 0, -150)
+        f:SetFrameStrata("DIALOG")
+        f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+        f:SetBackdropColor(0.08, 0.06, 0.04, 0.92)
+        f.text = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        f.text:SetPoint("TOP", 0, -10)
+        f.text:SetWidth(280)
+        f.post = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        f.post:SetSize(130, 22)
+        f.post:SetPoint("BOTTOMLEFT", 14, 10)
+        f.post:SetText("Post to General")
+        f.post:SetScript("OnClick", function() f:Hide(); Recruitment:PostToGeneral() end)
+        f.skip = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        f.skip:SetSize(90, 22)
+        f.skip:SetPoint("BOTTOMRIGHT", -14, 10)
+        f.skip:SetText("Not now")
+        f.skip:SetScript("OnClick", function() f:Hide() end)
+        self.zoneFrame = f
+    end
+    f.text:SetText("New zone: " .. tostring(zone) .. "\nRecruit here?")
+    f:Show()
+    f._token = (f._token or 0) + 1
+    local tok = f._token
+    C_Timer.After(25, function() if f._token == tok then f:Hide() end end)
+end
+
+function Recruitment:ZoneChanged()
+    if zoneOff() then return end
+    if not IsInGuild() or not GuildOS:IsOnGuildDB() or not GuildOS:CanRecruit() then return end
+    if InCombatLockdown() or UnitIsDeadOrGhost("player") or IsInInstance() then return end
+    if UnitInVehicle and UnitInVehicle("player") then return end
+    local settings = self:_ActiveConfig()
+    if not settings or not settings.message or settings.message == "" then return end
+    local zone = GetRealZoneText() or GetZoneText()
+    if not zone or zone == "" or zone == self._lastZonePrompt then return end
+    local now = GetTime()
+    if self._lastZoneAt and (now - self._lastZoneAt) < self.ZONE_PROMPT_GAP then return end
+    self._lastZonePrompt, self._lastZoneAt = zone, now
+    self:ShowZonePrompt(zone)
+end
+
+local zoneEvt = CreateFrame("Frame")
+zoneEvt:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+zoneEvt:SetScript("OnEvent", function()
+    C_Timer.After(4, function() Recruitment:ZoneChanged() end)   -- let the loading screen and channels settle
+end)

@@ -548,6 +548,13 @@ PAGES.profile = function(F)
             function(checked) local d = GuildOS.EKO:DB(); if d then d.noEntrance = not checked or nil end end)
     end
 
+    -- Recruiters and officers: a nudge to post the recruitment message to General in each new zone.
+    if GuildOS.EKO and GuildOS.EKO.DB and GuildOS.CanRecruit and GuildOS:CanRecruit() then
+        F:Check("New-zone recruiting prompt", "When you enter a new zone, a small popup offers to post the recruitment message to General. One click sends it. Never in combat or instances.",
+            function() local d = GuildOS.EKO:DB(); return not (d and d.noZonePrompt) end,
+            function(checked) local d = GuildOS.EKO:DB(); if d then d.noZonePrompt = not checked or nil end end)
+    end
+
     -- WoW: Forever's guild feed on guildos.me (issue #205): the member's own choice.
     if GuildOS.Journal then
         F:Section(L["Privacy"])

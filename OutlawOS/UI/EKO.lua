@@ -3864,6 +3864,12 @@ EKO.extraSlash = function(cmd, rest)
         GuildOS:Print("EKO: the Matriarch's entrance sound and kneel " .. (db.noEntrance and "off" or "on") .. ". /eko entrance test tries it now.")
         return true
     end
+    if cmd == "zoneprompt" then
+        local db = EKO:DB()
+        db.noZonePrompt = not db.noZonePrompt or nil
+        GuildOS:Print("EKO: new-zone recruiting prompt " .. (db.noZonePrompt and "off" or "on") .. ".")
+        return true
+    end
     if cmd == "banner" then
         local db = EKO:DB()
         if (rest or ""):lower():match("test") then EKO:ShowBanner() return true end

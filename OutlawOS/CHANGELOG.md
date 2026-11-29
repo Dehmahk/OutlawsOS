@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.41.74
+
+### Recruiting
+- New-zone prompt: when a recruiter or officer enters a new zone, a small popup asks "Recruit here?" with a Post to General button. One click sends the recruitment message to General (raid icon codes left out, as General shows them as text).
+- Never in combat, instances, while dead or in a vehicle. At most one every 3 minutes, and not twice for the same zone in a row.
+- Turn it off in Settings (New-zone recruiting prompt) or with /eko zoneprompt.
+
 ## 1.41.73
 
 ### Bounty Board: verified clears
