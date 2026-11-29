@@ -2602,7 +2602,8 @@ end
 
 -- The places, what each pays in gold (0.7 is 70s), and how many Outlaws must have entered before a
 -- place is drawn: 1st to 3rd from the start, 4th and 5th at 20, 6th and 7th at 30, 8th to 10th at 40.
-EKO.RAFFLE_PRIZES = { 5, 3, 1, 0.7, 0.7, 0.5, 0.5, 0.3, 0.3, 0.3 }
+EKO.RAFFLE_PRIZES = { 7, 5, 3, 2, 2, 1, 1, 0.5, 0.5, 0.5 }
+local OLD_RAFFLE_PRIZES = { 5, 3, 1, 0.7, 0.7, 0.5, 0.5, 0.3, 0.3, 0.3 }
 EKO.RAFFLE_MIN_ENTRANTS = { 0, 0, 0, 20, 20, 30, 30, 40, 40, 40 }
 local PLACE_WORD = { "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th" }
 
@@ -2619,7 +2620,10 @@ function EKO:Raffle()
     local text = (self:SameWeek(r.week) and r.text) or self:CountedRaffleText()
     -- A raffle saved with only the older three places (or none) takes the current places.
     local prizes = r.prizes
-    if type(prizes) ~= "table" or #prizes < 4 then
+    -- A list still equal to the old default (never edited by hand) takes the new default.
+    local isOld = type(prizes) == "table" and #prizes == #OLD_RAFFLE_PRIZES
+    if isOld then for i, v in ipairs(OLD_RAFFLE_PRIZES) do if prizes[i] ~= v then isOld = false break end end end
+    if type(prizes) ~= "table" or #prizes < 4 or isOld then
         prizes = {}
         for i, v in ipairs(self.RAFFLE_PRIZES) do prizes[i] = v end
     end

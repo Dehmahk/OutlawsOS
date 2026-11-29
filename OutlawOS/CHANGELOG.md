@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.102
+
+### Raffle
+- New default prizes: 7g, 5g, 3g, then 2g x2, 1g x2, and 50s x3. A prize list an officer edited by hand is left alone.
+
 ## 1.41.101
 
 ### Raffle tab
