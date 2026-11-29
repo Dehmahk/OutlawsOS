@@ -81,7 +81,14 @@ local function RefreshCoreSignupFrame()
         noL:SetPoint("TOPLEFT", 8, -12)
         noL:SetTextColor(0.45, 0.45, 0.45)
         noL:SetText(L["No cores configured yet."])
-        content:SetHeight(40)
+        local hint = content:CreateFontString(nil, "OVERLAY")
+        GuildOS:ApplyFont(hint, 10)
+        hint:SetPoint("TOPLEFT", 8, -30)
+        hint:SetWidth(W - 16)
+        hint:SetJustifyH("LEFT")
+        hint:SetTextColor(0.45, 0.45, 0.45)
+        hint:SetText("Raid leaders set cores up under Raids > Cores. Once one exists it shows here and you can ask for a place.")
+        content:SetHeight(70)
         return
     end
 
@@ -239,6 +246,8 @@ local function RefreshCoreSignupFrame()
     end
     content:SetHeight(math.abs(y) + 8)
 end
+
+GuildOS.refreshCoreSignup = RefreshCoreSignupFrame   -- an officer announcing a core redraws an open window
 
 local function BuildCoreSignupFrame()
     local FRAME_W, FRAME_H = 460, 480

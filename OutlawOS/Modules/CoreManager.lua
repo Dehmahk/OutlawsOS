@@ -333,7 +333,22 @@ function CoreManager:Create(name)
         return false, L["This guild's cores are created on Discord, with /core criar: the game gets them from guildos.me."]
     end
     newCore(name)
+    self:AnnounceCores(name)   -- the guild's members get the core to sign up for (not the roster: just its name)
     return true
+end
+
+-- Tells the guild which cores exist, so a member's Core Sign-ups window lists them. Only the names go: no
+-- roster, so nobody's copy is overwritten by another officer's. A core of the Discord comes by its own
+-- package and a linked guild makes none in game. One core, or all of them with no name. Officers only.
+function CoreManager:AnnounceCores(only)
+    if not GuildOS.SyncService or not GuildOS:IsOfficer() or self:IsLinked() then return end
+    for _, name in ipairs(self:GetSortedNames()) do
+        local core = GuildOS.db.cores[name]
+        if (not only or only == name) and type(core) == "table" and not core.discordTag
+            and #name <= ON_DEMAND_MAX and not name:find("%c") then
+            GuildOS.SyncService:Publish("core.roster", "announce", { coreName = name }, { priority = "BULK" })
+        end
+    end
 end
 
 -- A core's table moves to another name, with its nights, attendance, points and loot rule, and the
@@ -2249,6 +2264,15 @@ function CoreManager:InitSync()
             if GuildOS:IsOfficerByName(sender) and self:OnGuestsSync(d) and GuildOS.coresPanelRefresh then
                 GuildOS.coresPanelRefresh()
             end
+            return
+        end
+        -- An officer says a core exists (made in game): this client lists it for sign-ups. GetCore makes it
+        -- on demand, and none in a linked guild. Nothing of its roster is touched.
+        if env.act == "announce" then
+            if GuildOS:IsOfficerByName(sender) and self:GetCore(d.coreName) and GuildOS.coresPanelRefresh then
+                GuildOS.coresPanelRefresh()
+            end
+            if GuildOS.refreshCoreSignup then GuildOS.refreshCoreSignup() end
             return
         end
         if not discord and not d.members then return end

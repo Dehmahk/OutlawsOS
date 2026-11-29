@@ -4305,6 +4305,7 @@ function EKO:AnswerRequest()
                 end
                 local b = EKO:Bounties()
                 if b then sendBounty(b) end
+                if GuildOS.CoreManager and GuildOS.CoreManager.AnnounceCores then GuildOS.CoreManager:AnnounceCores() end   -- cores to sign up for
             end
             if EKO:CanEditAbout() then
                 local a = EKO:AboutStored()

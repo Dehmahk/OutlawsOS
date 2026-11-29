@@ -978,7 +978,11 @@ function GuildOS:CreateCoresPanel(panel)
             newInput:SetText("")
             selectedCore = name
             -- Only here until it is called on Discord: the site and the other officers never see it (#293).
-            SetStatus(string.format(L["Core \"%s\" created, only on this client. Call it on Discord with /core so guildos.me and every officer have it."], name), C.online)
+            if GuildOS.CoreManager:IsLinked() or GuildOS.CoreManager:HasDiscordCores() then
+                SetStatus(string.format(L["Core \"%s\" created, only on this client. Call it on Discord with /core so guildos.me and every officer have it."], name), C.online)
+            else
+                SetStatus(string.format("Core \"%s\" created. Guild members see it in Core Sign-ups.", name), C.online)
+            end
             RebuildList()
             BuildSettings(name)
         end

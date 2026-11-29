@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.41.91
+
+### Core sign-ups
+- Fix: a core an officer made in game never reached the members, so their Core Sign-ups window said "No cores configured yet" with nothing to sign up for. A new core is now announced to the guild, and officers announce them again when someone logs in. Only the core's name goes out, so nobody's roster is touched.
+- The empty Core Sign-ups window now says who sets cores up (raid leaders, under Raids > Cores).
+
 ## 1.41.90
 
 ### Banned players
