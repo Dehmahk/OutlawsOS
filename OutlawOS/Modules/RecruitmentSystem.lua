@@ -26,28 +26,42 @@ function GuildOS:AssignedRole(name)
     return map[(name:match("^([^%-]+)") or name):lower()]
 end
 
+-- True when this character, or any character linked to it as the same player, is marked Recruiter (an officer's
+-- mark, or the leaders list). The Herald rank is not used: it is also the Event Organizer's rank.
+function GuildOS:IsRecruiterPlayer(name)
+    if type(name) ~= "string" then return false end
+    local function marked(n)
+        local short = (n:match("^([^%-]+)") or n)
+        if self:AssignedRole(short) == "Recruiter" then return true end
+        for _, l in ipairs((self.EKO and self.EKO.LEADERS) or {}) do
+            if l.role == "Recruiter" and l.name == short then return true end
+        end
+        return false
+    end
+    if marked(name) then return true end
+    local ok, group = pcall(function()
+        local key = self:KeyOfRosterName(name)
+        return key and self:GetLinkedChars(key)
+    end)
+    if ok and type(group) == "table" then
+        for _, k in ipairs(group) do
+            if marked(k) then return true end
+        end
+    end
+    return false
+end
+
 function GuildOS:CanRecruit()
     if self:IsOfficer() then return true end
     if not IsInGuild() then return false end
-    -- Marked Recruiter by an officer: the whole recruiting section, with or without the Herald rank.
     local me = (self.Compat and self.Compat.PlayerName and self.Compat.PlayerName()) or UnitName("player")
-    if self:AssignedRole(me) == "Recruiter" then return true end
-    local _, rankName = GetGuildInfo("player")
-    local want = recruiterRankName()
-    return want ~= nil and rankName == want
+    return self:IsRecruiterPlayer(me)
 end
 
 -- The same, for a named member, read off the roster (an author or a sender of a broadcast).
 function GuildOS:CanRecruitByName(fullName)
     if self:IsOfficerByName(fullName) then return true end
-    if fullName and self:AssignedRole(fullName) == "Recruiter" then return true end
-    local want = recruiterRankName()
-    if not want or not fullName then return false end
-    for i = 1, (GetNumGuildMembers and GetNumGuildMembers() or 0) do
-        local name, rank = GetGuildRosterInfo(i)
-        if name == fullName then return rank == want end
-    end
-    return false
+    return fullName ~= nil and self:IsRecruiterPlayer(fullName)
 end
 
 -- This game's classes (used by UI and broadcast): nine, thirteen on retail.

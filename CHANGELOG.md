@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.59
+
+### Recruitment
+- Recruiting access now comes only from the Recruiter mark (or the leaders list), and covers every character linked to that player. The Herald rank no longer grants access by itself, since it is also the Event Organizer rank. Officers are unchanged.
+
 ## 1.41.58
 
 ### Ledger
