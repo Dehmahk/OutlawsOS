@@ -1510,9 +1510,9 @@ function GuildOS:CreateRosterPanel(parent, host)
             if l.role == "Recruiter" then ekoRecruiters[l.name] = true end
         end
         local numOffOn, numRecOn = 0, 0
-        -- A recruiter counts once, on whichever of their characters is online: the character named as one, one
-        -- marked Recruiter by an officer, one at the Herald rank, or any alt linked to such a character.
-        local heraldRank = GuildOS.EKO and GuildOS.EKO.ROLE_RANK and GuildOS.EKO.ROLE_RANK["Recruiter"]
+        -- A recruiter counts once, on whichever of their characters is online: a character marked Recruiter (the
+        -- leaders list, or an officer's mark), or any alt linked to one. The Herald rank alone does not count: it
+        -- is also the Event Organizer's rank.
         local function isRecruiterName(s)
             if not s then return false end
             if ekoRecruiters[s] then return true end
@@ -1526,7 +1526,7 @@ function GuildOS:CreateRosterPanel(parent, host)
                 numOnline = numOnline + 1
                 if ekoRank and ekoOfficerRanks[ekoRank] then numOffOn = numOffOn + 1 end
                 local s = ekoName and (ekoName:match("^([^-]+)") or ekoName)
-                local isRec = (heraldRank ~= nil and ekoRank == heraldRank) or isRecruiterName(s)
+                local isRec = isRecruiterName(s)
                 local who = ekoName
                 local ok, group = pcall(function()
                     return GuildOS:GetLinkedChars(GuildOS:KeyOfRosterName(ekoName))

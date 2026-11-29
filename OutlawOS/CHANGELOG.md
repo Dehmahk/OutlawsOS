@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.58
+
+### Ledger
+- Recruiters online no longer counts the Herald rank by itself (Herald is also the Event Organizer rank). Only characters marked Recruiter count, and their linked alts.
+
 ## 1.41.57
 
 ### Ledger
