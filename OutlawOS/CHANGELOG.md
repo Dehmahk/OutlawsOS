@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.79
+
+### Settings
+- New "Matriarch's arrival banner" checkbox under Notices. Off stops the banner, the fanfare and the kneel when the Guild Master logs in. It was only a command before (/eko banner).
+
 ## 1.41.78
 
 ### Marketplace

@@ -541,7 +541,12 @@ PAGES.profile = function(F)
     F:Buttons({ { L["Show the digest now"], function() if GuildOS.Digest then GuildOS.Digest:Show() end end, w = 170 } },
         { indent = NOTE_INDENT })
 
-    -- The Guild Master's login: the banner is on for everyone; this is its sound and the kneel.
+    -- The Guild Master's login: the banner (off here also silences the sound and kneel), then the sound and kneel alone.
+    if GuildOS.EKO and GuildOS.EKO.DB then
+        F:Check("Matriarch's arrival banner", "When the Guild Master logs in, a banner shows on your screen. Turn this off to stop the banner, the fanfare and the kneel together. /eko banner does the same.",
+            function() local d = GuildOS.EKO:DB(); return not (d and d.noBanner) end,
+            function(checked) local d = GuildOS.EKO:DB(); if d then d.noBanner = not checked or nil end end)
+    end
     if GuildOS.EKO and GuildOS.EKO.Entrance then
         F:Check("Matriarch's entrance: sound and kneel", "When the Guild Master logs in, a fanfare plays and your character kneels (never in combat, mounted, flying, in an instance, dead or in a vehicle).",
             function() local d = GuildOS.EKO:DB(); return not (d and d.noEntrance) end,
