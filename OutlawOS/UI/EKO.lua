@@ -3479,6 +3479,42 @@ function EKO:BuildRaffleSub(panel)
         for i, g in ipairs(prizes) do pp[#pp + 1] = (places[i] or i .. "th") .. " " .. prizeText(g) end
         txt(child, "Prizes: " .. GOLDC .. table.concat(pp, ",  ") .. "|r", 0, y, width, 13)
         y = y + 24
+        -- How it works, for everyone: where entries come from, how the roll is weighted, which places are open.
+        do
+            local mine
+            for _, e in ipairs(entries) do if short(e.name) == short(meName()) then mine = e break end end
+            local open = 0
+            for i = 1, #prizes do if #entries >= (EKO.RAFFLE_MIN_ENTRANTS[i] or 0) then open = i end end
+            local tiers, last = {}, nil
+            for i = 1, #prizes do
+                local need = EKO.RAFFLE_MIN_ENTRANTS[i] or 0
+                if need > 0 then
+                    if last and last.need == need then last.to = i
+                    else last = { need = need, from = i, to = i }; tiers[#tiers + 1] = last end
+                end
+            end
+            local tparts = {}
+            for _, t in ipairs(tiers) do
+                local lbl = t.from == t.to and (places[t.from] or t.from .. "th") or ((places[t.from] or t.from .. "th") .. " to " .. (places[t.to] or t.to .. "th"))
+                tparts[#tparts + 1] = string.format("%s needs %d+ Outlaws entered", lbl, t.need)
+            end
+            sectionAt(child, "HOW THE RAFFLE WORKS", y); y = y + 24
+            local lines = {
+                GOLDC .. "Getting entries:|r  every Bounty Board dungeon clear you do this week with 3 or more Outlaws in the group earns you 1 entry. More clears, more entries.",
+                GOLDC .. "The draw:|r  every Sunday after the Bounty Board closes, an officer does one /roll across every entry. Each entry is its own number, so 6 entries is 6 times the chance of 1 entry.",
+                GOLDC .. "Places:|r  drawn one at a time, 1st first. A winner comes out of the draw, so nobody wins twice in one week. " .. (#tparts > 0 and (table.concat(tparts, "; ") .. ".") or ""),
+                GOLDC .. "Right now:|r  " .. string.format("%d Outlaws entered, so places up to %s are open.", #entries, open > 0 and (places[open] or open .. "th") or "none"),
+                GOLDC .. "Watching it:|r  each draw pops up on everyone's screen who is online with OutlawOS, with the place, the winner, the prize and the roll.",
+            }
+            if mine then
+                table.insert(lines, 1, GOLDC .. "You:|r  " .. string.format("%d entr%s, %.1f%% chance for each place drawn while you are still in.", mine.n, mine.n == 1 and "y" or "ies", total > 0 and mine.n / total * 100 or 0))
+            end
+            for _, ln in ipairs(lines) do
+                local fs = txt(child, ln, 8, y, width - 16, 12, C.textSoft)
+                y = y + math.ceil(fs:GetStringHeight() or 14) + 6
+            end
+            y = y + 8
+        end
         if r.winners and #r.winners > 0 then
             sectionAt(child, "WINNERS", y); y = y + 24
             for i, w in ipairs(r.winners) do

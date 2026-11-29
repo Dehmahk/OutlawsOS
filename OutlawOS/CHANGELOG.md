@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.103
+
+### Raffle tab
+- New "How the raffle works" box for everyone: how entries are earned, how the single weighted roll works, which places are open at today's entrant count, and your own entries and chance.
+
 ## 1.41.102
 
 ### Raffle
