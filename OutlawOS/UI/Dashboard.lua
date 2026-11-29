@@ -21,6 +21,7 @@ local CARD_H     = 164   -- a card under the column: the height it has in the de
 local CARD_MIN_H = 150   -- beside the column, never shorter: the tab scrolls instead
 local CARD_MIN_W = 240   -- two side by side only while each keeps this, or the RSVP buttons wrap
 local SETUP_H    = 150
+local SIGN_H     = 78    -- the "sign up for raids" banner above the grid
 local GUTTER     = 12    -- when the grid is drawn alone (Agora passes its own)
 local MARK       = 6     -- the status square (Indicator textures are game art, not the identity's)
 local ROW_H      = 24
@@ -165,6 +166,40 @@ function GuildOS:CreateDashboardPanel(panel)
     local cSetup = GuildOS.Activation and makeCard(L["SET UP GUILD OS FOR YOUR GUILD"]) or nil
     if cSetup then cSetup:Hide() end   -- frames are born shown: only Layout decides it is due
     local grid = { cNext, cReady, cPulse, cEvents, cRecruit, cLoot, cChat }
+    -- A full-width banner above the grid: the cores, where the player stands, one button to the sign-up window.
+    local cSign = makeCard("SIGN UP FOR RAIDS")
+    local function fillSign(card)
+        clearBody(card.body)
+        local CM = GuildOS.CoreManager
+        local names = CM and CM.GetSortedNames and CM:GetSortedNames() or {}
+        local key = GuildOS:GetPlayerKey(GuildOS.Compat.PlayerName(), GetRealmName())
+        local w = card.innerW
+        local btnW = 190
+        local line1, line2, col = "", "", C.textSoft
+        if #names == 0 then
+            line1 = "No raid cores yet."
+            line2 = "Raid leaders set them up under Raids > Cores. Open sign-ups to ask for a place once one exists."
+        else
+            local inCount, pend, open = 0, 0, 0
+            local shown = {}
+            for _, n in ipairs(names) do
+                local st = CM:SignupState(n, key) or {}
+                if st.member then inCount = inCount + 1 elseif st.pending then pend = pend + 1 end
+                if not st.full then open = open + 1 end
+                shown[#shown + 1] = n
+            end
+            line1 = string.format("%d core%s open for sign-ups: %s", #names, #names == 1 and "" or "s", truncate(table.concat(shown, ", "), 80))
+            if inCount > 0 then line2, col = string.format("You are on %d core%s.", inCount, inCount == 1 and "" or "s"), C.ok
+            elseif pend > 0 then line2 = string.format("Your request is sent (%d). A raid leader will answer it.", pend)
+            else line2 = "You are not signed up yet. Pick a core and ask for a place." end
+        end
+        text(card.body, line1, 0, 2, w - btnW - 12, C.text)
+        text(card.body, line2, 0, 22, w - btnW - 12, col)
+        local b = UI:CreateButton(card.body, "Sign up for raids", btnW, 30)
+        if UI.SetButtonVariant then UI:SetButtonVariant(b, "primary") end
+        b:SetPoint("TOPRIGHT", card.body, "TOPRIGHT", 0, 0)
+        b:SetScript("OnClick", function() GuildOS:ShowCoreSignupFrame() end)
+    end
 
     ------------------------------------------------------------------
     -- Card fills (each clears its body and rebuilds from live data)
@@ -1016,7 +1051,7 @@ function GuildOS:CreateDashboardPanel(panel)
 
     -- What Agora last asked for, so a refresh lays the cards out the same way.
     local last = nil
-    panel.dash = { cards = grid, setup = cSetup }
+    panel.dash = { cards = grid, setup = cSetup, sign = cSign }
 
     -- Place the cards in `w`: two columns while each keeps CARD_MIN_W, else one; every cell the same
     -- size (#377). With `fill`, the rows share `h` out (beside the column), never under CARD_MIN_H;
@@ -1027,15 +1062,23 @@ function GuildOS:CreateDashboardPanel(panel)
         local g = gutter or GUTTER
         local top = 0
         local due = setupDue()
+        cSign:SetShown(GuildOS.CoreManager ~= nil)
+        if cSign:IsShown() then
+            cSign:ClearAllPoints()
+            cSign:SetPoint("TOPLEFT", 0, 0)
+            cSign:SetSize(w, SIGN_H)
+            cSign.innerW, cSign.innerH = w - 2 * PAD, SIGN_H - BODY_TOP - PAD
+            top = SIGN_H + g
+        end
         if cSetup then
             local was = cSetup:IsShown()
             cSetup:SetShown(due)
             if due then
                 cSetup:ClearAllPoints()
-                cSetup:SetPoint("TOPLEFT", 0, 0)
+                cSetup:SetPoint("TOPLEFT", 0, -top)
                 cSetup:SetSize(w, SETUP_H)
                 cSetup.innerW, cSetup.innerH = w - 2 * PAD, SETUP_H - BODY_TOP - PAD
-                top = SETUP_H + g
+                top = top + SETUP_H + g
                 -- Due on the 10s repaint, not only on a tab open: filled as it comes, never empty (#377).
                 if not was then GuildOS:SafeCall(fillSetup, cSetup, GuildOS.Activation:Read(GetServerTime())) end
             end
@@ -1090,6 +1133,7 @@ function GuildOS:CreateDashboardPanel(panel)
         local myRow
         for _, r in ipairs(rows) do if r.name == myShort then myRow = r break end end
 
+        if cSign:IsShown() then GuildOS:SafeCall(fillSign, cSign) end
         fillNext(cNext)
         -- If the countdown fails, the card it replaced: the rest of the cards still draw (issue #232).
         local R, ok, countdown = GuildOS.Readiness, false, nil

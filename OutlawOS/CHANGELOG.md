@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.96
+
+### Now tab
+- New "Sign up for raids" banner across the top of the Now tab. It lists the guild's cores, shows whether you are on one or have a request sent, and has a button that opens Core Sign-ups.
+
 ## 1.41.95
 
 ### Core sign-ups
