@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.41.92
+
+### Core sign-ups
+- Officers and raid leaders both receive and store sign-up requests now. Before, only officers did, so a raid leader never saw the requests for their core.
+- A raid leader's roster edits, loot rule changes and new-core announcements are accepted by everyone, and a raid leader announces cores when someone logs in, as officers do.
+
 ## 1.41.91
 
 ### Core sign-ups

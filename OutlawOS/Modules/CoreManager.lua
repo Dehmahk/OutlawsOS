@@ -339,9 +339,9 @@ end
 
 -- Tells the guild which cores exist, so a member's Core Sign-ups window lists them. Only the names go: no
 -- roster, so nobody's copy is overwritten by another officer's. A core of the Discord comes by its own
--- package and a linked guild makes none in game. One core, or all of them with no name. Officers only.
+-- package and a linked guild makes none in game. One core, or all of them with no name. Officers and raid leaders.
 function CoreManager:AnnounceCores(only)
-    if not GuildOS.SyncService or not GuildOS:IsOfficer() or self:IsLinked() then return end
+    if not GuildOS.SyncService or not self:IsRaidLeader() or self:IsLinked() then return end
     for _, name in ipairs(self:GetSortedNames()) do
         local core = GuildOS.db.cores[name]
         if (not only or only == name) and type(core) == "table" and not core.discordTag
@@ -934,6 +934,24 @@ function CoreManager:IsRaidLeader()
     for i = 1, n do
         local name, rank = GetGuildRosterInfo(i)
         if name and strsplit("-", name) == myName then
+            return ranks[rank] == true
+        end
+    end
+    return false
+end
+
+-- Whether a named player is an officer or holds a rank the officers chose for raid leaders, read off the
+-- guild roster as IsOfficerByName reads it: who may answer sign-ups and change a core's roster.
+function CoreManager:IsRaidLeaderByName(fullName)
+    if type(fullName) ~= "string" or fullName == "" then return false end
+    if GuildOS:IsOfficerByName(fullName) then return true end
+    local ranks = self:GetRaidLeaderRanks()
+    if next(ranks) == nil then return false end
+    local short = fullName:match("^([^-]+)") or fullName
+    local n = GetNumGuildMembers and GetNumGuildMembers() or 0
+    for i = 1, n do
+        local name, rank = GetGuildRosterInfo(i)
+        if name and (name:match("^([^-]+)") or name) == short then
             return ranks[rank] == true
         end
     end
@@ -2222,13 +2240,13 @@ end
 function CoreManager:InitSync()
     if not GuildOS.SyncService then return end
 
-    -- Any player may broadcast a signup; officers store it.
+    -- Any player may broadcast a signup; officers and raid leaders store it.
     -- A sign-up is filed under who sent it, never under a key the payload names: that one carries
     -- the sender's realm on Forever (#97), and trusting it let anybody sign somebody else up.
     GuildOS.SyncService:On("core.signup", function(env, sender)
         local d = env.data
         if not d or not d.coreName or type(sender) ~= "string" or sender == "" then return end
-        if not GuildOS:IsOfficer() then return end
+        if not self:IsRaidLeader() then return end   -- officers and the raid leader ranks store it
         local short = sender:match("^([^-]+)") or sender
         local playerKey = GuildOS:GetPlayerKey(short, sender:match("-(.+)$"))
         local info = type(d.info) == "table" and d.info or {}
@@ -2254,14 +2272,14 @@ function CoreManager:InitSync()
         local discord = env.act == "discord" or env.act == "discordList"
         -- A core's own loot system and rule (issue #338).
         if env.act == "loot" then
-            if GuildOS:IsOfficerByName(sender) and self:OnLootSync(env) and GuildOS.coresPanelRefresh then
+            if self:IsRaidLeaderByName(sender) and self:OnLootSync(env) and GuildOS.coresPanelRefresh then
                 GuildOS.coresPanelRefresh()
             end
             return
         end
         -- A core's guests (issue #340): changes only, never a whole list.
         if env.act == "guests" then
-            if GuildOS:IsOfficerByName(sender) and self:OnGuestsSync(d) and GuildOS.coresPanelRefresh then
+            if self:IsRaidLeaderByName(sender) and self:OnGuestsSync(d) and GuildOS.coresPanelRefresh then
                 GuildOS.coresPanelRefresh()
             end
             return
@@ -2269,14 +2287,15 @@ function CoreManager:InitSync()
         -- An officer says a core exists (made in game): this client lists it for sign-ups. GetCore makes it
         -- on demand, and none in a linked guild. Nothing of its roster is touched.
         if env.act == "announce" then
-            if GuildOS:IsOfficerByName(sender) and self:GetCore(d.coreName) and GuildOS.coresPanelRefresh then
+            if self:IsRaidLeaderByName(sender) and self:GetCore(d.coreName) and GuildOS.coresPanelRefresh then
                 GuildOS.coresPanelRefresh()
             end
             if GuildOS.refreshCoreSignup then GuildOS.refreshCoreSignup() end
             return
         end
         if not discord and not d.members then return end
-        if not GuildOS:IsOfficerByName(sender) then return end
+        -- The Discord's lists come from officers; a roster edit may come from a raid leader too.
+        if not (discord and GuildOS:IsOfficerByName(sender) or not discord and self:IsRaidLeaderByName(sender)) then return end
         if discord then
             -- A list lands on the core holding its tag here, as the import's does; only a link moves a tag.
             local at, list = sane(d.at), env.act == "discordList"
