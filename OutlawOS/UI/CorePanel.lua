@@ -928,7 +928,9 @@ function GuildOS:CreateCoresPanel(panel)
             if name == active then lbl:SetTextColor(C.ok.r, C.ok.g, C.ok.b) end
             local size = CM:GetRaidSize(name)
             local comp = CM:GetComposition(name)
-            local subText = string.format(L["%d \194\183 %d of %d \194\183 %s"], size, comp.total, size, originOf(CM, name))
+            -- The list's rows are narrow: the short origin ("Game only"), kept to one line.
+            local shortOrigin = CM:IsFromDiscord(name) and L["from Discord"] or "Game only"
+            local subText = string.format(L["%d \194\183 %d of %d \194\183 %s"], size, comp.total, size, shortOrigin)
             local nGroups = #CM:GroupsOf(name)
             if entry.depth > 0 then
                 subText = string.format(L["%d \194\183 %d of %d \194\183 group"], size, comp.total, size)
@@ -939,6 +941,10 @@ function GuildOS:CreateCoresPanel(panel)
             sub:SetPoint("BOTTOMLEFT", 8, 4)
             sub:SetPoint("RIGHT", row, "RIGHT", -6, 0)
             sub:SetJustifyH("LEFT")
+            if sub.SetWordWrap then sub:SetWordWrap(false) end
+            if sub.SetMaxLines then sub:SetMaxLines(1) end
+            if lbl.SetWordWrap then lbl:SetWordWrap(false) end
+            if lbl.SetMaxLines then lbl:SetMaxLines(1) end
             row.label, row.sub = lbl, sub
             row.coreName = name
 

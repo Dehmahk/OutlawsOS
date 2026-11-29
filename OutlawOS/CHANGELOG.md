@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.77
+
+### Raids: Cores
+- Fixed the overlapping text in the core list. The second line now says "Game only" (not "Game only, not on the site") and stays on one line under the core's name.
+
 ## 1.41.76
 
 ### Title bar
