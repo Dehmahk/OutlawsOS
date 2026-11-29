@@ -1659,8 +1659,43 @@ end
 
 local function sendBounty(b)
     if GuildOS.SyncService and b then
-        GuildOS.SyncService:Publish("ekobounty", "set", { text = b.text, rev = b.rev, by = b.by, week = b.week }, { priority = "BULK" })
+        GuildOS.SyncService:Publish("ekobounty", "set", { text = b.text, rev = b.rev, by = b.by, week = b.week }, { priority = "NORMAL" })
     end
+end
+
+-- Push (officers): send this week's Bounty Board, Location of the Week, raffle list and verified clears
+-- to everyone with OutlawOS again. Each record is stamped with a fresh revision, so a client that holds an
+-- older copy takes this one. Saving the board or the spots already sends them; this is for a member who
+-- missed it. Once every 20 seconds.
+EKO.PUSH_GAP = 20
+function EKO:PushBoard()
+    if not GuildOS:IsOfficer() then GuildOS:Print("Only officers can push the board.") return false end
+    if not GuildOS.SyncService then GuildOS:Print("Sync isn't ready yet.") return false end
+    local t = GetTime and GetTime() or 0
+    if self._lastPush and t - self._lastPush < self.PUSH_GAP then
+        GuildOS:Print("You just pushed. Give it a few seconds.")
+        return false
+    end
+    self._lastPush = t
+    local db = self:DB()
+    local stamp = now()
+    local sent = 0
+    local b = self:Bounties()
+    if b then b.rev = stamp; sendBounty(b); sent = sent + 1 end
+    for _, kind in ipairs({ "lotw", "bountyclears", "bountyclearsform", "raffle" }) do
+        local rec = db and db.shared and db.shared[kind]
+        if type(rec) == "table" then
+            rec.rev = stamp
+            GuildOS.SyncService:Publish("ekomisc", "set", { kind = kind, rev = rec.rev, by = rec.by, data = rec.data }, { priority = "NORMAL" })
+            sent = sent + 1
+        end
+    end
+    if sent == 0 then
+        GuildOS:Print("Nothing to push yet. Post the Bounty Board or the Location of the Week first.")
+    else
+        GuildOS:Print("Pushed the Bounty Board and Location of the Week to everyone with OutlawOS. Their screens update within a minute.")
+    end
+    return sent > 0
 end
 
 function EKO:SaveBounties(text)
@@ -2254,7 +2289,7 @@ function EKO:SaveLotw(text)
     for t, s in pairs(self:ParseLotw(text)) do
         if t ~= "theme" then for _, n in ipairs(s.finders) do tally[n] = (tally[n] or 0) + 1 end end
     end
-    self:SetShared("lotw", { week = ws, text = text, tally = tally })
+    self:SetShared("lotw", { week = ws, text = text, tally = tally }, "NORMAL")
 end
 
 ----------------------------------------------------------------------
@@ -3053,6 +3088,8 @@ function EKO:BuildWantedSub(panel)
                     end)
             end)
             cb:SetPoint("TOPRIGHT", 0, 2)
+            local pb = btn(wh, "Push to everyone", 130, function() EKO:PushBoard() end)
+            pb:SetPoint("TOPRIGHT", -126, 2)
         end
         y = y + 26
         if #list == 0 then
@@ -3522,6 +3559,7 @@ function EKO:BuildQuickSub(panel)
         y = y + 36
 
         category("BOUNTY BOARD", {
+            { label = "Push board and spots", w = 170, when = function() return officer end, fn = function() EKO:PushBoard() end },
             { label = "Set bounties", w = 120, when = function() return officer end, fn = function()
                 local bt = EKO:Bounties()
                 EKO:TextPopup("This week's Bounty Board", "One dungeon per line. Start with Low:, Mid: or High: for its tier, e.g.  Low: The Hall of Thanes",
@@ -3878,6 +3916,7 @@ EKO.extraSlash = function(cmd, rest)
         if M and M.Debug then M.Debug() else GuildOS:Print("EKO: open the Marketplace tab first, then run this again.") end
         return true
     end
+    if cmd == "push" then EKO:PushBoard() return true end
     if cmd == "zoneprompt" then
         local db = EKO:DB()
         db.noZonePrompt = not db.noZonePrompt or nil

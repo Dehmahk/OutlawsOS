@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.41.84
+
+### Bounty Board (officers)
+- New "Push to everyone" button on the Wanted tab and "Push board and spots" in Quick Tools (also /eko push). It sends the Bounty Board, Location of the Week, raffle list and verified clears to everyone with OutlawOS again, with a fresh stamp so older copies are replaced.
+- Saving the board or the Location of the Week now sends at normal priority instead of the slow background queue, so members get it sooner.
+
 ## 1.41.83
 
 ### Bounty Board
