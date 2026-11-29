@@ -21,7 +21,7 @@ local CARD_H     = 164   -- a card under the column: the height it has in the de
 local CARD_MIN_H = 150   -- beside the column, never shorter: the tab scrolls instead
 local CARD_MIN_W = 240   -- two side by side only while each keeps this, or the RSVP buttons wrap
 local SETUP_H    = 150
-local SIGN_H     = 78    -- the "sign up for raids" banner above the grid
+local SIGN_H     = 98    -- the "sign up for raids" banner above the grid
 local GUTTER     = 12    -- when the grid is drawn alone (Agora passes its own)
 local MARK       = 6     -- the status square (Indicator textures are game art, not the identity's)
 local ROW_H      = 24
@@ -188,13 +188,14 @@ function GuildOS:CreateDashboardPanel(panel)
                 if not st.full then open = open + 1 end
                 shown[#shown + 1] = n
             end
-            line1 = string.format("%d core%s open for sign-ups: %s", #names, #names == 1 and "" or "s", truncate(table.concat(shown, ", "), 80))
+            line1 = string.format("%d core%s open for sign-ups: %s", #names, #names == 1 and "" or "s", table.concat(shown, ", "))
             if inCount > 0 then line2, col = string.format("You are on %d core%s.", inCount, inCount == 1 and "" or "s"), C.ok
             elseif pend > 0 then line2 = string.format("Your request is sent (%d). A raid leader will answer it.", pend)
             else line2 = "You are not signed up yet. Pick a core and ask for a place." end
         end
-        text(card.body, line1, 0, 2, w - btnW - 12, C.text)
-        text(card.body, line2, 0, 22, w - btnW - 12, col)
+        local fs1 = text(card.body, line1, 0, 2, w - btnW - 12, C.text, nil, true)
+        local h1 = math.max(16, math.ceil(fs1:GetStringHeight() or 16))
+        text(card.body, line2, 0, 2 + h1 + 6, w - btnW - 12, col, nil, true)
         local b = UI:CreateButton(card.body, "Sign up for raids", btnW, 30)
         if UI.SetButtonVariant then UI:SetButtonVariant(b, "primary") end
         b:SetPoint("TOPRIGHT", card.body, "TOPRIGHT", 0, 0)

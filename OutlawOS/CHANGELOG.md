@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.97
+
+### Now tab
+- The "Sign up for raids" banner now shows every core. A long list wraps onto a second line instead of being cut off.
+
 ## 1.41.96
 
 ### Now tab
