@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.89
+
+### Recruitment popup
+- Fix: the Post button was missing, with "Join a channel to post the recruitment message" showing, even when you were in General. The ad is saved as "General" but the game names the channel "General - Stormwind City" (your zone), so it looked unjoined. It now matches the zone name, in the popup and when posting.
+
 ## 1.41.88
 
 ### Recruitment popup

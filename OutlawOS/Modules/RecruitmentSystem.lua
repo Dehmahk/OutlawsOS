@@ -834,6 +834,25 @@ function Recruitment:_ActiveConfig()
     return GuildOS:CanRecruit() and GuildOS.db.recruitment or GuildOS.db.guildRecruitment
 end
 
+-- The channel's number, 0 when not joined. A zone channel is named "General - Stormwind City", and
+-- GetChannelName("General") can come back 0 for it: fall back to the joined channels whose name is the
+-- saved one followed by " - zone" (or exactly it), so a General saved as "General" still counts as joined.
+function Recruitment:_ChannelNum(name)
+    local num = GetChannelName(name)
+    if num and num > 0 then return num end
+    local want = tostring(name or ""):lower()
+    if want == "" then return 0 end
+    local list = { GetChannelList() }
+    for i = 1, #list, 3 do
+        local id, cname = list[i], list[i + 1]
+        if type(cname) == "string" then
+            local have = cname:lower()
+            if have == want or have:sub(1, #want + 2) == want .. " -" then return id end
+        end
+    end
+    return 0
+end
+
 -- Configured channel names, and how many of them the player has actually joined
 -- right now. GetChannelName returns 0 for a channel the player is not in, so
 -- with zero joined there is nothing to post to.
@@ -844,7 +863,7 @@ function Recruitment:_ResolveChannels(settings)
         if not seen[ch:lower()] then   -- the same channel saved in two languages is one
             seen[ch:lower()] = true
             names[#names + 1] = ch
-            local num = GetChannelName(ch)
+            local num = self:_ChannelNum(ch)
             if num and num > 0 then joined = joined + 1 end
         end
     end
@@ -1206,7 +1225,7 @@ function Recruitment:DoSendRecruitmentMessage()
     local sentTo = {}
     for _, saved in ipairs(settings.channels or {}) do
         local channelName = self:ChannelName(saved)
-        local channelNum = GetChannelName(channelName)
+        local channelNum = self:_ChannelNum(channelName)
         -- One post per channel: the same one saved in two languages resolves to one number.
         if channelNum and channelNum > 0 and not posted[channelNum] then
             posted[channelNum] = true
