@@ -254,7 +254,8 @@ local function BuildCoreSignupFrame()
 
     local f = CreateFrame("Frame", "GuildOSCoreSignupFrame", UIParent, "BackdropTemplate")
     f:SetSize(FRAME_W, FRAME_H)
-    f:SetFrameStrata("DIALOG")
+    f:SetFrameStrata("FULLSCREEN_DIALOG")   -- over the OutlawOS window (DIALOG), not behind it
+    f:SetToplevel(true)
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
@@ -345,6 +346,7 @@ function GuildOS:ShowCoreSignupFrame()
         _coreSignupFrame:SetPoint("CENTER")
     end
     _coreSignupFrame:Show()
+    _coreSignupFrame:Raise()
     RefreshCoreSignupFrame()
 end
 

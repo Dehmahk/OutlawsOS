@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.95
+
+### Core sign-ups
+- The Core Sign-ups window now opens in front of the OutlawOS window. It used to open behind it.
+
 ## 1.41.94
 
 ### Core sign-ups
