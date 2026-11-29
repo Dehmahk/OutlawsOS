@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.42.7
+
+### Recruit Scanner
+- Whisper selected is clearer when more than 10 are selected. The question says how many go out in this batch ("Whisper 10 of the 12 selected players? The other 2 stay selected for the next batch."), and the batch's players are un-selected once it is sent, so the button then reads "Whisper selected (2)" instead of the old 12. Batches go in list order, top first.
+- The question now opens beside the Whisper button instead of at the top right of the screen.
+
 ## 1.42.6
 
 ### Raffle

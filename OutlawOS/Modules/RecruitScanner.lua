@@ -210,6 +210,9 @@ function RecruitScanner:WhisperSelected(names)
     local plan = {}
     for _, name in ipairs(names or {}) do
         if #plan >= (cfg.batchMax or 10) then break end
+        -- Taken up by this batch (sent or skipped): no longer selected, so what is left selected is
+        -- exactly what the next batch will whisper.
+        if self._selected then self._selected[name] = nil end
         local cd = cdTable()[contactKey(name)]
         -- Banned again at the click: a ban may have arrived since the scan, and on retail a name
         -- without a realm is this realm's player, whoever the scan listed (issue #184).
@@ -621,23 +624,24 @@ function RecruitScanner:BuildInto(container)
                 GuildOS:SafeCall(refresh)
                 return
             end
-            local names = {}
-            for name in pairs(self._selected) do names[#names + 1] = name end
+            -- In the order the list shows them, so the first batch is the top of the list.
+            local names, listed = {}, {}
+            for _, cand in ipairs(RecruitScanner:GetResults()) do
+                local key = RecruitScanner:Addr(cand)
+                if self._selected[key] then names[#names + 1] = key; listed[key] = true end
+            end
+            for name in pairs(self._selected) do if not listed[name] then names[#names + 1] = name end end
             if #names == 0 then return end
-            local dlg = GuildOS:ShowDialog("GUILDOS_SCOUT_WHISPER_CONFIRM", #names, nil, names)
-            if dlg then dlg.data, dlg.data2 = names, refresh end
-            -- EKO patch: hang the question just outside the GuildOS window's right edge, level with
-            -- the Scan button, so it never covers the scanner.
-            if dlg and f.scanBtn then
-                local win = f
-                while win:GetParent() and win:GetParent() ~= UIParent do win = win:GetParent() end
-                local sb = f.scanBtn
-                local right, left = win:GetRight(), sb:GetLeft()
-                if right and left then
-                    local x = (right * win:GetEffectiveScale() - left * sb:GetEffectiveScale()) / dlg:GetEffectiveScale() + 12
-                    dlg:ClearAllPoints()
-                    dlg:SetPoint("TOPLEFT", sb, "TOPLEFT", x, 0)
+            local batch = math.min(#names, cfg.batchMax or 10)
+            local dlg = GuildOS:ShowDialog("GUILDOS_SCOUT_WHISPER_CONFIRM", batch, nil, names)
+            if dlg then
+                dlg.data, dlg.data2 = names, refresh
+                if #names > batch and dlg.text then
+                    dlg.text:SetText(string.format(L["Whisper %d of the %d selected players? The other %d stay selected for the next batch."], batch, #names, #names - batch))
                 end
+                -- Beside the Whisper button that was clicked, not up at the top of the screen.
+                dlg:ClearAllPoints()
+                dlg:SetPoint("BOTTOMRIGHT", whisperBtn, "BOTTOMLEFT", -12, 0)
             end
         end)
         f.whisperBtn = whisperBtn
