@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.41.69
+
+### Ledger
+- In the left filter, Recruiter and Event Organizer now sit below Officer and Raid Marshal, in rank order, instead of between Guild Master and Officer.
+
+### Matriarch's entrance
+- If a member is moving when the Guild Master logs in, they kneel as soon as they stop (checked twice a second for 30 seconds). A fight, a mount, an instance, death or a vehicle in the meantime cancels it.
+
 ## 1.41.68
 
 ### Matriarch's entrance

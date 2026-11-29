@@ -290,13 +290,26 @@ function EKO:Entrance(kneel)
     if db and db.noEntrance then return end
     pcall(PlaySound, ENTRANCE_SOUND, "Master")
     if not kneel then return end
-    local busy = (UnitAffectingCombat and UnitAffectingCombat("player"))
-        or (IsMounted and IsMounted()) or (IsFlying and IsFlying())
-        or (IsInInstance and select(1, IsInInstance()))
-        or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player"))
-        or (UnitInVehicle and UnitInVehicle("player"))
-    if busy then return end
-    C_Timer.After(0.7, function() pcall(DoEmote, "KNEEL") end)
+    -- Kneel 0.7s after the banner; if they are moving, as soon as they stop (checked twice a second for 30s).
+    -- Re-checked each time, so a fight, a mount or an instance that starts meanwhile cancels it.
+    local function blocked()
+        return (UnitAffectingCombat and UnitAffectingCombat("player"))
+            or (IsMounted and IsMounted()) or (IsFlying and IsFlying())
+            or (IsInInstance and select(1, IsInInstance()))
+            or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player"))
+            or (UnitInVehicle and UnitInVehicle("player"))
+    end
+    local waited = 0
+    local function try()
+        if blocked() then return end
+        if GetUnitSpeed and (GetUnitSpeed("player") or 0) > 0 then
+            waited = waited + 0.5
+            if waited < 30 then C_Timer.After(0.5, try) end
+            return
+        end
+        pcall(DoEmote, "KNEEL")
+    end
+    C_Timer.After(0.7, try)
 end
 
 local bannerEv = CreateFrame("Frame")

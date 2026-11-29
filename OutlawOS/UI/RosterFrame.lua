@@ -1201,7 +1201,7 @@ function GuildOS:CreateRosterPanel(parent, host)
                 if idx == heraldIdx then
                     for _, role in ipairs({ "Recruiter", "Event Organizer", "Herald" }) do
                         if (roleCount[role] or 0) > 0 then
-                            out[#out + 1] = { seg = "role:" .. role, label = (role == "Herald") and "Herald (no role)" or role, count = roleCount[role] }
+                            out[#out + 1] = { seg = "role:" .. role, idx = idx, sub = (role == "Recruiter") and 1 or (role == "Event Organizer") and 2 or 3, label = (role == "Herald") and "Herald (no role)" or role, count = roleCount[role] }
                         end
                     end
                 else
@@ -1215,8 +1215,8 @@ function GuildOS:CreateRosterPanel(parent, host)
         local groups = {}
         for gi, g in ipairs(RANK_GROUPS) do
             table.sort(buckets[gi], function(a, b)
-                if a.idx and b.idx then return a.idx < b.idx end
-                return false
+                if a.idx ~= b.idx then return a.idx < b.idx end
+                return (a.sub or 0) < (b.sub or 0)
             end)
             if #buckets[gi] > 0 then groups[#groups + 1] = { title = L[g.title] or g.title, items = buckets[gi] } end
         end
