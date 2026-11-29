@@ -2668,6 +2668,7 @@ rollEv:SetScript("OnEvent", function(_, _, msg)
         acc = acc + e.n
         if roll <= acc then pick = e; break end
     end
+    local drawPool, drawTotal = pendingRoll.pool, pendingRoll.total
     pendingRoll = nil
     if not pick then return end
     local r = EKO:Raffle()
@@ -2679,6 +2680,23 @@ rollEv:SetScript("OnEvent", function(_, _, msg)
     EKO:SetShared("raffle", { text = r.text, prizes = r.prizes, winners = winners, drawnAt = now(), week = r.week })
     GuildOS:Print(string.format("%s%s place: %s|r (rolled %d, %d entr%s) wins %s!", GOLDC, PLACE_WORD[place] or (place .. "th"), pick.name, roll, pick.n, pick.n == 1 and "y" or "ies", prizeText(prize)))
     playSound("LEVELUPSOUND", 888)
+    -- Everyone online with OutlawOS sees the draw: the tickets, the place, the winner and the prize.
+    if GuildOS.RaffleDraw then
+        GuildOS:SafeCall(function()
+            local names = {}
+            local sorted = {}
+            for _, e in ipairs(drawPool or {}) do sorted[#sorted + 1] = e end
+            table.sort(sorted, function(x, y) return x.n > y.n end)
+            for i = 1, math.min(#sorted, 40) do
+                names[#names + 1] = (tostring(sorted[i].name):gsub("[,:]", "")) .. ":" .. sorted[i].n
+            end
+            GuildOS.RaffleDraw:Announce({
+                place = place, word = PLACE_WORD[place] or (place .. "th"), name = pick.name,
+                prizeText = prizeText(prize), roll = roll, total = drawTotal, tickets = pick.n,
+                names = table.concat(names, ","),
+            })
+        end)
+    end
 end)
 
 function EKO:RaffleAnnouncement()
@@ -3972,6 +3990,17 @@ EKO.extraSlash = function(cmd, rest)
         if (rest or ""):lower():match("test") then EKO:Entrance(true) return true end
         db.noEntrance = not db.noEntrance
         GuildOS:Print("EKO: the Matriarch's entrance sound and kneel " .. (db.noEntrance and "off" or "on") .. ". /eko entrance test tries it now.")
+        return true
+    end
+    if cmd == "raffledraw" then
+        local arg = strtrim(rest or ""):lower()
+        if arg == "test" then
+            if GuildOS.RaffleDraw then GuildOS.RaffleDraw:Test() end
+            return true
+        end
+        local db = EKO:DB()
+        db.noRaffleDraw = not db.noRaffleDraw or nil
+        GuildOS:Print("EKO: the raffle draw popup is " .. (db.noRaffleDraw and "off" or "on") .. ". /eko raffledraw test plays a sample.")
         return true
     end
     if cmd == "marketdebug" then

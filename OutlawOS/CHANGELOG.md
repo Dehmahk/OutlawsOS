@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.41.99
+
+### Raffle
+- New: the raffle draw plays as a popup on every screen with OutlawOS online. The tickets tumble in a drum, one is pulled out, and it shows the place, the winner, the prize, and the roll. The winner is still the game's own /roll.
+- Turn it off for yourself with /eko raffledraw. /eko raffledraw test plays a sample.
+
 ## 1.41.98
 
 ### Recruit Scanner
