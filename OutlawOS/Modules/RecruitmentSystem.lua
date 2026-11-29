@@ -14,9 +14,24 @@ local function recruiterRankName()
     return ekoRanks and ekoRanks["Recruiter"] or nil
 end
 
+-- The role an officer marked a member with ("Recruiter", "Event Organizer"), from the officers' shared
+-- record (kind "roles", name -> role). Only officers can write it and only officers' copies are accepted,
+-- so a member cannot mark themselves.
+function GuildOS:AssignedRole(name)
+    local E = self.EKO
+    local db = E and E.DB and E:DB()
+    local rec = db and db.shared and db.shared.roles
+    local map = rec and rec.data
+    if type(map) ~= "table" or type(name) ~= "string" then return nil end
+    return map[(name:match("^([^%-]+)") or name):lower()]
+end
+
 function GuildOS:CanRecruit()
     if self:IsOfficer() then return true end
     if not IsInGuild() then return false end
+    -- Marked Recruiter by an officer: the whole recruiting section, with or without the Herald rank.
+    local me = (self.Compat and self.Compat.PlayerName and self.Compat.PlayerName()) or UnitName("player")
+    if self:AssignedRole(me) == "Recruiter" then return true end
     local _, rankName = GetGuildInfo("player")
     local want = recruiterRankName()
     return want ~= nil and rankName == want
@@ -25,6 +40,7 @@ end
 -- The same, for a named member, read off the roster (an author or a sender of a broadcast).
 function GuildOS:CanRecruitByName(fullName)
     if self:IsOfficerByName(fullName) then return true end
+    if fullName and self:AssignedRole(fullName) == "Recruiter" then return true end
     local want = recruiterRankName()
     if not want or not fullName then return false end
     for i = 1, (GetNumGuildMembers and GetNumGuildMembers() or 0) do
@@ -756,6 +772,7 @@ end
 -- the officers chose (#150).
 function Recruitment:MemberMayPost()
     if not GuildOS:IsOnGuildDB() then return false end
+    if GuildOS:CanRecruit() then return true end
     local _, rankName = GetGuildInfo("player")
     return rankName ~= nil and postRankSet[rankName] == true
 end

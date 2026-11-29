@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.41.56
+
+### Recruiter mark now gives access
+- Marking a member "Assign Recruiter" (right-click in the Ledger, officers only) gives them the whole Recruiting section, the scanner and the whisper tools, with or without the Herald rank. The mark was only a note on one PC before and nothing read it.
+- The mark is shared between officers and sent to every member's client; only an officer's mark is accepted, so nobody can mark themselves. The Herald rank still works as before. Event Organizer is a label and grants no access.
+
 ## 1.41.55
 
 ### Fixes

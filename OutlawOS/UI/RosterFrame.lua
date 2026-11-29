@@ -2290,24 +2290,34 @@ local function MemberDropdown_Initialize(self, level, menuList)
             end
         end
 
-        -- Assign a role to this member: saved in OutlawOS only. The Herald rank itself is still
-        -- set by hand in the guild panel (rank changes are Blizzard-protected).
-        if GuildOS.db then
-            GuildOS.db.roleAssign = GuildOS.db.roleAssign or {}
-            local rkey = data.key or GuildOS:GetPlayerKey(data.name, data.realm or GetRealmName())
-            local current = GuildOS.db.roleAssign[rkey]
+        -- Assign a role to this member. The mark is shared between officers (kind "roles"): Recruiter gives the
+        -- member the whole recruiting section whatever their rank; Event Organizer is a label.
+        if GuildOS.EKO and GuildOS.EKO.SetShared then
+            local nameKey = (data.name or ""):match("^([^%-]+)") or data.name
+            nameKey = nameKey and nameKey:lower()
+            local function roles()
+                local db = GuildOS.EKO:DB()
+                local rec = db and db.shared and db.shared.roles
+                return (rec and type(rec.data) == "table") and rec.data or {}
+            end
+            local current = nameKey and roles()[nameKey]
             for _, role in ipairs({ "Recruiter", "Event Organizer" }) do
                 info = UIDropDownMenu_CreateInfo()
                 info.text = "Assign " .. role
                 info.checked = (current == role)
                 info.func = function()
-                    if GuildOS.db.roleAssign[rkey] == role then
-                        GuildOS.db.roleAssign[rkey] = nil
-                        GuildOS:Print(data.name .. ": role cleared.")
+                    if not nameKey then return end
+                    local map = {}
+                    for k, v in pairs(roles()) do map[k] = v end
+                    if map[nameKey] == role then
+                        map[nameKey] = nil
+                        GuildOS:Print(data.name .. ": " .. role .. " cleared.")
                     else
-                        GuildOS.db.roleAssign[rkey] = role
-                        GuildOS:Print(data.name .. ": saved as " .. role .. ". Set the Herald rank in the guild panel to give access.")
+                        map[nameKey] = role
+                        GuildOS:Print(data.name .. ": marked " .. role .. (role == "Recruiter"
+                            and ". They get the whole Recruiting section, whatever their rank." or "."))
                     end
+                    GuildOS.EKO:SetShared("roles", map)
                 end
                 UIDropDownMenu_AddButton(info, level)
             end
