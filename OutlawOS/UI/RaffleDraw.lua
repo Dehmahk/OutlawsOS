@@ -26,6 +26,15 @@ local function playSound(kit, fallback)
     if id then pcall(PlaySound, id) end
 end
 
+-- The drum roll: the file is 4.2s and already turned down (-9 dB) so it is not loud. It starts a beat
+-- after the draw opens so it ends about when the winning ticket lands.
+local DRUMROLL = "Interface\\AddOns\\OutlawOS\\Media\\Sounds\\drumroll.mp3"
+local function playDrumroll()
+    local D = GuildOS.EKO and GuildOS.EKO.DB and GuildOS.EKO:DB()
+    if D and (D.noSound or D.noRaffleSound) then return end
+    if PlaySoundFile then pcall(PlaySoundFile, DRUMROLL, "SFX") end
+end
+
 local function db()
     local E = GuildOS.EKO
     return E and E.DB and E:DB() or nil
@@ -153,6 +162,9 @@ function RD:_Start(d)
     stop(f)
     f.place:SetText(string.format("%s PLACE", (d.word or ""):upper()))
     f.status:SetText("Drawing...")
+    if C_Timer and C_Timer.After then
+        C_Timer.After(1.0, function() if playing and frame and frame:IsShown() then playDrumroll() end end)
+    end
     f.winner:SetText(""); f.prize:SetText(""); f.detail:SetText("")
     f:Show(); f:Raise()
 

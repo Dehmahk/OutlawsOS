@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42.5
+
+### Raffle
+- The draw popup now plays a drum roll while the tickets tumble, at a lower volume. It follows your sound effects volume and is muted by the OutlawOS sounds-off setting.
+
 ## 1.42.4
 
 ### Raffle
