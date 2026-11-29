@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.94
+
+### Core sign-ups
+- Fix: on a narrow Core Sign-ups window the Note box covered the Ranged count (R:0/3). The role counts sit a little closer and the note box is a little narrower, so all four counts show.
+
 ## 1.41.93
 
 ### Raffle

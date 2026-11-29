@@ -189,14 +189,14 @@ local function RefreshCoreSignupFrame()
                 ul:SetWidth(44)
                 ul:SetVertexColor(rcol.r, rcol.g, rcol.b, 0.7)
             end
-            rx = rx + 56
+            rx = rx + 46   -- close enough for the note box beside them not to cover the last count
         end
 
         -- The action: a note and Ask for a place, or Cancel request; nothing to do once on the core.
         local capCore = coreName
         if not st.member then
             -- The shared field, its hint the component's placeholder (#371).
-            local noteInp = UI:CreateInput(content, math.max(90, math.min(160, W - rx - 150)), 22,
+            local noteInp = UI:CreateInput(content, math.max(80, math.min(160, W - rx - 150)), 22,
                 { max = 80, placeholder = L["Note (optional)"] })
             noteInp:SetPoint("TOPRIGHT", -(CARD_PAD + 124), y + 2)
             noteInp:HookScript("OnTextChanged", function(self)
