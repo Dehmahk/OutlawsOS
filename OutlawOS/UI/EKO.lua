@@ -281,6 +281,25 @@ end
 -- The line the banner shows when the Guild Master logs in, on every OutlawOS client in the guild.
 local MATRIARCH_LINE = "The Matriarch has arrived."
 
+-- The Matriarch's entrance: a fanfare, and the character kneels. Each member can turn it off (Settings >
+-- Notices, or /eko entrance). The kneel is skipped whenever it would get in the way: combat, a mount, a
+-- flight, an instance, moving, being dead or in a vehicle.
+local ENTRANCE_SOUND = (SOUNDKIT and SOUNDKIT.LEVELUP) or 888
+function EKO:Entrance(kneel)
+    local db = EKO:DB()
+    if db and db.noEntrance then return end
+    pcall(PlaySound, ENTRANCE_SOUND, "Master")
+    if not kneel then return end
+    local busy = (UnitAffectingCombat and UnitAffectingCombat("player"))
+        or (IsMounted and IsMounted()) or (IsFlying and IsFlying())
+        or (IsInInstance and select(1, IsInInstance()))
+        or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player"))
+        or (UnitInVehicle and UnitInVehicle("player"))
+        or (GetUnitSpeed and (GetUnitSpeed("player") or 0) > 0)
+    if busy then return end
+    C_Timer.After(1.2, function() pcall(DoEmote, "KNEEL") end)
+end
+
 local bannerEv = CreateFrame("Frame")
 bannerEv:RegisterEvent("PLAYER_ENTERING_WORLD")
 bannerEv:SetScript("OnEvent", function(_, _, isLogin)
@@ -297,6 +316,7 @@ bannerEv:SetScript("OnEvent", function(_, _, isLogin)
             end
             if not EKO.themeOn or (db and db.noBanner) then return end
             EKO:ShowBanner(isMatriarch and MATRIARCH_LINE or nil)
+            if isMatriarch then EKO:Entrance(false) end
         end)
     end)
 end)
@@ -323,6 +343,7 @@ if GuildOS.SyncService then
             if gname ~= "Eastern Kingdoms Outlaws" then return end
             if not isMatriarchOnRoster(sender) then return end
             EKO:ShowBanner(MATRIARCH_LINE)
+            EKO:Entrance(true)
         end)
     end)
 end
@@ -3629,6 +3650,13 @@ EKO.extraSlash = function(cmd, rest)
         EKO:ApplyTheme(on)
         EKO:ApplyFonts(on)
         GuildOS:Print("EKO: Leather & Parchment theme " .. (on and "on" or "off") .. ". Type /reload to repaint every window.")
+        return true
+    end
+    if cmd == "entrance" then
+        local db = EKO:DB()
+        if (rest or ""):lower():match("test") then EKO:Entrance(true) return true end
+        db.noEntrance = not db.noEntrance
+        GuildOS:Print("EKO: the Matriarch's entrance sound and kneel " .. (db.noEntrance and "off" or "on") .. ". /eko entrance test tries it now.")
         return true
     end
     if cmd == "banner" then

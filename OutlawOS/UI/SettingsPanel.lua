@@ -541,6 +541,13 @@ PAGES.profile = function(F)
     F:Buttons({ { L["Show the digest now"], function() if GuildOS.Digest then GuildOS.Digest:Show() end end, w = 170 } },
         { indent = NOTE_INDENT })
 
+    -- The Guild Master's login: the banner is on for everyone; this is its sound and the kneel.
+    if GuildOS.EKO and GuildOS.EKO.Entrance then
+        F:Check("Matriarch's entrance: sound and kneel", "When the Guild Master logs in, a fanfare plays and your character kneels (never in combat, mounted, moving or in an instance).",
+            function() local d = GuildOS.EKO:DB(); return not (d and d.noEntrance) end,
+            function(checked) local d = GuildOS.EKO:DB(); if d then d.noEntrance = not checked or nil end end)
+    end
+
     -- WoW: Forever's guild feed on guildos.me (issue #205): the member's own choice.
     if GuildOS.Journal then
         F:Section(L["Privacy"])

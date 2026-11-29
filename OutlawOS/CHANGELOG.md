@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.41.67
+
+### Matriarch's entrance
+- When the Guild Master logs in, the banner now comes with a fanfare, and everyone else's character kneels. The kneel is skipped in combat, on a mount, in flight, in an instance, while moving, when dead or in a vehicle.
+- Each member can turn it off: Settings > Notices > "Matriarch's entrance: sound and kneel", or /eko entrance. /eko entrance test tries it. The banner itself is unchanged and has its own switch (/eko banner).
+
 ## 1.41.66
 
 ### Ledger
