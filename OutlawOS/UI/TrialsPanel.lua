@@ -19,7 +19,7 @@ local DISCORD = "discord.gg/AdD9kFnQWu"
 -- Column x positions (left edge, inside a row).
 local X = {
     check = 4, name = 24, level = 156, last = 226, joined = 288, sponsor = 336, due = 428,
-    marks = 476, act = 548, status = 580, promote = 672, extend = 732, decline = 788, notes = 848,
+    marks = 476, act = 548, status = 580, promote = 672, extend = 742, decline = 806, claim = 874, notes = 936,
 }
 
 local function TT() return GuildOS.TrialTracker end
@@ -404,7 +404,7 @@ local function newRow(panel, content)
         end
     end)
 
-    row.promote = UI:CreateButton(row, "Promote", 56, 18)
+    row.promote = UI:CreateButton(row, "Promote", 66, 18)
     row.promote:SetPoint("LEFT", X.promote, 0)
     row.promote:SetScript("OnClick", function()
         local e = row.entry
@@ -417,7 +417,7 @@ local function newRow(panel, content)
     end)
     tip(row.promote, function(_, g) g:SetText("Approve for promotion"); g:AddLine("Undo last takes it back.", 0.8, 0.8, 0.8) end)
 
-    row.extend = UI:CreateButton(row, "Extend", 50, 18)
+    row.extend = UI:CreateButton(row, "Extend", 58, 18)
     row.extend:SetPoint("LEFT", X.extend, 0)
     row.extend:SetScript("OnClick", function()
         local e = row.entry
@@ -425,7 +425,7 @@ local function newRow(panel, content)
     end)
     tip(row.extend, function(_, g) g:SetText("Give 7 more days"); g:AddLine("For somebody who is close.", 0.8, 0.8, 0.8) end)
 
-    row.decline = UI:CreateButton(row, "Decline", 54, 18)
+    row.decline = UI:CreateButton(row, "Decline", 62, 18)
     row.decline:SetPoint("LEFT", X.decline, 0)
     row.decline:SetScript("OnClick", function()
         local e = row.entry
@@ -433,6 +433,18 @@ local function newRow(panel, content)
     end)
     tip(row.decline, function(_, g) g:SetText("Decline the trial"); g:AddLine("A reason is optional.", 0.8, 0.8, 0.8) end)
 
+    row.claim = UI:CreateButton(row, "Claim", 54, 18)
+    row.claim:SetPoint("LEFT", X.claim, 0)
+    row.claim:SetScript("OnClick", function()
+        local e = row.entry
+        if not e then return end
+        local me = (GuildOS.Compat.PlayerName() or ""):match("^([^-]+)") or ""
+        local ok, credited = TT():SetSponsor(e.key, me)
+        if ok then GuildOS:Print("You are the sponsor of " .. e.short .. ", and the recruit is credited to you.")
+        elseif credited then GuildOS:Print(e.short .. " is already credited to " .. credited .. ", so nothing changed.") end
+        GuildOS:RefreshTrialsPanel(panel)
+    end)
+    tip(row.claim, function(_, g) g:SetText("Claim this recruit"); g:AddLine("Makes you their sponsor and credits the join to you.", 0.8, 0.8, 0.8) end)
     row.noteMark = fs(9, X.notes, 24)
     row:SetScript("OnClick", function()
         local e = row.entry
@@ -496,6 +508,7 @@ local function fillRow(panel, row, e, zebra)
     row.status:SetText(info[1]); color(row.status, C[info[2]] or C.silver)
 
     row.promote:SetShown(open); row.extend:SetShown(open); row.decline:SetShown(open)
+    row.claim:SetShown(open and TT().IsAutoSponsor(e.data and e.data.sponsor))
     row.noteMark:SetText(e.notes > 0 and ("N" .. e.notes) or ""); color(row.noteMark, C.label)
 end
 
@@ -662,7 +675,7 @@ function GuildOS:CreateTrialsPanel(parent)
 
     local chips = chipBar(scrollParent, {
         { "all", "All" }, { "ready", "Ready" }, { "progress", "In progress" }, { "checked", "Checklist met" }, { "unclaimed", "Unclaimed" },
-    }, function(key) panel.st.status = key; GuildOS:RefreshTrialsPanel(panel) end, 80)
+    }, function(key) panel.st.status = key; GuildOS:RefreshTrialsPanel(panel) end, 90)
     chips:SetPoint("LEFT", search, "RIGHT", 8, 0)
     chips.Select("all")
 

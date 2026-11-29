@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.41.65
+
+### Trials
+- A Claim button on every open trial row with no sponsor, next to Promote, Extend and Decline. One click makes you the sponsor and credits the join to you.
+- Fixed the Promote, Extend and Decline buttons touching each other, and the Unclaimed filter label running to its edge: the buttons are wider and spaced out.
+
 ## 1.41.64
 
 ### Recruiters
