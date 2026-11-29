@@ -1139,6 +1139,19 @@ local function BuildPanel(panel)
   MySpecs.Paint = paint
   table.insert(refreshers, paint)
 
+  -- the right-hand column (Modules\MyToonExtras.lua)
+  if MySpecs.BuildExtras then
+    GuildOS:SafeCall(MySpecs.BuildExtras, panel, {
+      st = st, SPECS = SPECS, labelOf = labelOf, RecordOf = RecordOf, Roster = Roster,
+      ActiveRecords = ActiveRecords, MyAltList = MyAltList, firstName = firstName,
+      displayName = displayName, showNames = showNames, refreshers = refreshers, repaint = paint,
+      wideElements = {
+        { frame = notes, y = y3 - 36 }, { frame = guild, y = y3 - 98 },
+        { frame = officerRule, y = y3 - 190 }, { frame = officerBox, y = y3 - 200 },
+      },
+    })
+  end
+
   panel:HookScript("OnShow", function()
     loadStaged()
     GuildOS:SafeCall(paint)

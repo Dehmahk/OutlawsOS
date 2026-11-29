@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.41.81
+
+### My Toon
+- New right-hand column with 20 additions: talent split, spec-change banner with a one-click "Use it", spec confirm age and history, gear check (item level, missing enchants, empty sockets), consumables, raid lockouts, your rank and what comes next, a Recruit promotion checklist, guild renown with a progress bar, six Bounty Board tiles that light up when you clear them, Bounty Points and raffle entries with your odds, Location of the Week, your alts with a Whisper button, online tank/healer/damage counts with name lists, a "members who set a spec" bar, an officer "Nudge guild chat" button, and a Compact switch that folds it all into one line.
+- Lower text blocks on the left now stop short of the new column.
+
 ## 1.41.80
 
 ### My Toon
