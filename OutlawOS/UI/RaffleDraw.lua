@@ -14,7 +14,7 @@ local WHITE = "Interface\\Buttons\\WHITE8x8"
 
 local W, H = 600, 430
 local DRUM_W, DRUM_H = 556, 190
-local TUMBLE, PULL, HOLD = 3.4, 1.1, 11
+local TUMBLE, PULL, HOLD = 3.4, 1.8, 11
 local MAX_TICKETS = 34
 local TICKET_W, TICKET_H = 112, 22
 
@@ -107,10 +107,15 @@ local function ticketFrame(f, i)
     t:SetBackdropBorderColor(C.gold.r, C.gold.g, C.gold.b, 1)
     t.fs = UI:CreateText(t, "", 10, C.text.r, C.text.g, C.text.b)
     t.fs:SetPoint("CENTER")
-    t.fs:SetWidth(TICKET_W - 6)
     t.fs:SetWordWrap(false)
     f.tickets[i] = t
     return t
+end
+
+-- Offsets are in the ticket's own scaled units, so divide by its scale.
+local function place(t, sc, x, y)
+    t:ClearAllPoints()
+    t:SetPoint("TOPLEFT", t:GetParent(), "TOPLEFT", x / sc, y / sc)
 end
 
 local function stop(f)
@@ -174,25 +179,32 @@ function RD:_Start(d)
         if e then
             t:Show()
             t:SetAlpha(1)
-            t:SetScale(1)
             t:SetFrameLevel(f.drum:GetFrameLevel() + 1)
+            t:SetBackdropColor(C.gold.r * 0.35, C.gold.g * 0.35, C.gold.b * 0.2, 1)
+            t.fs:SetTextColor(C.text.r, C.text.g, C.text.b)
+            t.fs:SetWidth(0)
             t.fs:SetText(e.n > 1 and (e.name .. " x" .. e.n) or e.name)
+            -- Width fits the whole name; more tickets = a bigger ticket (x8 is about 1.8x).
+            local w = math.max(TICKET_W, math.ceil(t.fs:GetStringWidth()) + 14)
+            local sc = math.min(1.8, 1 + 0.12 * (e.n - 1))
+            t:SetSize(w, TICKET_H)
+            t:SetScale(sc)
             local ang = math.random() * 6.2832
             local sp = 170 + math.random() * 140
             state[i] = {
-                x = math.random(0, DRUM_W - TICKET_W), y = -math.random(0, DRUM_H - TICKET_H),
+                w = w, sc = sc, bw = w * sc, bh = TICKET_H * sc,
                 vx = math.cos(ang) * sp, vy = math.sin(ang) * sp,
             }
-            t:ClearAllPoints()
-            t:SetPoint("TOPLEFT", f.drum, "TOPLEFT", state[i].x, state[i].y)
+            state[i].x = math.random(0, math.max(0, math.floor(DRUM_W - state[i].bw)))
+            state[i].y = -math.random(0, math.max(0, math.floor(DRUM_H - state[i].bh)))
+            place(t, sc, state[i].x, state[i].y)
         else
             t:Hide()
         end
     end
 
     local elapsed, phase, pulled = 0, 1, false
-    local cx = (DRUM_W - TICKET_W) / 2
-    local cy = -(DRUM_H - TICKET_H) / 2
+    local cx, cy
     local fromX, fromY
     f:SetScript("OnUpdate", function(self, dt)
         dt = math.min(dt, 0.05)
@@ -202,16 +214,20 @@ function RD:_Start(d)
                 local s, t = state[i], f.tickets[i]
                 s.x = s.x + s.vx * dt
                 s.y = s.y + s.vy * dt
-                if s.x < 0 then s.x, s.vx = 0, math.abs(s.vx) elseif s.x > DRUM_W - TICKET_W then s.x, s.vx = DRUM_W - TICKET_W, -math.abs(s.vx) end
-                if s.y > 0 then s.y, s.vy = 0, -math.abs(s.vy) elseif s.y < -(DRUM_H - TICKET_H) then s.y, s.vy = -(DRUM_H - TICKET_H), math.abs(s.vy) end
-                t:ClearAllPoints()
-                t:SetPoint("TOPLEFT", f.drum, "TOPLEFT", s.x, s.y)
+                if s.x < 0 then s.x, s.vx = 0, math.abs(s.vx) elseif s.x > DRUM_W - s.bw then s.x, s.vx = DRUM_W - s.bw, -math.abs(s.vx) end
+                if s.y > 0 then s.y, s.vy = 0, -math.abs(s.vy) elseif s.y < -(DRUM_H - s.bh) then s.y, s.vy = -(DRUM_H - s.bh), math.abs(s.vy) end
+                place(t, s.sc, s.x, s.y)
             end
             if elapsed >= TUMBLE then
                 phase, elapsed = 2, 0
                 fromX, fromY = state[winIdx].x, state[winIdx].y
+                local ws = state[winIdx]
+                cx = (DRUM_W - ws.bw * (2.4 / ws.sc)) / 2
+                cy = -(DRUM_H - ws.bh * (2.4 / ws.sc)) / 2
                 f.status:SetText("And the ticket is...")
                 f.tickets[winIdx]:SetFrameLevel(f.drum:GetFrameLevel() + 10)
+                f.tickets[winIdx]:SetBackdropColor(C.gold.r * 0.8, C.gold.g * 0.7, C.gold.b * 0.2, 1)
+                f.tickets[winIdx].fs:SetTextColor(1, 1, 1)
             end
         elseif phase == 2 then
             local p = math.min(1, elapsed / PULL)
@@ -222,10 +238,14 @@ function RD:_Start(d)
             local w = f.tickets[winIdx]
             local x = fromX + (cx - fromX) * e
             local y = fromY + (cy - fromY) * e
-            w:ClearAllPoints()
-            w:SetPoint("TOPLEFT", f.drum, "TOPLEFT", x, y)
-            w:SetScale(1 + 1.4 * e)
-            if p >= 1 then phase, elapsed = 3, 0; reveal(f, d) end
+            local ws = state[winIdx]
+            local sc = ws.sc + (2.4 - ws.sc) * e
+            w:SetScale(sc)
+            place(w, sc, x, y)
+            if p >= 1 then phase, elapsed = 4, 0 end
+        elseif phase == 4 then
+            -- the ticket sits at the center for a beat before the name is shown
+            if elapsed >= 0.7 then phase, elapsed = 3, 0; reveal(f, d) end
         else
             if elapsed >= HOLD then RD:Close() end
         end

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.100
+
+### Raffle
+- The draw popup tickets now fit the whole name, and bigger holders get bigger tickets (x8 is about 1.8x). The winning ticket lights up and flies to the center, then the name shows.
+
 ## 1.41.99
 
 ### Raffle
