@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.83
+
+### Bounty Board
+- Fix: an officer in another time zone saw "No bounties posted this week yet", no Location of the Week and a different raffle. The week was matched to the exact second the poster's computer made it. It now counts as this week for any computer inside that 7-day window. Applies to the board, Location of the Week, the raffle list, verified clears and the Gazette.
+
 ## 1.41.82
 
 ### My Toon

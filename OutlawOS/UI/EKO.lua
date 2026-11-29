@@ -1457,6 +1457,15 @@ function EKO:WeekStart(t)
     return t - sinceMon * DAY - (d.hour or 0) * 3600 - (d.min or 0) * 60 - (d.sec or 0)
 end
 
+-- Whether a stored week start (a number the poster's computer made from its own clock) is the week it is
+-- right now. Comparing for equality broke when an officer's computer sat in another time zone, so the
+-- board, Location of the Week, raffle and clears showed as "not posted". A week lasts 7 days from its start.
+function EKO:SameWeek(w)
+    if type(w) ~= "number" then return false end
+    local t = now()
+    return t >= w and t < w + 7 * DAY
+end
+
 -- Each member's level at the week's start (first seen this week otherwise; a member whose trial
 -- started this week counts from their first trial snapshot). Kept per week in db.eko.week.
 function EKO:WeekLevels()
@@ -1630,7 +1639,7 @@ end
 function EKO:Bounties()
     local db = self:DB()
     local b = db and db.bounty
-    if not b or b.week ~= self:WeekStart() then return nil end
+    if not b or not self:SameWeek(b.week) then return nil end
     return b
 end
 
@@ -1830,7 +1839,7 @@ function EKO:JournalBlock(key, content, y, width)
             sc:SetPoint("TOPRIGHT", -106, 2)
             sc:SetScript("OnClick", function()
                 local cs = shared("bountyclears")
-                local cur = (type(cs) == "table" and cs.week == EKO:WeekStart()) and (cs.text or "") or ""
+                local cur = (type(cs) == "table" and EKO:SameWeek(cs.week)) and (cs.text or "") or ""
                 EKO:TextPopup("Verified clears",
                     "Paste this week's rows from the Bounty Board sheet's Clears tab, columns A to J, all at once. Only the newest week in the paste counts. Each Clear # with three or more Outlaws marks its dungeon's poster. Clear the box to remove them.",
                     cur, function(t)
@@ -2187,8 +2196,8 @@ EKO.LOTW_TALLY_SEED = {
 function EKO:Lotw()
     local l = shared("lotw")
     local ws = self:LotwWeekStart()
-    if type(l) == "table" and l.week == ws then return l end
-    if self.LOTW_SEED.week == ws then return self.LOTW_SEED end
+    if type(l) == "table" and self:SameWeek(l.week) then return l end
+    if self:SameWeek(self.LOTW_SEED.week) then return self.LOTW_SEED end
     return nil
 end
 
@@ -2513,7 +2522,7 @@ function EKO:Raffle()
     local r = shared("raffle")
     if type(r) ~= "table" then r = { winners = {} } end
     -- Entries are counted from this week's clears. A list an officer pasted counts only for the week it was set.
-    local text = (r.week == self:WeekStart() and r.text) or self:CountedRaffleText()
+    local text = (self:SameWeek(r.week) and r.text) or self:CountedRaffleText()
     -- A raffle saved with only the older three places (or none) takes the current places.
     local prizes = r.prizes
     if type(prizes) ~= "table" or #prizes < 4 then
@@ -2633,7 +2642,7 @@ end
 function EKO:Gazette()
     local ws = self:WeekStart()
     local saved = self:GazetteStored()
-    if saved and saved.week == ws then return saved.text end
+    if saved and self:SameWeek(saved.week) then return saved.text end
     return self:GazetteGenerated()
 end
 
@@ -2857,7 +2866,7 @@ end
 -- No limit per dungeon: an officer types in as many as the week had.
 local function formClears()
     local s = shared("bountyclearsform")
-    if type(s) ~= "table" or s.week ~= EKO:WeekStart() then return {} end
+    if type(s) ~= "table" or not EKO:SameWeek(s.week) then return {} end
     return s.clears or {}
 end
 
@@ -3036,7 +3045,7 @@ function EKO:BuildWantedSub(panel)
         if GuildOS:IsOfficer() then
             local cb = btn(wh, "Verified clears", 120, function()
                 local cs = shared("bountyclears")
-                local cur = (type(cs) == "table" and cs.week == EKO:WeekStart()) and (cs.text or "") or ""
+                local cur = (type(cs) == "table" and EKO:SameWeek(cs.week)) and (cs.text or "") or ""
                 EKO:TextPopup("Verified clears",
                     "Paste this week's rows from the Bounty Board sheet's Clears tab, columns A to J, all at once. Only the newest week in the paste counts. Each Clear # with three or more Outlaws marks its dungeon's poster. Clear the box to remove them.",
                     cur, function(t)
@@ -3520,7 +3529,7 @@ function EKO:BuildQuickSub(panel)
             end },
             { label = "Set verified clears", w = 150, when = function() return officer end, fn = function()
                 local cs = shared("bountyclears")
-                local cur = (type(cs) == "table" and cs.week == EKO:WeekStart()) and (cs.text or "") or ""
+                local cur = (type(cs) == "table" and EKO:SameWeek(cs.week)) and (cs.text or "") or ""
                 EKO:TextPopup("Verified clears",
                     "Paste this week's rows from the Bounty Board sheet's Clears tab, columns A to J, all at once. Only the newest week in the paste counts. Each Clear # with three or more Outlaws marks its dungeon's poster. Clear the box to remove them.",
                     cur, function(t)
@@ -3928,7 +3937,7 @@ end
 function EKO:ManualClears()
     local out = {}
     local s = shared("bountyclears")
-    if type(s) == "table" and s.week == self:WeekStart() then
+    if type(s) == "table" and self:SameWeek(s.week) then
         for _, g in ipairs(self:ParseClears(s.text or "")) do
             if #g.who >= 3 then out[#out + 1] = g end
         end
