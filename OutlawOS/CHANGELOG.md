@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.66
+
+### Ledger
+- The Herald rank in the left filter is split by role: Recruiter and Event Organizer, each with its own count, and "Herald (no role)" for any Herald with neither mark. Clicking one filters the Ledger to those members. The role comes from the officer's mark, then the leaders list.
+
 ## 1.41.65
 
 ### Trials

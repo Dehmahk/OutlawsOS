@@ -1131,11 +1131,22 @@ function GuildOS:CreateRosterPanel(parent, host)
         self.rankList:SetPoint("TOPRIGHT", self.rankBox, "TOPRIGHT", 0, off)
     end
 
+    -- A Herald is a Recruiter or an Event Organizer: the officer's mark first, then the leaders list.
+    local function heraldRole(fullName)
+        local short = (fullName and fullName:match("^([^-]+)")) or fullName or ""
+        local r = GuildOS.AssignedRole and GuildOS:AssignedRole(short)
+        if r == "Recruiter" or r == "Event Organizer" then return r end
+        for _, l in ipairs((GuildOS.EKO and GuildOS.EKO.LEADERS) or {}) do
+            if l.name == short and (l.role == "Recruiter" or l.role == "Event Organizer") then return l.role end
+        end
+        return "Herald"
+    end
+
     function host:UpdateRailActive()
         self.segBtns.all:SetActive(self.segment == "all")
         self.segBtns.online:SetActive(self.segment == "online")
         for _, b in ipairs(self.rankBtns) do
-            b:SetActive(self.segment == ("rank:" .. tostring(b.rankIndex)))
+            b:SetActive(self.segment == (b.segId or ("rank:" .. tostring(b.rankIndex))))
         end
         for classFile, chip in pairs(self.classChips) do
             chip:SetActive(self.classFilter == classFile)
@@ -1146,6 +1157,8 @@ function GuildOS:CreateRosterPanel(parent, host)
         local total, online = 0, 0
         local rankCount, rankName = {}, {}
         local classCount = {}
+        local heraldIdx, roleCount = nil, {}
+        local heraldName = GuildOS.EKO and GuildOS.EKO.ROLE_RANK and GuildOS.EKO.ROLE_RANK["Recruiter"]
         local n = GetNumGuildMembers()
         for i = 1, n do
             local name, rName, rIdx, _, _, _, _, _, isOnline, _, classFile = GetGuildRosterInfo(i)
@@ -1155,6 +1168,11 @@ function GuildOS:CreateRosterPanel(parent, host)
                 if rIdx then
                     rankCount[rIdx] = (rankCount[rIdx] or 0) + 1
                     rankName[rIdx] = rName
+                    if heraldName and rName == heraldName then
+                        heraldIdx = rIdx
+                        local role = heraldRole(name)
+                        roleCount[role] = (roleCount[role] or 0) + 1
+                    end
                 end
                 if classFile and classFile ~= "" then
                     classCount[classFile] = (classCount[classFile] or 0) + 1
@@ -1176,13 +1194,33 @@ function GuildOS:CreateRosterPanel(parent, host)
             end
             if not placed then other[#other + 1] = idx end
         end
+        -- The Herald rank is split by role: Recruiter, Event Organizer, and any Herald with neither mark.
+        local function expand(list)
+            local out = {}
+            for _, idx in ipairs(list) do
+                if idx == heraldIdx then
+                    for _, role in ipairs({ "Recruiter", "Event Organizer", "Herald" }) do
+                        if (roleCount[role] or 0) > 0 then
+                            out[#out + 1] = { seg = "role:" .. role, label = (role == "Herald") and "Herald (no role)" or role, count = roleCount[role] }
+                        end
+                    end
+                else
+                    out[#out + 1] = { seg = "rank:" .. idx, idx = idx, label = rankName[idx] or string.format(L["Rank %d"], idx), count = rankCount[idx] or 0 }
+                end
+            end
+            return out
+        end
+        for gi = 1, #RANK_GROUPS do buckets[gi] = expand(buckets[gi]) end
+        other = expand(other)
         local groups = {}
         for gi, g in ipairs(RANK_GROUPS) do
-            table.sort(buckets[gi])
+            table.sort(buckets[gi], function(a, b)
+                if a.idx and b.idx then return a.idx < b.idx end
+                return false
+            end)
             if #buckets[gi] > 0 then groups[#groups + 1] = { title = L[g.title] or g.title, items = buckets[gi] } end
         end
         if #other > 0 then
-            table.sort(other)
             groups[#groups + 1] = { title = L["Other"] or "Other", items = other }
         end
 
@@ -1200,7 +1238,7 @@ function GuildOS:CreateRosterPanel(parent, host)
             fs:SetPoint("TOPLEFT", RAIL_PAD + 2, y)
             fs:Show()
             y = y - GROUP_H
-            for _, idx in ipairs(g.items) do
+            for _, it in ipairs(g.items) do
                 slot = slot + 1
                 local b = self.rankBtns[slot]
                 if not b then
@@ -1209,10 +1247,11 @@ function GuildOS:CreateRosterPanel(parent, host)
                 end
                 b:ClearAllPoints()
                 b:SetPoint("TOPLEFT", RAIL_PAD, y)
-                b.rankIndex = idx
-                b.label:SetText(rankName[idx] or string.format(L["Rank %d"], idx))
-                b.count:SetText(rankCount[idx] or 0)
-                b:SetScript("OnClick", function() host:SetSegment("rank:" .. idx) end)
+                b.rankIndex = it.idx
+                b.segId = it.seg
+                b.label:SetText(it.label)
+                b.count:SetText(it.count)
+                b:SetScript("OnClick", function() host:SetSegment(it.seg) end)
                 b:Show()
                 y = y - RANK_H
             end
@@ -1239,6 +1278,8 @@ function GuildOS:CreateRosterPanel(parent, host)
     function host:GetSegmentLabel()
         if self.segment == "online" then
             return L["Online"]
+        elseif type(self.segment) == "string" and self.segment:find("^role:") then
+            return self.segment:match("^role:(.+)")
         elseif type(self.segment) == "string" and self.segment:find("^rank:") then
             local ri = tonumber(self.segment:match("^rank:(%d+)"))
             for _, b in ipairs(self.rankBtns) do
@@ -1351,6 +1392,10 @@ function GuildOS:CreateRosterPanel(parent, host)
                 local seg = self.segment
                 if seg == "online" then
                     if not isOnline then passFilter = false end
+                elseif type(seg) == "string" and seg:find("^role:") then
+                    local want = seg:match("^role:(.+)")
+                    local heraldName = GuildOS.EKO and GuildOS.EKO.ROLE_RANK and GuildOS.EKO.ROLE_RANK["Recruiter"]
+                    if not (heraldName and rankName == heraldName and heraldRole(name) == want) then passFilter = false end
                 elseif type(seg) == "string" and seg:find("^rank:") then
                     local ri = tonumber(seg:match("^rank:(%d+)"))
                     if ri and rankIndex ~= ri then passFilter = false end
