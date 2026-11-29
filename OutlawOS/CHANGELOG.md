@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.71
+
+### Matriarch's entrance
+- When the kneel ends, "Rise, Outlaws." appears in your chat window. The kneel ends when the character moves or about 5 seconds after it starts. If they are still kneeling by then, they stand. A fight starting also ends it.
+
 ## 1.41.70
 
 ### Matriarch's entrance

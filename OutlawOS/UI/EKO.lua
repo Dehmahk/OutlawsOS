@@ -318,6 +318,24 @@ function EKO:Entrance(kneel)
             return
         end
         pcall(DoEmote, "KNEEL")
+        -- The rise: when they move, or when the banner has faded (5.5s), whichever is first, the line goes to
+        -- chat. If they are still kneeling by then they stand, unless a fight began.
+        local risen, t0 = false, 0
+        local function rise(moved)
+            if risen then return end
+            risen = true
+            GuildOS:Print("|cffE8C266Rise, Outlaws.|r")
+            if not moved and not (UnitAffectingCombat and UnitAffectingCombat("player")) then pcall(DoEmote, "STAND") end
+        end
+        local function watch()
+            if risen then return end
+            t0 = t0 + 0.25
+            local moving = GetUnitSpeed and (GetUnitSpeed("player") or 0) > 0
+            if moving or (UnitAffectingCombat and UnitAffectingCombat("player")) then rise(true) return end
+            if t0 >= 5.5 then rise(false) return end
+            C_Timer.After(0.25, watch)
+        end
+        C_Timer.After(0.5, watch)   -- a short grace, so the kneel itself is not read as moving
     end
     C_Timer.After(0.7, try)
 end
