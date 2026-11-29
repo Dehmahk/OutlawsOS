@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.41.82
+
+### My Toon
+- Cleaner layout: each section is now its own dark card under four headers (Readiness, Standing, This week, Guild). On a wide window the cards run in two columns.
+- Status markers are readable words (OK, !!, NO) instead of empty boxes.
+- Empty sections (no raid lockouts, no alts, no board) hide themselves. An alt on another account says "other account".
+- Bounty tiles show the tier as a small tag with the dungeon name under the skull. Compact moved up next to the details row.
+- Left side: the repeated "have set a spec" lines are gone, the gap is closed, and the long "no online main" lists became a count with the names one click away. Spec history says "first set" for the first entry.
+
 ## 1.41.81
 
 ### My Toon

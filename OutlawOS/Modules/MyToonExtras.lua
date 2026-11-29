@@ -27,7 +27,9 @@ local function ago(seconds)
   return math.floor(seconds / DAY) .. "d"
 end
 
-local function dot(color) return color .. "\226\151\143|r " end   -- a coloured dot
+local WHITE = "Interface\\Buttons\\WHITE8x8"
+local DOT_TEXT = { [GREEN] = "OK", [AMBER] = "!!", [RED] = "NO" }
+local function dot(color) return color .. (DOT_TEXT[color] or "..") .. "|r  " end   -- a short coloured status word
 
 ----------------------------------------------------------------------
 -- Data readers. Each one is wrapped in pcall by its caller, and returns nil when this client cannot say.
@@ -199,7 +201,8 @@ end
 -- The builder
 ----------------------------------------------------------------------
 function MySpecs.BuildExtras(panel, ctx)
-  local W = 536               -- text width of a section
+  local W = 560               -- width of a section card (set again on every layout)
+  local function IW() return W - 20 end
   local SPECS = ctx.SPECS
   local st = ctx.st
   local RecordOf, labelOf = ctx.RecordOf, ctx.labelOf
@@ -208,7 +211,7 @@ function MySpecs.BuildExtras(panel, ctx)
 
   -- The scroll list ------------------------------------------------
   local scroll, content = UI:CreateScrollFrame(panel, "OutlawOSMyToonScroll")
-  scroll:SetPoint("TOPLEFT", 760, -250)
+  scroll:SetPoint("TOPLEFT", 760, -252)
   scroll:SetPoint("BOTTOMRIGHT", -26, 8)
   UI:BindScrollChildWidth(scroll, content)
 
@@ -217,19 +220,17 @@ function MySpecs.BuildExtras(panel, ctx)
 
   local function section(key, title)
     local s = { key = key }
-    s.frame = CreateFrame("Frame", nil, content)
-    s.frame:SetWidth(W)
+    s.frame = CreateFrame("Frame", nil, content, "BackdropTemplate")
+    s.frame:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    s.frame:SetBackdropColor(C.well.r, C.well.g, C.well.b, 0.55)
+    s.frame:SetBackdropBorderColor(C.lineHi.r, C.lineHi.g, C.lineHi.b, 0.6)
     s.head = UI:CreateText(s.frame, title, 12, C.gold.r, C.gold.g, C.gold.b)
-    s.head:SetPoint("TOPLEFT", 0, 0)
+    s.head:SetPoint("TOPLEFT", 10, -8)
     s.body = UI:CreateText(s.frame, "", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
-    s.body:SetPoint("TOPLEFT", 0, -18)
-    s.body:SetWidth(W)
+    s.body:SetPoint("TOPLEFT", 10, -26)
     s.body:SetJustifyH("LEFT")
     s.body:SetWordWrap(true)
     s.extra = CreateFrame("Frame", nil, s.frame)
-    s.extra:SetPoint("TOPLEFT", s.body, "BOTTOMLEFT", 0, -4)
-    s.extra:SetWidth(W)
-    s.extra:SetHeight(1)
     s.extraH = 0
     s.hidden = false
     sections[key] = s
@@ -237,48 +238,104 @@ function MySpecs.BuildExtras(panel, ctx)
     return s
   end
 
+  -- A group header spans the whole width and shows only when a card under it does.
+  local function group(title)
+    local g = { isHeader = true }
+    g.frame = CreateFrame("Frame", nil, content)
+    g.frame:SetHeight(24)
+    g.text = UI:CreateText(g.frame, title, 14, C.text.r, C.text.g, C.text.b)
+    g.text:SetPoint("TOPLEFT", 2, 0)
+    g.rule = g.frame:CreateTexture(nil, "ARTWORK")
+    g.rule:SetColorTexture(C.gold.r, C.gold.g, C.gold.b, 0.5)
+    g.rule:SetPoint("BOTTOMLEFT", 0, 0)
+    g.rule:SetPoint("BOTTOMRIGHT", 0, 0)
+    g.rule:SetHeight(1)
+    order[#order + 1] = g
+    return g
+  end
+
   local function setBody(s, text)
     s.body:SetText(text or "")
   end
 
+  local sizeWidgets   -- set below, once the widgets exist
+
   relayout = function()
-    local y = 0
-    for _, s in ipairs(order) do
-      if s.hidden then
-        s.frame:Hide()
+    local avail = scroll:GetWidth() or 0
+    if avail < 300 then avail = 560 end
+    local two = avail >= 1090
+    local gap = 16
+    W = two and math.floor((avail - gap) / 2) or math.min(avail, 640)
+    if sizeWidgets then sizeWidgets() end
+    local colY = { 0, 0 }
+    local cols = two and 2 or 1
+    for i, e in ipairs(order) do
+      if e.isHeader then
+        -- visible when a card before the next header is
+        local any = false
+        for j = i + 1, #order do
+          if order[j].isHeader then break end
+          if not order[j].hidden then any = true break end
+        end
+        e.hidden = not any
+        if any then
+          local y = math.max(colY[1], colY[2], 0)
+          if y > 0 then y = y + 6 end
+          e.frame:Show()
+          e.frame:ClearAllPoints()
+          e.frame:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+          e.frame:SetWidth(avail)
+          colY[1], colY[2] = y + 30, y + 30
+        else
+          e.frame:Hide()
+        end
+      elseif e.hidden then
+        e.frame:Hide()
       else
-        s.frame:Show()
-        s.frame:ClearAllPoints()
-        s.frame:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
-        local bodyH = (s.body:GetText() and s.body:GetText() ~= "") and s.body:GetStringHeight() or 0
-        s.extra:SetHeight(math.max(1, s.extraH))
-        local h = 20 + bodyH + (s.extraH > 0 and (s.extraH + 4) or 0)
-        s.frame:SetHeight(h)
-        y = y + h + 14
+        local c = 1
+        if cols == 2 and colY[2] < colY[1] then c = 2 end
+        e.frame:Show()
+        e.frame:SetWidth(W)
+        e.body:SetWidth(IW())
+        local hasBody = e.body:GetText() and e.body:GetText() ~= ""
+        local bodyH = hasBody and e.body:GetStringHeight() or 0
+        local top = 26 + bodyH + (hasBody and 4 or 0)
+        e.extra:ClearAllPoints()
+        e.extra:SetPoint("TOPLEFT", e.frame, "TOPLEFT", 10, -top)
+        e.extra:SetSize(IW(), math.max(1, e.extraH))
+        local h = top + e.extraH + 10
+        e.frame:SetHeight(h)
+        e.frame:ClearAllPoints()
+        e.frame:SetPoint("TOPLEFT", content, "TOPLEFT", (c - 1) * (W + gap), -colY[c])
+        colY[c] = colY[c] + h + 10
       end
     end
-    content:SetHeight(math.max(1, y))
-    content:SetWidth(W + 4)
+    content:SetHeight(math.max(1, colY[1], colY[2]))
+    content:SetWidth(avail)
   end
 
   -- Sections, in reading order. Each has a refresh function below.
+  group("Readiness")
   local sSpec    = section("spec", "Your spec")
   local sGear    = section("gear", "Gear check")
   local sCons    = section("cons", "Consumables")
   local sLock    = section("lock", "Raid lockouts")
+  group("Standing")
   local sRank    = section("rank", "Your rank")
   local sCheck   = section("check", "Promotion checklist")
   local sRenown  = section("renown", "Guild renown")
-  local sBoard   = section("board", "Bounty Board this week")
+  group("This week")
+  local sBoard   = section("board", "Bounty Board")
   local sRaffle  = section("raffle", "Raffle")
   local sLotw    = section("lotw", "Location of the Week")
+  group("Guild")
   local sAlts    = section("alts", "Your alts")
-  local sPicture = section("picture", "The guild's roles")
+  local sPicture = section("picture", "Roles in the guild")
 
   -- Spec banner: a button to take the spec you are playing as the main ----------
   local banner = CreateFrame("Frame", nil, panel, "BackdropTemplate")
   banner:SetPoint("TOPLEFT", 760, -216)
-  banner:SetSize(560, 28)
+  banner:SetSize(452, 28)
   banner:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
   banner:SetBackdropColor(C.well.r, C.well.g, C.well.b, 0.95)
   banner:SetBackdropBorderColor(C.gold.r, C.gold.g, C.gold.b, 0.9)
@@ -289,8 +346,10 @@ function MySpecs.BuildExtras(panel, ctx)
   banner:Hide()
 
   -- Compact switch ------------------------------------------------
-  local compactBtn = art(UI:CreateButton(panel, "Compact", 90, 22))
-  compactBtn:SetPoint("TOPLEFT", 1230, -8)
+  local compactBtn = art(UI:CreateButton(panel, "Compact", 98, 24))
+  compactBtn:SetPoint("TOPLEFT", 1222, -218)
+  local rowLabel = UI:CreateText(panel, "Details", 12, C.gold.r, C.gold.g, C.gold.b)
+  rowLabel:SetPoint("TOPLEFT", 762, -224)
 
   local function isCompact() local d = dbEko(); return d and d.myToonCompact and true or false end
 
@@ -316,12 +375,14 @@ function MySpecs.BuildExtras(panel, ctx)
       end
     end
     if r and r.h and #r.h > 0 then
-      lines[#lines + 1] = "Spec history, newest first:"
+      lines[#lines + 1] = "History, newest first:"
       for i = 1, math.min(6, #r.h) do
         local h = r.h[i]
         if type(h) == "table" and SPECS[h.ms] then
-          local from = h.from_ms and SPECS[h.from_ms] and labelOf(SPECS[h.from_ms]) or "none"
-          lines[#lines + 1] = ("  %s  %s -> %s%s"):format(date("%m-%d", h.t or 0), from, labelOf(SPECS[h.ms]), h.raid and "  (in raid)" or "")
+          local what
+          if h.from_ms and SPECS[h.from_ms] then what = labelOf(SPECS[h.from_ms]) .. " -> " .. labelOf(SPECS[h.ms])
+          else what = "first set: " .. labelOf(SPECS[h.ms]) end
+          lines[#lines + 1] = ("  %s  %s%s"):format(date("%m-%d", h.t or 0), what, h.raid and "  (in raid)" or "")
         end
       end
     end
@@ -337,8 +398,10 @@ function MySpecs.BuildExtras(panel, ctx)
         if MySpecs.Paint then MySpecs.Paint() end
       end)
       banner:Show()
+      rowLabel:Hide()
     else
       banner:Hide()
+      rowLabel:Show()
     end
   end
 
@@ -378,9 +441,7 @@ function MySpecs.BuildExtras(panel, ctx)
   local function refreshLock()
     local lines = {}
     local list = lockouts()
-    if #list == 0 then
-      lines[#lines + 1] = "No raid lockouts right now."
-    else
+    if #list > 0 then
       for _, l in ipairs(list) do
         lines[#lines + 1] = ("%s  %d/%d bosses  resets in %s"):format(l.name, l.progress, l.total, ago(l.resetIn))
       end
@@ -390,6 +451,7 @@ function MySpecs.BuildExtras(panel, ctx)
       local ok, sum = pcall(at.GetAttunementSummary, at, GuildOS:GetPlayerKey(GuildOS.Compat.PlayerName()))
       if ok and sum then lines[#lines + 1] = "Attunements: " .. tostring(sum) end
     end
+    sLock.hidden = #lines == 0
     setBody(sLock, table.concat(lines, "\n"))
   end
 
@@ -424,7 +486,7 @@ function MySpecs.BuildExtras(panel, ctx)
   -- Renown ------------------------------------------------
   local renownBar = CreateFrame("Frame", nil, sRenown.extra, "BackdropTemplate")
   renownBar:SetPoint("TOPLEFT", 0, 0)
-  renownBar:SetSize(W, 14)
+  renownBar:SetSize(IW(), 14)
   renownBar:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
   renownBar:SetBackdropColor(C.well.r, C.well.g, C.well.b, 1)
   renownBar:SetBackdropBorderColor(C.lineHi.r, C.lineHi.g, C.lineHi.b, 1)
@@ -460,7 +522,7 @@ function MySpecs.BuildExtras(panel, ctx)
       renownBar:Show()
       sRenown.extraH = 16
       local frac = math.max(0, math.min(1, n1.current / n1.target))
-      renownBar.fill:SetWidth(math.max(1, (W - 2) * frac))
+      renownBar.fill:SetWidth(math.max(1, (IW() - 2) * frac))
       renownBar.text:SetText(("%d / %d"):format(n1.current, n1.target))
     else
       renownBar:Hide()
@@ -474,11 +536,12 @@ function MySpecs.BuildExtras(panel, ctx)
   local tiles = {}
   for i = 1, 6 do
     local t = CreateFrame("Frame", nil, sBoard.extra)
-    t:SetSize(84, 62)
-    t:SetPoint("TOPLEFT", (i - 1) * 90, 0)
+    t:SetSize(80, 74)
+    t.tag = UI:CreateText(t, "", 9, 1, 1, 1)
+    t.tag:SetPoint("TOP", 0, 0)
     t.icon = t:CreateTexture(nil, "ARTWORK")
     t.icon:SetSize(30, 30)
-    t.icon:SetPoint("TOP", 0, -2)
+    t.icon:SetPoint("TOP", 0, -13)
     t.icon:SetTexture("Interface\\Icons\\INV_Misc_Bone_HumanSkull_01")
     t.check = t:CreateTexture(nil, "OVERLAY")
     t.check:SetSize(20, 20)
@@ -486,7 +549,8 @@ function MySpecs.BuildExtras(panel, ctx)
     t.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
     t.label = UI:CreateText(t, "", 9, C.textSoft.r, C.textSoft.g, C.textSoft.b)
     t.label:SetPoint("TOP", t.icon, "BOTTOM", 0, -2)
-    t.label:SetWidth(84)
+    t.label:SetWidth(80)
+    t.label:SetMaxLines(2)
     t.label:SetJustifyH("CENTER")
     t.label:SetWordWrap(true)
     t:EnableMouse(true)
@@ -538,9 +602,10 @@ function MySpecs.BuildExtras(panel, ctx)
       setBody(sBoard, "No Bounty Board posted for this week yet.")
       for _, t in ipairs(tiles) do t:Hide() end
       sBoard.extraH = 0
-      setBody(sRaffle, "Entries appear once the week's board is up.")
+      sRaffle.hidden = true
       return
     end
+    sRaffle.hidden = false
     local open = {}
     for i = 1, 6 do
       local b, t = w.board[i], tiles[i]
@@ -552,7 +617,9 @@ function MySpecs.BuildExtras(panel, ctx)
         t.icon:SetDesaturated(not done)
         t.icon:SetAlpha(done and 1 or 0.5)
         t.check:SetShown(done)
-        t.label:SetText((b.tier and (b.tier .. ": ") or "") .. b.name)
+        t.label:SetText(b.name)
+        t.tag:SetText(b.tier and b.tier:upper() or "")
+        t.tag:SetTextColor(rgb[1], rgb[2], rgb[3])
         t.tip, t.done = b.name, done
         t:Show()
         if not done then open[#open + 1] = b.name end
@@ -560,7 +627,7 @@ function MySpecs.BuildExtras(panel, ctx)
         t:Hide()
       end
     end
-    sBoard.extraH = 66
+    sBoard.extraH = 76
     local lines = {}
     if w.points == 0 then
       lines[#lines + 1] = "No Bounty Points yet this week. Clear any board dungeon with 3 or more Outlaws."
@@ -615,10 +682,10 @@ function MySpecs.BuildExtras(panel, ctx)
   local function altRow(i)
     if altRows[i] then return altRows[i] end
     local r = CreateFrame("Frame", nil, sAlts.extra)
-    r:SetSize(W, 22)
+    r:SetSize(IW(), 22)
     r.text = UI:CreateText(r, "", 11, C.text.r, C.text.g, C.text.b)
     r.text:SetPoint("LEFT", 0, 0)
-    r.text:SetWidth(W - 80)
+    r.text:SetWidth(440)
     r.text:SetJustifyH("LEFT")
     r.btn = art(UI:CreateButton(r, "Whisper", 72, 20))
     r.btn:SetPoint("RIGHT", 0, 0)
@@ -631,10 +698,11 @@ function MySpecs.BuildExtras(panel, ctx)
     local alts = ctx.MyAltList()
     for _, r in ipairs(altRows) do r:Hide() end
     if #alts == 0 then
-      setBody(sAlts, "No alts linked to this character yet. Link them in the alt tools.")
+      sAlts.hidden = true
       sAlts.extraH = 0
       return
     end
+    sAlts.hidden = false
     setBody(sAlts, "")
     local roster = E and E.Roster and E:Roster() or {}
     for i, alt in ipairs(alts) do
@@ -644,7 +712,7 @@ function MySpecs.BuildExtras(panel, ctx)
       local rec = ctx.RecordOf(nm)
       local spec = rec and SPECS[rec.ms] and labelOf(SPECS[rec.ms]) or "no spec set"
       local when
-      if not m then when = GREY .. "not in the guild list|r"
+      if not m then when = GREY .. "other account|r"
       elseif m.online then when = GREEN .. "online|r"
       else
         local h = m.hoursOff or 0
@@ -652,7 +720,7 @@ function MySpecs.BuildExtras(panel, ctx)
       end
       local hex = (m and m.class and GuildOS.GetClassColorHex and GuildOS:GetClassColorHex(m.class)) or "ffffff"
       if type(hex) ~= "string" or #hex ~= 6 then hex = "ffffff" end
-      r.text:SetText(("|cff%s%s|r  L%s  %s  %s"):format(hex, ctx.displayName(alt), m and m.level or "?", spec, when))
+      r.text:SetText(("|cff%s%s|r  %s  %s  %s"):format(hex, ctx.displayName(alt), m and ("L" .. m.level) or "", spec, when))
       r:ClearAllPoints()
       r:SetPoint("TOPLEFT", sAlts.extra, "TOPLEFT", 0, -(i - 1) * 24)
       r.btn:SetShown(m and m.online and true or false)
@@ -673,7 +741,7 @@ function MySpecs.BuildExtras(panel, ctx)
   end
   local specBar = CreateFrame("Frame", nil, sPicture.extra, "BackdropTemplate")
   specBar:SetPoint("TOPLEFT", 0, -32)
-  specBar:SetSize(W, 16)
+  specBar:SetSize(IW(), 16)
   specBar:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
   specBar:SetBackdropColor(C.well.r, C.well.g, C.well.b, 1)
   specBar:SetBackdropBorderColor(C.lineHi.r, C.lineHi.g, C.lineHi.b, 1)
@@ -735,10 +803,32 @@ function MySpecs.BuildExtras(panel, ctx)
     setBody(sPicture, table.concat(lines, "\n"))
     -- the bar
     local total = math.max(n or 0, setCount, 1)
-    specBar.fill:SetWidth(math.max(1, (W - 2) * setCount / total))
+    specBar.fill:SetWidth(math.max(1, (IW() - 2) * setCount / total))
     specBar.text:SetText(("%d of %d members have set a spec (%d%%)"):format(setCount, total, math.floor(100 * setCount / total)))
     nudgeBtn:SetShown(GuildOS.IsOfficer and GuildOS:IsOfficer() and true or false)
     sPicture.extraH = (nudgeBtn:IsShown() and 84 or 56)
+  end
+
+  -- widths that follow the card width (called by relayout)
+  sizeWidgets = function()
+    local iw = IW()
+    renownBar:SetWidth(iw)
+    specBar:SetWidth(iw)
+    local step = math.floor(iw / 6)
+    for i, t in ipairs(tiles) do
+      t:SetWidth(step - 4)
+      t.label:SetWidth(step - 4)
+      t:ClearAllPoints()
+      t:SetPoint("TOPLEFT", sBoard.extra, "TOPLEFT", (i - 1) * step, 0)
+    end
+    for _, r in ipairs(altRows) do r:SetWidth(iw) end
+    local bw = math.floor((iw - 16) / 3)
+    for i, role in ipairs({ "T", "H", "D" }) do
+      picBtns[role]:SetWidth(bw)
+      picBtns[role]:ClearAllPoints()
+      picBtns[role]:SetPoint("TOPLEFT", sPicture.extra, "TOPLEFT", (i - 1) * (bw + 8), 0)
+    end
+    if renownBar.fill.SetWidth then end
   end
 
   -- Refresh and compact ------------------------------------------------
@@ -754,7 +844,7 @@ function MySpecs.BuildExtras(panel, ctx)
   end
 
   local compactLine = UI:CreateText(panel, "", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
-  compactLine:SetPoint("TOPLEFT", 760, -252)
+  compactLine:SetPoint("TOPLEFT", 760, -254)
   compactLine:SetWidth(560)
   compactLine:SetJustifyH("LEFT")
   compactLine:SetWordWrap(true)

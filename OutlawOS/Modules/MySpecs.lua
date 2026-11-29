@@ -770,7 +770,7 @@ local function BuildPanel(panel)
 
   -- Guild lines (everyone) and the officer block
   local guild = UI:CreateText(panel, "", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
-  guild:SetPoint("TOPLEFT", 10, y3 - 98)
+  guild:SetPoint("TOPLEFT", 10, y3 - 64)
   guild:SetJustifyH("LEFT")
   guild:SetWordWrap(true)
   guild:SetPoint("RIGHT", panel, "RIGHT", -20, 0)
@@ -781,13 +781,13 @@ local function BuildPanel(panel)
   local OFFICER_GAP = 8
   local officerRule = panel:CreateTexture(nil, "ARTWORK")
   officerRule:SetColorTexture(C.lineHi.r, C.lineHi.g, C.lineHi.b, 0.6)
-  officerRule:SetPoint("TOPLEFT", 10, y3 - 190)
+  officerRule:SetPoint("TOPLEFT", 10, y3 - 104)
   officerRule:SetPoint("RIGHT", panel, "RIGHT", -20, 0)
   officerRule:SetHeight(1)
   officerRule:Hide()
 
   local officerBox = CreateFrame("Frame", nil, panel)
-  officerBox:SetPoint("TOPLEFT", 10, y3 - 200)
+  officerBox:SetPoint("TOPLEFT", 10, y3 - 114)
   officerBox:SetPoint("RIGHT", panel, "RIGHT", -20, 0)
   officerBox:SetHeight(1)
 
@@ -1032,8 +1032,6 @@ local function BuildPanel(panel)
       if role == "T" then tanks = tanks + 1 elseif role == "H" then heals = heals + 1 else dps = dps + 1 end
     end
     local out = {}
-    out[#out + 1] = L["%d of %d members have set a spec."]:format(setCount, n > 0 and n or setCount)
-    out[#out + 1] = L["Guild mains: %d tanks, %d healers, %d damage."]:format(tanks, heals, dps)
 
     local target = st.os or st.ms
     if target then
@@ -1079,7 +1077,11 @@ local function BuildPanel(panel)
         end
         table.sort(gaps)
         if #gaps > 0 then
-          items[#items + 1] = { L["No online %s main"]:format(roleName(role):lower()), table.concat(gaps, ", ") }
+          local title = L["No online %s main"]:format(roleName(role):lower())
+          items[#items + 1] = {
+            title, #gaps .. " " .. (#gaps == 1 and "spec" or "specs") .. ". Click to see them.",
+            onClick = function() showNames(title .. " (" .. #gaps .. ")", table.concat(gaps, "\n")) end,
+          }
         end
       end
 
@@ -1146,8 +1148,8 @@ local function BuildPanel(panel)
       ActiveRecords = ActiveRecords, MyAltList = MyAltList, firstName = firstName,
       displayName = displayName, showNames = showNames, refreshers = refreshers, repaint = paint,
       wideElements = {
-        { frame = notes, y = y3 - 36 }, { frame = guild, y = y3 - 98 },
-        { frame = officerRule, y = y3 - 190 }, { frame = officerBox, y = y3 - 200 },
+        { frame = notes, y = y3 - 36 }, { frame = guild, y = y3 - 64 },
+        { frame = officerRule, y = y3 - 104 }, { frame = officerBox, y = y3 - 114 },
       },
     })
   end
