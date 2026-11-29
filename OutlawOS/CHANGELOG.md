@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.41.87
+
+### My Toon
+- On a wide window the right-hand cards no longer run under the scroll bar.
+- The text blocks on the left sit right under the buttons, so an empty block leaves no gap before the officer list.
+
 ## 1.41.86
 
 ### Matriarch's banner

@@ -791,6 +791,27 @@ local function BuildPanel(panel)
   officerBox:SetPoint("RIGHT", panel, "RIGHT", -20, 0)
   officerBox:SetHeight(1)
 
+  -- The text blocks under the buttons, placed by paint: each one sits under the one above it, so an empty
+  -- block leaves no gap. With the right-hand column showing, they stop short of it (setWideRight).
+  local wide = {
+    { frame = notes, y = y3 - 36 }, { frame = guild, y = y3 - 64 },
+    { frame = officerRule, y = y3 - 104 }, { frame = officerBox, y = y3 - 114 },
+  }
+  local wideRight
+  local function placeWide()
+    for _, el in ipairs(wide) do
+      el.frame:ClearAllPoints()
+      el.frame:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, el.y)
+      if wideRight then el.frame:SetPoint("RIGHT", panel, "LEFT", wideRight, 0)
+      else el.frame:SetPoint("RIGHT", panel, "RIGHT", -20, 0) end
+    end
+  end
+  local function setWideRight(r)
+    if wideRight == r then return end
+    wideRight = r
+    placeWide()
+  end
+
   local namesFrame
   local function showNames(title, text)
     if not namesFrame then
@@ -1135,6 +1156,11 @@ local function BuildPanel(panel)
         items[#items + 1] = { L["Spec swaps in raids on this client"], table.concat(swapLines, "\n") }
       end
     end
+    local ny = y3 - 36
+    local gy = ny - ((notes:GetText() or "") ~= "" and (notes:GetStringHeight() + 8) or 0)
+    local ry = gy - ((guild:GetText() or "") ~= "" and (guild:GetStringHeight() + 8) or 0) - 2
+    wide[1].y, wide[2].y, wide[3].y, wide[4].y = ny, gy, ry, ry - 10
+    placeWide()
     layoutOfficer(items)
     officerRule:SetShown(isOfficer())
   end
@@ -1147,10 +1173,7 @@ local function BuildPanel(panel)
       st = st, SPECS = SPECS, labelOf = labelOf, RecordOf = RecordOf, Roster = Roster,
       ActiveRecords = ActiveRecords, MyAltList = MyAltList, firstName = firstName,
       displayName = displayName, showNames = showNames, refreshers = refreshers, repaint = paint,
-      wideElements = {
-        { frame = notes, y = y3 - 36 }, { frame = guild, y = y3 - 64 },
-        { frame = officerRule, y = y3 - 104 }, { frame = officerBox, y = y3 - 114 },
-      },
+      setWideRight = setWideRight,
     })
   end
 

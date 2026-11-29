@@ -261,9 +261,9 @@ function MySpecs.BuildExtras(panel, ctx)
   local sizeWidgets   -- set below, once the widgets exist
 
   relayout = function()
-    local avail = scroll:GetWidth() or 0
+    local avail = (scroll:GetWidth() or 0) - 20      -- the scroll bar takes the right edge
     if avail < 300 then avail = 560 end
-    local two = avail >= 1090
+    local two = avail >= 980
     local gap = 16
     W = two and math.floor((avail - gap) / 2) or math.min(avail, 640)
     if sizeWidgets then sizeWidgets() end
@@ -834,13 +834,7 @@ function MySpecs.BuildExtras(panel, ctx)
   -- Refresh and compact ------------------------------------------------
   -- Keep the page's bottom text out from under this column; compact gives it the room back.
   local function narrow(on)
-    local right = on and 740 or nil
-    for _, el in ipairs(ctx.wideElements) do
-      el.frame:ClearAllPoints()
-      el.frame:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, el.y)
-      if right then el.frame:SetPoint("RIGHT", panel, "LEFT", right, 0)
-      else el.frame:SetPoint("RIGHT", panel, "RIGHT", -20, 0) end
-    end
+    if ctx.setWideRight then ctx.setWideRight(on and 740 or nil) end
   end
 
   local compactLine = UI:CreateText(panel, "", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
