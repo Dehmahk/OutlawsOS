@@ -2866,6 +2866,130 @@ function EKO:BuildWantedSub(panel)
     local _, child = makeList(panel, "GuildOSEKOWantedScroll", 0)
     local refresh
     local formState, live = nil, {}
+    local history = {}   -- snapshots of the typed-in clears, for Undo
+
+    -- The guild roster, kept ten seconds: the name boxes read it on every keystroke.
+    local rosterCache, rosterAt = nil, 0
+    local function roster()
+        if not rosterCache or GetTime() - rosterAt > 10 then rosterCache, rosterAt = EKO:Roster(), GetTime() end
+        return rosterCache
+    end
+    local function trim(t) return ((t or ""):match("^%s*(.-)%s*$")) end
+    -- Credit goes to mains: a typed alt is turned into the main it is linked to.
+    local function mainOf(nm)
+        local m = roster()[nm]
+        if not m then return nm end
+        local ok, group = pcall(function() return GuildOS:GetLinkedChars(GuildOS:KeyOfRosterName(m.full)) end)
+        if ok and type(group) == "table" and group[1] then return (group[1]:match("^([^-]+)") or group[1]) end
+        return nm
+    end
+    local function isLeaderName(nm)
+        if EKO:IsLeader(nm) then return true end
+        if GuildOS.AssignedRole and GuildOS:AssignedRole(nm) then return true end
+        local m = roster()[nm]
+        return m ~= nil and GuildOS:IsOfficerByName(m.full) and true or false
+    end
+    -- A name that matches the roster whatever its case: the roster's own spelling, or nil.
+    local function rosterName(t)
+        t = trim(t):lower()
+        if t == "" then return nil end
+        for nm in pairs(roster()) do if nm:lower() == t then return nm end end
+        return nil
+    end
+    local function styleBox(box)
+        local t = trim(box:GetText())
+        local nm = rosterName(t)
+        if t == "" then box:SetTextColor(C.text.r, C.text.g, C.text.b)
+        elseif not nm then box:SetTextColor(1, 0.45, 0.35)            -- not in the guild
+        elseif isLeaderName(mainOf(nm)) then box:SetTextColor(0.95, 0.8, 0.3)   -- leadership: no credit
+        else box:SetTextColor(C.text.r, C.text.g, C.text.b) end
+    end
+    local function autoFull(entry)
+        local n = 0
+        for k = 1, 5 do if trim(entry.boxes[k]:GetText()) ~= "" then n = n + 1 end end
+        entry.cb:SetChecked(n == 5)
+    end
+    -- The suggestion list under the box being typed in: Outlaws whose name matches, alts shown with their main.
+    local sug = EKO.nameSuggest
+    if not sug then
+        sug = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+        sug:SetFrameStrata("TOOLTIP")
+        sug:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+        sug:SetBackdropColor(0.07, 0.05, 0.04, 0.98)
+        sug:SetBackdropBorderColor(C.lineHi.r, C.lineHi.g, C.lineHi.b, 1)
+        sug.items = {}
+        sug:Hide()
+        EKO.nameSuggest = sug
+    end
+    local function hideSuggest() sug:Hide() end
+    local function showSuggest(box, afterPick)
+        local q = trim(box:GetText()):lower()
+        if q == "" then hideSuggest() return end
+        local hits = {}
+        for nm in pairs(roster()) do
+            local l = nm:lower()
+            local at = l:find(q, 1, true)
+            if at then hits[#hits + 1] = { nm = nm, rank = (at == 1) and 0 or 1 } end
+        end
+        table.sort(hits, function(a, b) if a.rank ~= b.rank then return a.rank < b.rank end return a.nm < b.nm end)
+        local n = math.min(#hits, 6)
+        if n == 0 then hideSuggest() return end
+        local w = math.max(box:GetWidth() or 120, 190)
+        sug:SetWidth(w); sug:SetHeight(n * 20 + 4)
+        sug:ClearAllPoints(); sug:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -2)
+        for i = 1, n do
+            local it = sug.items[i]
+            if not it then
+                it = CreateFrame("Button", nil, sug)
+                it:SetHeight(20)
+                it.fs = GuildOS.UI:CreateText(it, "", 11, C.text.r, C.text.g, C.text.b)
+                it.fs:SetPoint("LEFT", 6, 0)
+                local hl = it:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0.12)
+                sug.items[i] = it
+            end
+            local nm = hits[i].nm
+            local main = mainOf(nm)
+            it:ClearAllPoints(); it:SetPoint("TOPLEFT", 2, -2 - (i - 1) * 20); it:SetPoint("TOPRIGHT", -2, -2 - (i - 1) * 20)
+            it.fs:SetText(main ~= nm and (nm .. "  |cff999999-> " .. main .. "|r") or nm)
+            it:SetScript("OnClick", function()
+                box:SetText(main)
+                styleBox(box)
+                if afterPick then afterPick() end
+                hideSuggest()
+            end)
+            it:Show()
+        end
+        for i = n + 1, #sug.items do sug.items[i]:Hide() end
+        sug:Show()
+    end
+    -- Hooks one name box: colours, the auto Full party tick, suggestions, and the main swap when it loses focus.
+    local function attachBox(box, entry)
+        styleBox(box)
+        box:HookScript("OnTextChanged", function(self, userInput)
+            styleBox(self); autoFull(entry)
+            if userInput then showSuggest(self, function() autoFull(entry) end) end
+        end)
+        box:HookScript("OnEditFocusLost", function(self)
+            local nm = rosterName(self:GetText())
+            if nm then self:SetText(mainOf(nm)) end
+            styleBox(self); autoFull(entry)
+            C_Timer.After(0.2, function() if not (MouseIsOver and MouseIsOver(sug)) then hideSuggest() end end)
+        end)
+    end
+    local function pushHistory()
+        if not formState then return end
+        local snap = {}
+        for dungeon, rows in pairs(formState.rows) do
+            snap[dungeon] = {}
+            for _, r in ipairs(rows) do
+                local names = {}
+                for k = 1, 5 do names[k] = r.names[k] or "" end
+                snap[dungeon][#snap[dungeon] + 1] = { names = names, full = r.full }
+            end
+        end
+        history[#history + 1] = snap
+        while #history > 20 do table.remove(history, 1) end
+    end
     -- Copies what is typed into the open boxes back into the state, before a rebuild or a save.
     local function captureForm()
         if not formState then return end
@@ -2962,7 +3086,13 @@ function EKO:BuildWantedSub(panel)
                 local claimed = EKO:BountyClaims(bnt.name)
                 if #claimed > 0 then
                     ink(string.format("CLAIMED %dx", #claimed), 90, 12, 0.10, 0.40, 0.10)
-                    ink(table.concat(claimed[#claimed].who, ", "), 108, 9)
+                    local shown, anyLeader = {}, false
+                    for _, nm in ipairs(claimed[#claimed].who) do
+                        local lead = isLeaderName(mainOf(nm))
+                        anyLeader = anyLeader or lead
+                        shown[#shown + 1] = lead and (nm .. "*") or nm
+                    end
+                    ink(table.concat(shown, ", ") .. (anyLeader and "  (* leadership, no credit)" or ""), 108, 9)
                 else
                     ink("Still at large", 92, 12, 0.45, 0.08, 0.05)
                 end
@@ -3000,10 +3130,12 @@ function EKO:BuildWantedSub(panel)
                     cb:SetPoint("LEFT", 5 * (nameW + 6), 0)
                     cb:SetChecked(r.full)
                     entry.cb = cb
+                    for k = 1, 5 do attachBox(entry.boxes[k], entry) end
                     local cbl = UI:CreateText(rowF, "Full party", 10, C.textSoft.r, C.textSoft.g, C.textSoft.b)
                     cbl:SetPoint("LEFT", cb, "RIGHT", 2, 0)
                     local rm = btn(rowF, "Remove", 66, function()
                         captureForm()
+                        pushHistory()
                         table.remove(formState.rows[bnt.name], i)
                         refresh()
                     end)
@@ -3013,6 +3145,7 @@ function EKO:BuildWantedSub(panel)
                 -- Typed in by hand, so no limit on how many clears a dungeon can have.
                 local add = btn(child, "+ Add clear", 100, function()
                     captureForm()
+                    pushHistory()
                     table.insert(formState.rows[bnt.name], { names = { "", "", "", "", "" }, full = false })
                     refresh()
                 end)
@@ -3046,7 +3179,15 @@ function EKO:BuildWantedSub(panel)
             end)
             sv:SetPoint("TOPLEFT", 0, -y)
             if UI.SetButtonVariant then UI:SetButtonVariant(sv, "primary") end
-            y = y + 30
+            local undo = btn(child, "Undo last edit", 120, function()
+                local snap = table.remove(history)
+                if not snap then GuildOS:Print("Nothing to undo.") return end
+                formState.rows = snap
+                refresh()
+            end)
+            undo:SetPoint("LEFT", sv, "RIGHT", 8, 0)
+            local hint = txt(child, "Type a name to pick from the guild. Alts turn into their main. Gold names are leadership (no credit), red names are not in the guild. Full party ticks itself at 5 names.", 0, y + 28, width, 10, C.textSoft)
+            y = y + 30 + 16
         end
 
         -- Most Wanted (Notoriety)

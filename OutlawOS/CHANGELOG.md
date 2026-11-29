@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.41.73
+
+### Bounty Board: verified clears
+- Name picker: typing in a name box lists matching Outlaws under it. Pick one and an alt turns into its main, since credit goes to mains. Leaving a box also swaps an alt's name for its main.
+- Full party ticks itself when all 5 names are filled in (and unticks below 5). You can still change it by hand.
+- Names are coloured as you type: gold for leadership (no credit), red for a name that is not in the guild.
+- On the posters, leadership names in the CLAIMED line carry a * and a note that leadership gets no credit.
+- Undo last edit button next to Save verified clears: takes back the last Add clear or Remove, up to 20 steps.
+
 ## 1.41.72
 
 ### Fixes
