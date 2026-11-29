@@ -3280,6 +3280,10 @@ function EKO:BuildWantedSub(panel)
                 if EKO:SetShared("bountyclearsform", { week = EKO:WeekStart(), clears = clears }, "NORMAL") then
                     GuildOS:Print(string.format("Verified clears saved: %d across %d dungeon%s. Sent to the guild, every member's Bounty Board updates.",
                         total, dungeons, dungeons == 1 and "" or "s"))
+                    local rr = shared("raffle")
+                    if type(rr) == "table" and type(rr.text) == "string" and rr.text ~= "" and EKO:SameWeek(rr.week) then
+                        GuildOS:Print("The raffle is showing a list pasted this week, so it does not count these clears. Clear that list on the Raffle tab and it counts from the clears again.")
+                    end
                 end
             end)
             sv:SetPoint("TOPLEFT", 0, -y)
@@ -4126,9 +4130,17 @@ function EKO:BountyClaims(bountyName)
 end
 
 -- Each Outlaw's clears this week: one raffle entry a clear, and bounty points (1 a clear, 2 with a full party of 5).
+-- Two sources count: the clears the game's journal logged, and the verified clears an officer typed in or
+-- pasted (Save verified clears, the Clears tab paste). A clear in both is one: per dungeon and person the
+-- larger of the two counts is kept, so saving the verified clears never doubles a clear the journal had.
 function EKO:WeekTickets()
-    local byName, seen = {}, {}
+    local per, seen = {}, {}   -- per[dungeonKey][name] = { n, pts }
     local weekStart = self:WeekStart()
+    local function slot(dk, who)
+        per[dk] = per[dk] or {}
+        per[dk][who] = per[dk][who] or { n = 0, pts = 0 }
+        return per[dk][who]
+    end
     for _, e in ipairs(GuildOS.db and GuildOS.db.journal and GuildOS.db.journal.entries or {}) do
         local d = e.data
         if e.type == "dungeon.clear" and type(d) == "table" and d.onBoard and (d.outlaws or 0) >= 3
@@ -4136,11 +4148,50 @@ function EKO:WeekTickets()
             seen[e.id] = true
             local s = short(e.subjectKey)
             if s then
-                local t = byName[s] or { n = 0, pts = 0 }
-                byName[s] = t
+                local t = slot(nameKey(d.dungeonName or d.dungeonId or "?"), s)
                 t.n = t.n + 1
                 t.pts = t.pts + ((d.outlaws >= 5) and 2 or 1)
             end
+        end
+    end
+    -- The verified clears: typed in on the Wanted page, and pasted from the sheet's Clears tab.
+    local manual = {}   -- manual[dungeonKey][name] = { n, pts }
+    local function addManual(dungeon, names, full)
+        if #names < 3 then return end
+        local pts = (full or #names >= 5) and 2 or 1
+        local dk = nameKey(dungeon)
+        manual[dk] = manual[dk] or {}
+        for _, who in ipairs(names) do
+            local w = short(who)
+            if w and w ~= "" then
+                local t = manual[dk][w] or { n = 0, pts = 0 }
+                manual[dk][w] = t
+                t.n = t.n + 1
+                t.pts = t.pts + pts
+            end
+        end
+    end
+    for dungeon, list in pairs(formClears()) do
+        for _, c in ipairs(list) do addManual(dungeon, c.names or {}, c.full) end
+    end
+    local sc = shared("bountyclears")
+    if type(sc) == "table" and self:SameWeek(sc.week) then
+        for _, g in ipairs(self:ParseClears(sc.text or "")) do addManual(g.d, g.who or {}, false) end
+    end
+    for dk, people in pairs(manual) do
+        for who, m in pairs(people) do
+            local t = slot(dk, who)
+            if m.n > t.n then t.n = m.n end
+            if m.pts > t.pts then t.pts = m.pts end
+        end
+    end
+    local byName = {}
+    for _, people in pairs(per) do
+        for who, t in pairs(people) do
+            local o = byName[who] or { n = 0, pts = 0 }
+            byName[who] = o
+            o.n = o.n + t.n
+            o.pts = o.pts + t.pts
         end
     end
     return byName

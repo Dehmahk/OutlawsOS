@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.41.93
+
+### Raffle
+- Fix: the raffle did not update when an officer saved verified clears. It counted only the clears the game's journal had logged, while Save verified clears (and the Clears tab paste) fed the Bounty Board's claims alone. The raffle entries and bounty points now count both. A clear that is in both is counted once.
+- If a raffle list was pasted this week, saving verified clears now says the raffle is still showing that list.
+
 ## 1.41.92
 
 ### Core sign-ups
