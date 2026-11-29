@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.57
+
+### Ledger
+- Recruiters online counts the player, not the character. A recruiter on an alt (Wizzly Crusher playing Wizzly Snipes) now counts, through the alt link to the main, and so does anyone marked Recruiter by an officer or at the Herald rank. A player with two characters online counts once.
+
 ## 1.41.56
 
 ### Recruiter mark now gives access

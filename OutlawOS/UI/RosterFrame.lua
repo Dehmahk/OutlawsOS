@@ -1510,6 +1510,15 @@ function GuildOS:CreateRosterPanel(parent, host)
             if l.role == "Recruiter" then ekoRecruiters[l.name] = true end
         end
         local numOffOn, numRecOn = 0, 0
+        -- A recruiter counts once, on whichever of their characters is online: the character named as one, one
+        -- marked Recruiter by an officer, one at the Herald rank, or any alt linked to such a character.
+        local heraldRank = GuildOS.EKO and GuildOS.EKO.ROLE_RANK and GuildOS.EKO.ROLE_RANK["Recruiter"]
+        local function isRecruiterName(s)
+            if not s then return false end
+            if ekoRecruiters[s] then return true end
+            return GuildOS.AssignedRole ~= nil and GuildOS:AssignedRole(s) == "Recruiter"
+        end
+        local recruiterPlayers = {}
 
         for i = 1, numTotal do
             local ekoName, ekoRank, _, _, _, _, _, _, isOnline = GetGuildRosterInfo(i)
@@ -1517,7 +1526,23 @@ function GuildOS:CreateRosterPanel(parent, host)
                 numOnline = numOnline + 1
                 if ekoRank and ekoOfficerRanks[ekoRank] then numOffOn = numOffOn + 1 end
                 local s = ekoName and (ekoName:match("^([^-]+)") or ekoName)
-                if s and ekoRecruiters[s] then numRecOn = numRecOn + 1 end
+                local isRec = (heraldRank ~= nil and ekoRank == heraldRank) or isRecruiterName(s)
+                local who = ekoName
+                local ok, group = pcall(function()
+                    return GuildOS:GetLinkedChars(GuildOS:KeyOfRosterName(ekoName))
+                end)
+                if ok and type(group) == "table" and #group > 0 then
+                    who = group[1]    -- the player, by their main
+                    if not isRec then
+                        for _, k in ipairs(group) do
+                            if isRecruiterName(k:match("^([^-]+)") or k) then isRec = true; break end
+                        end
+                    end
+                end
+                if isRec and who and not recruiterPlayers[who] then
+                    recruiterPlayers[who] = true
+                    numRecOn = numRecOn + 1
+                end
             end
         end
         if self.kpiOffOn then self.kpiOffOn:SetText(numOffOn) end
