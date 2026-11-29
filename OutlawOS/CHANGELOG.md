@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42.6
+
+### Raffle
+- The draw popup opens higher on the screen, near the top, so it stays clear of the action bars and the middle of the view.
+
 ## 1.42.5
 
 ### Raffle

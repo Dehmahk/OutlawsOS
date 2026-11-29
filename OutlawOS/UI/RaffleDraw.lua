@@ -59,7 +59,7 @@ end
 local function build()
     local f = CreateFrame("Frame", "OutlawOSRaffleDrawFrame", UIParent, "BackdropTemplate")
     f:SetSize(W, H)
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+    f:SetPoint("TOP", UIParent, "TOP", 0, -90)
     f:SetFrameStrata("FULLSCREEN_DIALOG")
     f:SetToplevel(true)
     f:SetClampedToScreen(true)
