@@ -2127,6 +2127,58 @@ miscEv:SetScript("OnEvent", function()
     end)
 end)
 
+-- Catching up at login: 25 seconds after login every client asks the guild for the Bounty Board, Location of
+-- the Week, raffle list and verified clears, saying which revision of each it holds. An officer that holds a
+-- newer one answers, after a short random wait so the officers don't all answer at once. Only an officer's
+-- answer is accepted, as with every shared record, and a client keeps whichever revision is newest.
+EKO.ASK_KINDS = { "lotw", "bountyclears", "bountyclearsform", "raffle" }
+local askedAt = {}
+if GuildOS.SyncService then
+    GuildOS.SyncService.GUILD_ONLY_DOMAINS.ekoask = true
+    GuildOS.SyncService:On("ekoask", function(env, sender)
+        local d = env and env.data
+        if type(d) ~= "table" or type(d.revs) ~= "table" then return end
+        if not GuildOS:IsOfficer() then return end
+        local who = short(sender)
+        if not who or who == short(meName()) then return end
+        local t = GetTime and GetTime() or 0
+        if askedAt[who] and t - askedAt[who] < 60 then return end
+        askedAt[who] = t
+        C_Timer.After(1 + math.random() * 7, function()
+            GuildOS:SafeCall(function()
+                local db = EKO:DB()
+                if not db then return end
+                local b = EKO:Bounties()
+                if b and (b.rev or 0) > (tonumber(d.revs.bounty) or 0) then sendBounty(b) end
+                for _, kind in ipairs(EKO.ASK_KINDS) do
+                    local rec = db.shared and db.shared[kind]
+                    if type(rec) == "table" and (rec.rev or 0) > (tonumber(d.revs[kind]) or 0) then
+                        GuildOS.SyncService:Publish("ekomisc", "set", { kind = kind, rev = rec.rev, by = rec.by, data = rec.data }, { priority = "NORMAL" })
+                    end
+                end
+            end)
+        end)
+    end)
+end
+
+local askEv = CreateFrame("Frame")
+askEv:RegisterEvent("PLAYER_LOGIN")
+askEv:SetScript("OnEvent", function()
+    C_Timer.After(25, function()
+        GuildOS:SafeCall(function()
+            if not (IsInGuild and IsInGuild()) or not GuildOS.SyncService then return end
+            local db = EKO:DB()
+            if not db then return end
+            local revs = { bounty = db.bounty and db.bounty.rev or 0 }
+            for _, kind in ipairs(EKO.ASK_KINDS) do
+                local rec = db.shared and db.shared[kind]
+                revs[kind] = type(rec) == "table" and rec.rev or 0
+            end
+            GuildOS.SyncService:Publish("ekoask", "ask", { revs = revs }, { priority = "NORMAL" })
+        end)
+    end)
+end)
+
 ----------------------------------------------------------------------
 -- Bounty Hunter of the Month
 ----------------------------------------------------------------------

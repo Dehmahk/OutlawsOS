@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.85
+
+### Bounty Board and Location of the Week
+- Catching up at login: 25 seconds after you log in, OutlawOS asks the guild for the Bounty Board, Location of the Week, raffle list and verified clears. An officer who holds a newer copy answers within a few seconds, and you keep whichever is newest. Before, you waited for an officer to log in or push.
+
 ## 1.41.84
 
 ### Bounty Board (officers)
