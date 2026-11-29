@@ -581,7 +581,7 @@ local function BuildPanel(panel)
     if #list > 0 then columns[#columns + 1] = { role = role, list = list } end
   end
 
-  local ROW_Y, ROW_H = -104, 28
+  local ROW_Y, ROW_H = -104, 32
   local tallest = 0
   for i, col in ipairs(columns) do
     local x = 10 + (i - 1) * 196
@@ -589,14 +589,15 @@ local function BuildPanel(panel)
     head:SetPoint("TOPLEFT", x, -80)
     tallest = math.max(tallest, #col.list)
     for j, s in ipairs(col.list) do
-      local b = UI:CreateButton(panel, roleIcon(s.role, 18) .. " " .. labelOf(s), 186, 24)
+      -- The game's own button art, like every button on this page; the chosen spec is lit by a gold glow.
+      local b = UI:SetButtonVariant(UI:CreateButton(panel, roleIcon(s.role, 18) .. " " .. labelOf(s), 186, 26), "primary")
       b:SetPoint("TOPLEFT", x, ROW_Y - (j - 1) * ROW_H)
       b.key, b.spec = s.key, s
       b.sel = b:CreateTexture(nil, "OVERLAY")
-      b.sel:SetColorTexture(C.gold.r, C.gold.g, C.gold.b, 1)
-      b.sel:SetPoint("BOTTOMLEFT", 2, 0)
-      b.sel:SetPoint("BOTTOMRIGHT", -2, 0)
-      b.sel:SetHeight(2)
+      b.sel:SetColorTexture(C.gold.r, C.gold.g, C.gold.b, 0.38)
+      b.sel:SetBlendMode("ADD")
+      b.sel:SetPoint("TOPLEFT", 3, -3)
+      b.sel:SetPoint("BOTTOMRIGHT", -3, 3)
       b.sel:Hide()
       b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -627,7 +628,7 @@ local function BuildPanel(panel)
   local y0 = ROW_Y - math.max(tallest, 1) * ROW_H - 8
   local offLabel = UI:CreateText(panel, L["Offspec"], 11, C.text.r, C.text.g, C.text.b)
   offLabel:SetPoint("TOPLEFT", 10, y0 - 6)
-  local offBtn = UI:CreateButton(panel, "", 260, 24)
+  local offBtn = UI:SetButtonVariant(UI:CreateButton(panel, "", 260, 26), "primary")
   offBtn:SetPoint("TOPLEFT", 90, y0)
   -- the button's own text does not show on this button type, so the label is drawn on top of it
   local offText = UI:CreateText(offBtn, "", 11, C.text.r, C.text.g, C.text.b)
@@ -649,19 +650,21 @@ local function BuildPanel(panel)
   end)
 
   -- Actions: Save, Undo, use the current spec, confirm
-  local y1 = y0 - 36
-  local saveBtn = UI:SetButtonVariant(UI:CreateButton(panel, L["Save"], 130, 24), "primary")
+  local y1 = y0 - 40
+  -- Every button here wears the game's art, 26 high, 8 apart.
+  local function art(b) return UI:SetButtonVariant(b, "primary") end
+  local saveBtn = art(UI:CreateButton(panel, L["Save"], 130, 26))
   saveBtn:SetPoint("TOPLEFT", 10, y1)
-  local undoBtn = UI:CreateButton(panel, L["Undo last change"], 150, 24)
-  undoBtn:SetPoint("TOPLEFT", 146, y1)
-  local currentBtn = UI:CreateButton(panel, L["Use my current spec"], 170, 24)
-  currentBtn:SetPoint("TOPLEFT", 302, y1)
-  local confirmBtn = UI:CreateButton(panel, L["Confirm still right"], 150, 24)
-  confirmBtn:SetPoint("TOPLEFT", 478, y1)
+  local undoBtn = art(UI:CreateButton(panel, L["Undo last change"], 150, 26))
+  undoBtn:SetPoint("TOPLEFT", 148, y1)
+  local currentBtn = art(UI:CreateButton(panel, L["Use my current spec"], 170, 26))
+  currentBtn:SetPoint("TOPLEFT", 306, y1)
+  local confirmBtn = art(UI:CreateButton(panel, L["Confirm still right"], 150, 26))
+  confirmBtn:SetPoint("TOPLEFT", 484, y1)
 
   -- Copy to an alt: a draft for that character, offered when it is next logged in
-  local y2 = y1 - 32
-  local copyBtn = UI:CreateButton(panel, L["Copy to my alts..."], 200, 24)
+  local y2 = y1 - 36
+  local copyBtn = art(UI:CreateButton(panel, L["Copy to my alts..."], 200, 26))
   copyBtn:SetPoint("TOPLEFT", 10, y2)
 
   saveBtn:SetScript("OnClick", function()
@@ -995,7 +998,7 @@ local function BuildPanel(panel)
     currentBtn:SetShown(detected)
     -- Confirm takes the gap when the current-spec button is hidden
     confirmBtn:ClearAllPoints()
-    confirmBtn:SetPoint("TOPLEFT", detected and 478 or 302, y1)
+    confirmBtn:SetPoint("TOPLEFT", detected and 484 or 306, y1)
     copyBtn:SetEnabled(st.ms ~= nil)
 
     header:SetText(L["Main"] .. ": " .. (st.ms and specText(st.ms) or "|cff888888" .. L["not set"] .. "|r")

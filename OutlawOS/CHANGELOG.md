@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.41.80
+
+### My Toon
+- Every button on the page now uses the game's own button art, so Save no longer sits dark next to flat outlines.
+- The chosen spec glows gold. Buttons are all 26 high with even 8-pixel gaps, and the rows are a little taller.
+
 ## 1.41.79
 
 ### Settings
