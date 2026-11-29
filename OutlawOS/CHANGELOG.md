@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.88
+
+### Recruitment popup
+- Fix: on some clients the "OutlawOS Recruitment" popup showed only its Post and Not now buttons, with the channel line and the message blank. The two lines are now drawn above the popup's skin, and re-fonted if the first font did not take.
+
 ## 1.41.87
 
 ### My Toon

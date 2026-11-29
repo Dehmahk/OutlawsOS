@@ -1055,6 +1055,17 @@ function Recruitment:ShowSendPopup()
     local names, joined = self:_ResolveChannels(settings)
     local chLabel = (#names > 0) and table.concat(names, ", ") or "-"
     f.channelLine:SetText(string.format(L["Post to channel: %s"], chLabel))
+    -- The popup's skin can lay a panel over the body on some clients, and a font that did not take leaves the
+    -- text unmeasured: draw the two lines above everything, and re-font any that came out empty (a member
+    -- saw the box with only its buttons).
+    local function drawn(fs, text, px)
+        fs:SetDrawLayer("OVERLAY", 7)
+        if text ~= "" and (fs:GetStringHeight() or 0) < 1 then
+            fs:SetFont(STANDARD_TEXT_FONT, px, "")
+            fs:SetText(text)
+        end
+    end
+    drawn(f.channelLine, f.channelLine:GetText() or "", 11)
 
     -- Message preview == exactly what DoSendRecruitmentMessage will post (same
     -- source, same sanitize, same MSG_MAX cap), so the member consents to the
@@ -1062,6 +1073,7 @@ function Recruitment:ShowSendPopup()
     -- their codes, issue #64). The frame auto-sizes to the wrapped text.
     local full = GuildOS:SanitizeUserText(self:ExpandFields(raw), self.MSG_MAX)
     f.msgText:SetText("\"" .. full .. "\"")
+    drawn(f.msgText, f.msgText:GetText() or "", 12)
 
     -- Layout: size the frame to the wrapped message, then the button row (or the
     -- join-channel hint if nothing is joined).
