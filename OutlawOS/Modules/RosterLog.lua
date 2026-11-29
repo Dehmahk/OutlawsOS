@@ -215,6 +215,33 @@ function RosterLog:Add(evt)
     return inserted
 end
 
+-- Credit a member's join to the player who recruited them, so recruiter counts include it. Fills the author of
+-- the member's latest join, or files a join at the trial's start when the log has none, and shares it with the
+-- officers. Returns true, or false and who the join is already credited to (it is never overwritten).
+function RosterLog:CreditJoin(target, author, startedAt)
+    if not target or target == "" or not author or author == "" then return false end
+    local store = GuildOS.db and GuildOS.db.rosterLog and GuildOS.db.rosterLog.events
+    if not store then return false end
+    target, author = self:_NormShort(target), self:_NormShort(author)
+    local latest
+    for i = #store, 1, -1 do
+        local e = store[i]
+        if e.action == "join" and e.target == target then
+            if not latest or (e.timestamp or 0) > (latest.timestamp or 0) then latest = e end
+        end
+    end
+    if latest then
+        if type(latest.author) == "string" and latest.author ~= "" then
+            return latest.author == author, latest.author
+        end
+        latest.author = author
+        self:_Publish(latest)
+        self:Refresh()
+        return true
+    end
+    return self:Add({ action = "join", target = target, author = author, timestamp = startedAt or GetServerTime() }) and true or false
+end
+
 function RosterLog:Record(action, target, author, detail)
     return self:Add({
         action = action, target = target and self:_NormShort(target) or nil,

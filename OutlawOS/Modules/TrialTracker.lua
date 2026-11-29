@@ -412,8 +412,15 @@ function TrialTracker:SetSponsor(playerKey, name)
     if type(trial) ~= "table" then return false end
     name = cleanReason(name)
     if not name then return false end
+    local who = name:sub(1, 24)
+    -- The join log is what recruiter counts read. A join already credited to someone else is not credited
+    -- twice: refuse, and say who has it.
+    local RL = GuildOS.RosterLog
+    local credited = self:InviterOf(playerKey)
+    if credited and RL and credited ~= RL:_NormShort(who) then return false, credited end
     local prev = snapshotOf(trial)
-    trial.sponsor = name:sub(1, 24)
+    trial.sponsor = who
+    if not credited and RL and RL.CreditJoin then RL:CreditJoin(shortOf(playerKey), who, tonumber(trial.startDate)) end
     audit(playerKey, "sponsor: " .. trial.sponsor)
     remember("sponsor", nil, { { key = playerKey, prev = prev } })
     self:BroadcastTrials()

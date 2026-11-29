@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.41.62
+
+### Trials
+- Claim and Set sponsor now credit the recruit to that player in the guild's join log, which is what the recruiter counts read, and share it with the other officers. Before, they only changed the name shown on the trial.
+- A member already credited to someone is never credited twice: Claim or Set sponsor then says who has them and changes nothing. Undo last still reverts the sponsor name, not the join-log credit.
+
 ## 1.41.61
 
 ### Trials

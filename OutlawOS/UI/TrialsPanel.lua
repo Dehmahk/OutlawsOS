@@ -78,7 +78,9 @@ GuildOS.Dialogs["OUTLAWOS_TRIAL_SPONSOR"] = reasonDialog({
     text = "Who recruited %s?\nType a name, or your own to claim them.",
     button1 = "Set sponsor",
     OnAccept = function(self, data)
-        if TT():SetSponsor(data.key, boxText(self)) then GuildOS:Print("Sponsor set for " .. data.label .. ".") end
+        local ok, credited = TT():SetSponsor(data.key, boxText(self))
+        if ok then GuildOS:Print("Sponsor set for " .. data.label .. ", and the recruit is credited to them.")
+        elseif credited then GuildOS:Print(data.label .. " is already credited to " .. credited .. ", so nothing changed.") end
         afterChange()
     end,
 })
@@ -521,7 +523,9 @@ local function newDetail(panel, content)
         local e = f.entry
         if not e then return end
         local me = (GuildOS.Compat.PlayerName() or ""):match("^([^-]+)") or ""
-        if TT():SetSponsor(e.key, me) then GuildOS:Print("You are the sponsor of " .. e.short .. ".") end
+        local ok, credited = TT():SetSponsor(e.key, me)
+        if ok then GuildOS:Print("You are the sponsor of " .. e.short .. ", and the recruit is credited to you.")
+        elseif credited then GuildOS:Print(e.short .. " is already credited to " .. credited .. ", so nothing changed.") end
         GuildOS:RefreshTrialsPanel(panel)
     end)
     tip(f.mine, function(_, g) g:SetText("Make yourself their sponsor") end)
