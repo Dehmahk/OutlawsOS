@@ -811,6 +811,29 @@ function GuildOS:CreateMarketPanel(parent)
     end
     Market.uiRefresh = refresh
 
+    -- /eko marketdebug: what the list looks like to the game, for a list that draws blank.
+    Market.Debug = function()
+        local function r(v) return v and string.format("%.0f", v) or "nil" end
+        local function box(name, f)
+            if not f then GuildOS:Print(name .. ": nil") return end
+            GuildOS:Print(string.format("%s: w=%s h=%s top=%s bottom=%s left=%s shown=%s vis=%s alpha=%.1f lvl=%s",
+                name, r(f:GetWidth()), r(f:GetHeight()), r(f:GetTop()), r(f:GetBottom()), r(f:GetLeft()),
+                tostring(f:IsShown()), tostring(f:IsVisible()), f:GetEffectiveAlpha(), tostring(f:GetFrameLevel())))
+        end
+        box("panel", parent); box("scroll", scroll); box("content", content)
+        GuildOS:Print("rows built: " .. #rows .. ", scroll offset " .. r(scroll:GetVerticalScroll()) .. "/" .. r(scroll:GetVerticalScrollRange()))
+        for i = 1, math.min(3, #rows) do
+            local row = rows[i]
+            box("row" .. i, row)
+            GuildOS:Print("  title=[" .. tostring(row.title:GetText()) .. "] meta=[" .. tostring(row.meta:GetText()) .. "]")
+            box("  title fs", row.title)
+        end
+        local g = Market.G()
+        local n = 0
+        for _ in pairs(g and g.offers or {}) do n = n + 1 end
+        GuildOS:Print("offers in data: " .. n .. ", tab " .. tostring(parent.activeSub))
+    end
+
     ------------------------------------------------------------------
     -- Sub-tabs: select, deep links, the rest
     ------------------------------------------------------------------

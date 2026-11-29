@@ -3864,6 +3864,11 @@ EKO.extraSlash = function(cmd, rest)
         GuildOS:Print("EKO: the Matriarch's entrance sound and kneel " .. (db.noEntrance and "off" or "on") .. ". /eko entrance test tries it now.")
         return true
     end
+    if cmd == "marketdebug" then
+        local M = GuildOS.Market
+        if M and M.Debug then M.Debug() else GuildOS:Print("EKO: open the Marketplace tab first, then run this again.") end
+        return true
+    end
     if cmd == "zoneprompt" then
         local db = EKO:DB()
         db.noZonePrompt = not db.noZonePrompt or nil

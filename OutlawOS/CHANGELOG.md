@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.41.78
+
+### Marketplace
+- New /eko marketdebug prints what the Marketplace list looks like to the game (sizes, rows, text), to track down the black box where the posts should be.
+
 ## 1.41.77
 
 ### Raids: Cores
