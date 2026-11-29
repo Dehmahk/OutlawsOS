@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42.4
+
+### Raffle
+- The draw popup no longer shows in combat or inside an instance (dungeon, raid, battleground, arena). It still shows while flying, moving or standing around. If a draw is showing when combat starts or you zone into an instance, it closes.
+
 ## 1.42.3
 
 ### Raffle tab

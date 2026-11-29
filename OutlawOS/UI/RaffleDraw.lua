@@ -252,11 +252,25 @@ function RD:_Start(d)
     end)
 end
 
+-- The popup stays away in combat and in any instance (dungeon, raid, battleground, arena, scenario).
+-- Flying, moving, standing, resting and so on all show it.
+local function busy()
+    if InCombatLockdown and InCombatLockdown() then return true end
+    if UnitAffectingCombat and UnitAffectingCombat("player") then return true end
+    if IsInInstance then
+        local inInst = IsInInstance()
+        if inInst then return true end
+    end
+    return false
+end
+RD.IsBusy = busy
+
 -- Play a draw on this client. A draw is played once, however it arrived.
 function RD:Play(d)
     if type(d) ~= "table" or not d.name then return end
     local D = db()
     if D and D.noRaffleDraw then return end
+    if busy() and not d.forceShow then return end
     local id = d.id or (tostring(d.place) .. ":" .. tostring(d.at))
     if seen[id] then return end
     seen[id] = true
@@ -298,3 +312,14 @@ if GuildOS.SyncService then
         RD:Play(d)
     end)
 end
+
+-- Combat starts, or you zone into an instance, while a draw is showing: it goes away.
+local guard = CreateFrame("Frame")
+guard:RegisterEvent("PLAYER_REGEN_DISABLED")
+guard:RegisterEvent("PLAYER_ENTERING_WORLD")
+guard:SetScript("OnEvent", function()
+    if busy() and frame and frame:IsShown() then
+        wipe(queue)
+        RD:Close()
+    end
+end)
