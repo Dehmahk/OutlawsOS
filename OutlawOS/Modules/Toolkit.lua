@@ -160,6 +160,26 @@ function Toolkit:AnnounceMilestones()
     end
 end
 
+-- The reminder an officer whispers to someone on an older OutlawOS: one in-game message, 255 or less.
+function Toolkit:UpdateReminder()
+    return string.format("Hey! OutlawOS has a newer version (%s) out. Grab the update from the link pinned in Discord so you don't miss the new screens and features.", GuildOS.VERSION or "?")
+end
+
+-- Once a day, for an officer: say in chat how many guildmates are behind.
+function Toolkit:AnnounceBehind()
+    if not GuildOS:IsOfficer() then return end
+    local t = self:DB()
+    if not t then return end
+    local day = date("%Y-%m-%d", now())
+    if t.said.behindDay == day then return end
+    local behind = 0
+    for _, p in ipairs(self:SyncReport().people or {}) do if p.behind then behind = behind + 1 end end
+    t.said.behindDay = day
+    if behind > 0 then
+        GuildOS:Print(string.format(L["%d guildmates run an older OutlawOS. Toolkit > Health lists them with a whisper button."], behind))
+    end
+end
+
 ----------------------------------------------------------------------
 -- Promotion queue: the checklist EKO keeps, plus trials that reached their review
 ----------------------------------------------------------------------
@@ -623,6 +643,7 @@ ev:SetScript("OnEvent", function()
     C_Timer.After(45, function()
         GuildOS:SafeCall(function()
             Toolkit:AnnounceMilestones()
+            Toolkit:AnnounceBehind()
             Toolkit:RememberBoard()
             Toolkit:ArchiveWeek()
         end)

@@ -121,6 +121,19 @@ local function channelFor(c)
 end
 
 -- This client's preset channels, in order.
+-- The Discord and OutlawOS info line for a recruit: casual, no emoji, one game message (255 or less).
+function Recruitment:InfoMessage()
+    local r = GuildOS.db and GuildOS.db.recruitment
+    local discord = r and r.discord or ""
+    if discord == "" then return nil end
+    local guild = (GetGuildInfo and GetGuildInfo("player")) or "the guild"
+    local msg = string.format("Welcome to %s! Our Discord is %s and it's where events and news go up. We also use an addon called OutlawOS for raffles, bounty board and the guild screens, the download is pinned in Discord.", guild, discord)
+    if #msg > 255 then
+        msg = string.format("Welcome to %s! Discord: %s (events and news go up there). We use an addon called OutlawOS too, the download is pinned in Discord.", guild, discord)
+    end
+    return msg:sub(1, 255)
+end
+
 function Recruitment:PresetChannels()
     local out = {}
     for _, c in ipairs(self.CHANNELS) do

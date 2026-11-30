@@ -14,6 +14,18 @@ function SelfTest:Register(name, fn)
     self.cases[#self.cases + 1] = { name = name, fn = fn }
 end
 
+-- Runs every case and returns the results instead of printing: { { name, ok, msg }, ... }, passCount, failCount.
+function SelfTest:Collect()
+    local results, pass, fail = {}, 0, 0
+    for _, c in ipairs(self.cases) do
+        local ranOk, ok, msg = pcall(c.fn)
+        if not ranOk then ok, msg = false, tostring(ok) end
+        if ok then pass = pass + 1 else fail = fail + 1 end
+        results[#results + 1] = { name = c.name, ok = ok and true or false, msg = (not ok) and msg or nil }
+    end
+    return results, pass, fail
+end
+
 function SelfTest:Run()
     local pass, fail = 0, 0
     for _, c in ipairs(self.cases) do

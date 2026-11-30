@@ -470,3 +470,70 @@ function ChatLookup:Text(name, lines)
     end
     return table.concat(out, "\n")
 end
+
+----------------------------------------------------------------------
+-- One member's history in one place: joined, rank changes, strikes, milestones, raffle wins, chat.
+-- Returns { { t = time, text = "..." }, ... } newest first.
+----------------------------------------------------------------------
+local ACTION_TEXT = {
+    join = "Joined the guild", leave = "Left the guild", kick = "Removed from the guild",
+    promote = "Promoted", demote = "Demoted", invite = "Invited",
+}
+
+function ChatLookup:Timeline(name)
+    name = short(name)
+    local out = {}
+    local function push(t, text) if t and text then out[#out + 1] = { t = t, text = text } end end
+    local E = GuildOS.EKO
+
+    local joined = E and E.JoinedAt and E:JoinedAt(name)
+    if joined then push(joined, L["Joined the guild"]) end
+
+    local ev = GuildOS.db and GuildOS.db.rosterLog and GuildOS.db.rosterLog.events
+    for _, e in ipairs(ev or {}) do
+        if e.target and lc(short(e.target)) == lc(name) and e.timestamp and not (e.action == "join" and joined and math.abs(e.timestamp - joined) < 600) then
+            local what = ACTION_TEXT[e.action] or tostring(e.action or "?")
+            if e.detail and e.detail ~= "" then what = what .. " to " .. clean(e.detail) end
+            if e.author and e.author ~= "" then what = what .. " (" .. L["by "] .. short(e.author) .. ")" end
+            push(e.timestamp, what)
+        end
+    end
+
+    local okS, all = pcall(function() return E and E.Strikes and E:Strikes() or {} end)
+    if okS and type(all) == "table" then
+        for key, list in pairs(all) do
+            if lc(short(key)) == lc(name) and type(list) == "table" then
+                for _, s in ipairs(list) do
+                    local reason = (s.reason and s.reason ~= "") and (": " .. clean(s.reason)) or ""
+                    push(s.at, "|cffFF6666" .. (s.level or "Strike") .. reason .. "|r" .. (s.by and (" (" .. L["by "] .. s.by .. ")") or ""))
+                end
+            end
+        end
+    end
+
+    local M = GuildOS.db and GuildOS.db.milestones and GuildOS.db.milestones.events
+    for _, m in ipairs(M or {}) do
+        if type(m) == "table" and m.name and lc(short(m.name)) == lc(name) then
+            if m.type == "ding" then push(m.ts, string.format(L["Reached level %s"], tostring(m.detail or "?")))
+            elseif m.type == "attune" then push(m.ts, L["Finished an attunement"]) end
+        end
+    end
+
+    local okR, raffle = pcall(function() return E and E.Raffle and E:Raffle() end)
+    if okR and raffle and raffle.winners then
+        for i, w in ipairs(raffle.winners) do
+            if w.name and lc(short(w.name)) == lc(name) then
+                push(raffle.drawnAt, string.format(L["Won place %d in the raffle"], i))
+            end
+        end
+    end
+
+    local lines = self:Lines(name)
+    if #lines > 0 then
+        push(lines[1].t, string.format(L["Oldest guild chat on record (%d lines kept)"], #lines))
+        if #lines > 1 then push(lines[#lines].t, L["Latest guild chat on record"]) end
+    end
+
+    table.sort(out, function(a, b) return a.t > b.t end)
+    return out
+end

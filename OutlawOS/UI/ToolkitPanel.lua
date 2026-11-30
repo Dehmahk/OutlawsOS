@@ -368,6 +368,8 @@ function GuildOS:CreateToolkitPanel(parent)
         line(L["Who reaches a month, three months, six months or a year in the guild: the last three days and the next week. The date is the join the roster log or their trial recorded."])
         toolbar({
             { text = L["Copy shoutout"], fn = function() copyText(L["Guild chat shoutout"], shout, 160) end, disabled = shout == nil },
+            { text = L["Guild goals"], fn = function() if GuildOS.EKO then GuildOS.EKO:EditGoals() end end,
+              tip = L["Set a target for Outlaws online and raffle entries. The AFK screen and the login banner show the progress."] },
         })
         head(L["Milestones"], tostring(#list))
         if #list == 0 then
@@ -521,12 +523,25 @@ function GuildOS:CreateToolkitPanel(parent)
         if #rep.people == 0 then
             line(L["Everyone the addon has seen runs your version."])
         else
+            local behindNames = {}
+            for _, p in ipairs(rep.people) do if p.behind then behindNames[#behindNames + 1] = p.name end end
+            local reminder = T:UpdateReminder()
+            toolbar({
+                { text = L["Copy names of those behind"], fn = function()
+                    copyText(L["Guildmates on an older OutlawOS"], table.concat(behindNames, ", ") .. "\n\n" .. reminder, 200)
+                end, disabled = #behindNames == 0 },
+            })
             local cols = { { L["Name"], 140 }, { L["Version"], 80 }, { L["Status"], 120 }, { L["Role"], 80 } }
             tableHead(cols)
             for i, p in ipairs(rep.people) do
                 if i > 40 then break end
                 tableRow(cols, { p.name, p.version, p.behind and ("|cffFFB347" .. L["behind"] .. "|r") or L["ahead"],
-                    p.officer and L["officer"] or "" }, nil, not p.online)
+                    p.officer and L["officer"] or "" }, p.behind and {
+                    { text = L["Whisper"], fn = function()
+                        local target = GuildOS.WhisperTarget and GuildOS:WhisperTarget(p.name) or p.name
+                        ChatFrame_OpenChat("/w " .. target .. " " .. reminder)
+                    end },
+                } or nil, not p.online)
             end
             line(L["Anyone behind misses the newest screens and syncs; officers are listed first."])
         end
@@ -706,14 +721,52 @@ function GuildOS:CreateToolkitPanel(parent)
                 copyText(string.format(L["Guild chat from %s"], selected), CL:Text(selected, lines), 330)
             end, disabled = #lines == 0 },
             { text = L["Whisper"], fn = function() whisperTo(selected) end, disabled = not row },
+            { text = chatState.timeline and L["Chat lines"] or L["Timeline"], fn = function()
+                chatState.timeline = not chatState.timeline
+                paint()
+            end },
+            { text = L["Add strike"], fn = function()
+                -- The newest lines that match the word box (or the newest few) go in as evidence.
+                local needle = (chatState.filter or ""):lower()
+                local ev = {}
+                for i = #lines, 1, -1 do
+                    if needle == "" or lines[i].m:lower():find(needle, 1, true) then
+                        ev[#ev + 1] = "[" .. stamp(lines[i].t) .. "] " .. lines[i].m
+                        if #ev >= 3 then break end
+                    end
+                end
+                local body = "1\nReason: \n" .. (#ev > 0 and ("Evidence:\n" .. table.concat(ev, "\n")) or "")
+                GuildOS.EKO:TextPopup(string.format(L["Strike for %s"], selected),
+                    L["First line: 1 = Verbal warning, 2 = Written warning, 3 = Removal. Then the reason. The chat lines below go on the strike as evidence; delete any you do not want."],
+                    body, function(t)
+                        local first, rest = tostring(t or ""):match("^%s*(%d)[^\n]*\n?(.*)$")
+                        local level = GuildOS.EKO.STRIKE_LEVELS[tonumber(first or "")]
+                        if not level then GuildOS:Print(L["Start the first line with 1, 2 or 3."]) return end
+                        rest = (rest or ""):gsub("^Reason:%s*", ""):gsub("\n+", " | ")
+                        GuildOS.EKO:AddStrike(selected, level, rest)
+                        GuildOS:Print(string.format(L["Strike added for %s."], selected))
+                        paint()
+                    end)
+            end, disabled = not (GuildOS.EKO and GuildOS.EKO.AddStrike) },
             { text = L["Back to the list"], fn = function()
-                chatState.selected, chatState.found, chatState.query, chatState.filter = nil, nil, "", ""
+                chatState.selected, chatState.found, chatState.query, chatState.filter, chatState.timeline = nil, nil, "", "", nil
                 ui.name:SetText(""); ui.words:SetText("")
                 paint()
             end },
         })
         head(selected, row and row.rank or nil)
         for _, text in ipairs(card) do line(text, C.text) end
+
+        if chatState.timeline then
+            local tl = CL:Timeline(selected)
+            head(L["Timeline"], tostring(#tl))
+            if #tl == 0 then line(L["Nothing on record for them yet."]) return end
+            for i, x in ipairs(tl) do
+                if i > CHAT_ROWS then break end
+                chatRow(stamp(x.t), x.text)
+            end
+            return
+        end
 
         local needle = (chatState.filter or ""):lower()
         local shown = {}
@@ -864,11 +917,66 @@ function GuildOS:CreateToolkitPanel(parent)
         return groups
     end
 
+    -- A quick look at whether this client's pieces are working, plus every built-in self-test, as a checklist.
+    local testsState = {}
+    local function liveChecks()
+        local out = {}
+        local function add(name, ok, why) out[#out + 1] = { name = name, ok = ok and true or false, msg = (not ok) and why or nil } end
+        add(L["In the guild"], IsInGuild and IsInGuild(), L["This character is not in a guild."])
+        add(L["Guild roster loaded"], (GetNumGuildMembers and GetNumGuildMembers() or 0) > 0, L["The roster has no members yet; open the guild window once."])
+        add(L["Officer sync available"], GuildOS.SyncService ~= nil, L["The sync service did not start."])
+        local CL = GuildOS.ChatLookup
+        add(L["Chat Lookup logger running"], CL and CL:CanUse() and CL:DB() ~= nil, L["Your rank does not log chat, or the module did not start."])
+        if CL and CL:CanUse() and CL:DB() then add(L["Chat Lookup history fetched"], CL:DB().lastBackfill ~= nil, L["No fetch yet: use Fetch older chat."]) end
+        add(L["EKO data present"], GuildOS.EKO ~= nil and GuildOS.EKO:DB() ~= nil, L["The EKO module has no data store."])
+        add(L["Raffle readable"], GuildOS.EKO and pcall(function() return GuildOS.EKO:Raffle() end), L["The raffle data could not be read."])
+        add(L["Roster log recording"], GuildOS.db and GuildOS.db.rosterLog and #(GuildOS.db.rosterLog.events or {}) > 0, L["No joins or promotions recorded yet."])
+        return out
+    end
+
+    local function paintChecklist()
+        head(L["Checklist"])
+        toolbar({
+            { text = L["Run all checks"], fn = function()
+                local res, pass, fail = {}, 0, 0
+                for _, r in ipairs(liveChecks()) do res[#res + 1] = r end
+                if GuildOS.SelfTest and GuildOS.SelfTest.Collect then
+                    local cases = GuildOS.SelfTest:Collect()
+                    for _, r in ipairs(cases) do res[#res + 1] = r end
+                end
+                for _, r in ipairs(res) do if r.ok then pass = pass + 1 else fail = fail + 1 end end
+                testsState.results, testsState.pass, testsState.fail, testsState.at = res, pass, fail, GetServerTime()
+                paint()
+            end },
+        })
+        if not testsState.results then
+            line(L["Press Run all checks to test this client: the guild, sync and chat pieces first, then every built-in self-test."])
+            return
+        end
+        line(string.format(L["%d passed, %d failed (%s)"], testsState.pass, testsState.fail, date("%H:%M", testsState.at)),
+            testsState.fail > 0 and C.danger or C.ok)
+        -- Failures first, so the thing to fix is at the top.
+        local shown = 0
+        for _, r in ipairs(testsState.results) do
+            if not r.ok then
+                line("|cffFF4444[FAIL]|r " .. r.name .. (r.msg and (": " .. tostring(r.msg)) or ""))
+            end
+        end
+        for _, r in ipairs(testsState.results) do
+            if r.ok then
+                shown = shown + 1
+                if shown <= 40 then line("|cff66dd66[OK]|r " .. r.name, C.textSoft) end
+            end
+        end
+        if shown > 40 then line(string.format(L["and %d more passed"], shown - 40), C.textSoft) end
+    end
+
     local function paintTests()
         if not GuildOS:IsOfficer() then
             empty(L["Officers only"], L["The tests are for officers."])
             return
         end
+        paintChecklist()
         line(L["Simulate features to preview how they work. No data is sent to raid or guild chat."])
         for _, g in ipairs(testGroups()) do
             head(g.title)

@@ -26,6 +26,18 @@ local STEPS = {
       tab = "settings" },
 }
 
+-- What a regular member has: a shorter walk, offered once to anyone who is not an officer.
+local MEMBER_STEPS = {
+    { title = L["Now"], text = L["Your home page: guild chat, who is online, this week's Bounty Board and what is happening in the guild."], tab = "home" },
+    { title = L["The Gilded Feather"], text = L["The guild calendar, the journal of what the guild has done and the achievements. Sign up for events here."], tab = "guild" },
+    { title = L["Raids"], text = L["Raid signups and your attendance."], tab = "raids" },
+    { title = L["Spoils"], text = L["The loot lists and your wishlist, so officers can see what you are after."], tab = "loot" },
+    { title = L["Crafts"], text = L["Who in the guild makes what. Find a crafter or post a request."], tab = "recipes" },
+    { title = L["Group Up"], text = L["See who is forming a group, or list your own."], tab = "groups" },
+    { title = L["Bounty Board and raffle"], text = L["Clear Bounty Board dungeons with 3 or more Outlaws for raffle entries. The draw is Sunday night and pops up on your screen. /eko goals shows the guild's targets."], tab = "guild" },
+    { title = L["Settings"], text = L["Turn alerts on or off, set the AFK screen and pick what you want to see. /outlawos help lists every command."], tab = "settings" },
+}
+
 local frame
 
 local function build()
@@ -63,19 +75,20 @@ local function build()
     f.close:SetScript("OnClick", function() f:Hide() end)
 
     function f:Render()
-        local step = STEPS[self.index]
-        self.count:SetText(string.format(L["Officer tour  %d / %d"], self.index, #STEPS))
+        local steps = self.steps or STEPS
+        local step = steps[self.index]
+        self.count:SetText(string.format("%s  %d / %d", self.name or L["Officer tour"], self.index, #steps))
         self.title:SetText(step.title)
         self.body:SetText(step.text)
         self.back:SetShown(self.index > 1)
-        self.next.label:SetText(self.index < #STEPS and L["Next"] or L["Done"])
+        self.next.label:SetText(self.index < #steps and L["Next"] or L["Done"])
     end
     f.back:SetScript("OnClick", function() f.index = math.max(1, f.index - 1); f:Render() end)
     f.next:SetScript("OnClick", function()
-        if f.index >= #STEPS then f:Hide() else f.index = f.index + 1; f:Render() end
+        if f.index >= #(f.steps or STEPS) then f:Hide() else f.index = f.index + 1; f:Render() end
     end)
     f.show:SetScript("OnClick", function()
-        local step = STEPS[f.index]
+        local step = (f.steps or STEPS)[f.index]
         UI:OpenWindow(step.tab, step.sub)
     end)
     f:Hide()
@@ -88,10 +101,20 @@ function GuildOS:ShowOfficerTour()
         return
     end
     frame = frame or build()
+    frame.steps, frame.name = STEPS, L["Officer tour"]
     frame.index = 1
     frame:Render()
     frame:Show()
     if GuildOSDB then GuildOSDB.officerTourSeen = true end
+end
+
+function GuildOS:ShowMemberTour()
+    frame = frame or build()
+    frame.steps, frame.name = MEMBER_STEPS, L["Member tour"]
+    frame.index = 1
+    frame:Render()
+    frame:Show()
+    if GuildOSDB then GuildOSDB.memberTourSeen = true end
 end
 
 -- Once, a line in chat for an officer who has not seen it: no popup in the way of their first login.
@@ -100,10 +123,16 @@ ev:RegisterEvent("PLAYER_LOGIN")
 ev:SetScript("OnEvent", function()
     C_Timer.After(120, function()
         GuildOS:SafeCall(function()
-            if type(GuildOSDB) ~= "table" or GuildOSDB.officerTourSeen then return end
-            if not (GuildOS.isGuilded and GuildOS:IsOfficer()) then return end
-            GuildOSDB.officerTourSeen = true
-            GuildOS:Print(L["New: a short tour of what officers have. Type /outlawos tour to take it."])
+            if type(GuildOSDB) ~= "table" or not GuildOS.isGuilded then return end
+            if GuildOS:IsOfficer() then
+                if GuildOSDB.officerTourSeen then return end
+                GuildOSDB.officerTourSeen = true
+                GuildOS:Print(L["New: a short tour of what officers have. Type /outlawos tour to take it."])
+            else
+                if GuildOSDB.memberTourSeen then return end
+                GuildOSDB.memberTourSeen = true
+                GuildOS:Print(L["New: a short tour of what OutlawOS can do for you. Type /outlawos tour to take it."])
+            end
         end)
     end)
 end)

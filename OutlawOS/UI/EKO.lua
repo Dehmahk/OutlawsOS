@@ -268,7 +268,14 @@ function EKO:ShowBanner(greeting)
     local first = (UnitName("player") or ""):match("^(%S+)") or ""
     b.title:SetText("Eastern Kingdoms Outlaws")
     local line = greeting or (rank == "Guild Master" and "Welcome back, Matriarch." or ("Welcome back, " .. first .. "."))
-    b.sub:SetText(line .. "   Free by choice, bound by bond.")
+    local goalText = ""
+    local okG, prog = pcall(function() return EKO:GoalProgress() end)
+    if okG and prog and #prog > 0 then
+        local parts = {}
+        for _, g in ipairs(prog) do parts[#parts + 1] = string.format("%s %d/%d", g.label, g.cur, g.target) end
+        goalText = "\n|cffe0b450" .. table.concat(parts, "   -   ") .. "|r"
+    end
+    b.sub:SetText(line .. "   Free by choice, bound by bond." .. goalText)
     b:SetAlpha(0)
     b:Show()
     if UIFrameFadeIn then UIFrameFadeIn(b, 1.2, 0, 1) else b:SetAlpha(1) end
@@ -2630,12 +2637,81 @@ function EKO:Raffle()
     return { text = text, prizes = prizes, winners = r.winners or {}, drawnAt = r.drawnAt, week = r.week }
 end
 
+----------------------------------------------------------------------
+-- Guild goals: officers set a target for members online and for this week's raffle entries; the AFK
+-- screen and the login banner show how far the guild is.
+----------------------------------------------------------------------
+function EKO:Goals()
+    local g = shared("goals")
+    if type(g) ~= "table" then return {} end
+    return { online = tonumber(g.online) or nil, tickets = tonumber(g.tickets) or nil }
+end
+
+-- { { label, cur, target }, ... } for the goals that are set.
+function EKO:GoalProgress()
+    local g, out = self:Goals(), {}
+    if g.online and g.online > 0 then
+        local _, on = 0, 0
+        if GetNumGuildMembers then local _, o = GetNumGuildMembers(); on = o or 0 end
+        out[#out + 1] = { label = "Outlaws online", cur = on, target = g.online }
+    end
+    if g.tickets and g.tickets > 0 then
+        local okR, raf = pcall(function() return self:Raffle() end)
+        local total = 0
+        if okR and raf then local _, t = self:ParseRaffle(raf.text); total = t or 0 end
+        out[#out + 1] = { label = "Raffle entries this week", cur = total, target = g.tickets }
+    end
+    return out
+end
+
+function EKO:EditGoals()
+    local g = self:Goals()
+    self:TextPopup("Guild goals", "One goal per line: a word and a number. online = Outlaws online at once, tickets = raffle entries this week. Leave a line out (or put 0) to turn that goal off. Everyone with OutlawOS sees the bars on the AFK screen and at login.",
+        string.format("online %d\ntickets %d", g.online or 0, g.tickets or 0), function(t)
+            local out = { online = 0, tickets = 0 }
+            for k, v in tostring(t or ""):gmatch("(%a+)%s+(%d+)") do
+                local key = k:lower()
+                if out[key] ~= nil then out[key] = tonumber(v) or 0 end
+            end
+            if self:SetShared("goals", out) then GuildOS:Print("Guild goals saved.") end
+        end)
+end
+
+-- Leadership (Guild Master, GM Alt, Co-GM, Officers, Raid Marshals) does not take part in the draw.
+local LEADER_RANKS = { ["guild master"] = true, ["gm alt"] = true, ["co-guild master"] = true, ["officer"] = true, ["raid marshal"] = true }
+function EKO:IsRaffleLeader(name)
+    local OL = GuildOS.OnlineLeaders
+    local set = (OL and OL.OFFICER_RANKS) or LEADER_RANKS
+    local rank = rankOf(name)
+    return rank ~= nil and set[string.lower(rank)] == true
+end
+
+-- The raffle rules as they stand right now, from the live prizes and thresholds, for pasting in Discord or the sheet.
+function EKO:RaffleRulesText()
+    local r = self:Raffle()
+    local lines = { "RAFFLE RULES", "" }
+    lines[#lines + 1] = "How to enter: every Bounty Board dungeon clear this week with 3 or more Outlaws in the group earns you 1 entry. More clears, more entries."
+    lines[#lines + 1] = "The draw: every Sunday after the Bounty Board closes, an officer does one /roll across every entry. Each entry is its own number, so 6 entries is 6 times the chance of 1."
+    lines[#lines + 1] = "Nobody wins twice in one week. Officers, Co-GM, GM and Raid Marshals can enter clears but are skipped in the draw."
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "PRIZES"
+    local last
+    for i, g in ipairs(r.prizes) do
+        local need = self.RAFFLE_MIN_ENTRANTS[i] or 0
+        lines[#lines + 1] = string.format("%s place: %s%s", PLACE_WORD[i] or (i .. "th"), prizeText(g),
+            need > 0 and string.format(" (opens at %d+ Outlaws entered)", need) or "")
+    end
+    return table.concat(lines, "\n")
+end
+
 local pendingRoll
-function EKO:DrawRaffle()
+-- redraw: the place number to draw again (its old winner and everyone else already placed stay out).
+function EKO:DrawRaffle(redraw)
     local r = self:Raffle()
     local winners = r.winners or {}
     local prizes = r.prizes
-    local place = #winners + 1
+    local place = redraw or (#winners + 1)
+    if redraw and not winners[redraw] then GuildOS:Print("That place has not been drawn yet.") return end
     if place > #prizes then GuildOS:Print("All places are drawn. Reset to start a new raffle.") return end
     local entries = self:ParseRaffle(r.text)
     local need = self.RAFFLE_MIN_ENTRANTS[place] or 0
@@ -2646,11 +2722,19 @@ function EKO:DrawRaffle()
     local pool, total = {}, 0
     local won = {}
     for _, w in ipairs(winners) do won[w.name] = true end
+    local skipped = 0
     for _, e in ipairs(entries) do
-        if not won[e.name] then pool[#pool + 1] = e; total = total + e.n end
+        if won[e.name] then
+            -- already placed (a redraw keeps the old winner of that place out too)
+        elseif self:IsRaffleLeader(e.name) then
+            skipped = skipped + 1
+        else
+            pool[#pool + 1] = e; total = total + e.n
+        end
     end
+    if skipped > 0 then GuildOS:Print(string.format("%d leadership entr%s skipped.", skipped, skipped == 1 and "y" or "ies")) end
     if total == 0 then GuildOS:Print("No raffle entries left to draw from.") return end
-    pendingRoll = { total = total, pool = pool, at = GetTime and GetTime() or 0 }
+    pendingRoll = { total = total, pool = pool, at = GetTime and GetTime() or 0, redraw = redraw }
     if not (GuildOS.Compat and GuildOS.Compat.RandomRoll and GuildOS.Compat.RandomRoll(1, total)) then
         pendingRoll = nil
         GuildOS:Print("Couldn't roll. Try /roll 1-" .. total .. " yourself.")
@@ -2672,15 +2756,15 @@ rollEv:SetScript("OnEvent", function(_, _, msg)
         acc = acc + e.n
         if roll <= acc then pick = e; break end
     end
-    local drawPool, drawTotal = pendingRoll.pool, pendingRoll.total
+    local drawPool, drawTotal, redraw = pendingRoll.pool, pendingRoll.total, pendingRoll.redraw
     pendingRoll = nil
     if not pick then return end
     local r = EKO:Raffle()
     local winners = {}
     for _, w in ipairs(r.winners or {}) do winners[#winners + 1] = w end
-    local place = #winners + 1
+    local place = redraw or (#winners + 1)
     local prize = (r.prizes or EKO.RAFFLE_PRIZES)[place] or 0
-    winners[place] = { name = pick.name, roll = roll, prize = prize }
+    winners[place] = { name = pick.name, roll = roll, prize = prize, redrawn = redraw and true or nil }
     EKO:SetShared("raffle", { text = r.text, prizes = r.prizes, winners = winners, drawnAt = now(), week = r.week })
     GuildOS:Print(string.format("%s%s place: %s|r (rolled %d, %d entr%s) wins %s!", GOLDC, PLACE_WORD[place] or (place .. "th"), pick.name, roll, pick.n, pick.n == 1 and "y" or "ies", prizeText(prize)))
     playSound("LEVELUPSOUND", 888)
@@ -3450,18 +3534,22 @@ function EKO:BuildRaffleSub(panel)
             local drawBtn = hb(drawLabel, 190, function() EKO:DrawRaffle() end, "primary", "Draw the next place",
                 "Does one /roll over every ticket still in the draw. The winner pops up on everyone's screen with OutlawOS and is saved to the winners list below.")
             if nextPlace > #r.prizes then drawBtn:Disable() end
-            hb("Edit entries", 100, function()
+            hb("Edit entries", 90, function()
                 EKO:TextPopup("Raffle entries", "Entries are counted from this week's clears. Set a list here only to override them for this week, one Outlaw per line, e.g.  Ryzen Moros 4. Clear the box to go back to the counted entries.",
                     r.text or "", function(t) EKO:SetShared("raffle", { text = t, prizes = r.prizes, winners = {}, week = (t ~= "" and EKO:WeekStart()) or nil }) end)
             end, nil, "Edit entries", "Type in the entries by hand for this week. Clear the box to go back to the counted ones.")
-            hb("Edit prizes", 100, function() EKO:EditRafflePrizes() end, nil, "Edit prizes", "Set the gold paid for each place.")
-            hb("Announce winners", 130, function()
+            hb("Edit prizes", 90, function() EKO:EditRafflePrizes() end, nil, "Edit prizes", "Set the gold paid for each place.")
+            hb("Copy rules", 90, function()
+                EKO:TextPopup("Raffle rules", "The rules as they stand now, with today's prizes and thresholds. Copy it (Ctrl+C) and paste it where the rules live.",
+                    EKO:RaffleRulesText(), function() end)
+            end, nil, "Copy rules", "Shows the raffle rules written from the live prizes and thresholds, so the sheet and Discord never go out of date.")
+            hb("Announce winners", 120, function()
                 local a = EKO:RaffleAnnouncement()
                 if a then ChatFrame_OpenChat("/g " .. a) else GuildOS:Print("Draw a winner first.") end
             end, nil, "Announce winners", "Opens guild chat with the winners and prizes typed in, ready to send.")
             local armed
             local rb
-            rb = hb("Reset winners", 110, function()
+            rb = hb("Reset winners", 100, function()
                 if not armed then
                     armed = true
                     rb.label:SetText("Click again")
@@ -3504,6 +3592,7 @@ function EKO:BuildRaffleSub(panel)
                 GOLDC .. "The draw:|r  every Sunday after the Bounty Board closes, an officer does one /roll across every entry. Each entry is its own number, so 6 entries is 6 times the chance of 1 entry.",
                 GOLDC .. "Places:|r  drawn one at a time, 1st first. A winner comes out of the draw, so nobody wins twice in one week. " .. (#tparts > 0 and (table.concat(tparts, "; ") .. ".") or ""),
                 GOLDC .. "Right now:|r  " .. string.format("%d Outlaws entered, so places up to %s are open.", #entries, open > 0 and (places[open] or open .. "th") or "none"),
+                GOLDC .. "Leadership:|r  officers, Co-GM, GM and Raid Marshals can enter clears but are skipped in the draw.",
                 GOLDC .. "Watching it:|r  each draw pops up on everyone's screen who is online with OutlawOS, with the place, the winner, the prize and the roll.",
             }
             if mine then
@@ -3522,7 +3611,12 @@ function EKO:BuildRaffleSub(panel)
                 cell(row, GOLDC .. (places[i] or i .. "th") .. "|r", 8, 50)
                 cell(row, w.name, 60, 220)
                 cell(row, prizeText(w.prize or 0), 290, 60)
-                cell(row, "rolled " .. (w.roll or "?"), 360, 120, C.textSoft.r, C.textSoft.g, C.textSoft.b)
+                cell(row, (w.redrawn and "redrawn, " or "") .. "rolled " .. (w.roll or "?"), 360, 120, C.textSoft.r, C.textSoft.g, C.textSoft.b)
+                if GuildOS:IsOfficer() then
+                    local rd = btn(row, "Redraw", 70, function() EKO:DrawRaffle(i) end)
+                    rd:SetHeight(20)
+                    rd:SetPoint("LEFT", row, "LEFT", 490, 0)
+                end
                 y = y + 28
             end
         end
@@ -4061,6 +4155,14 @@ EKO.extraSlash = function(cmd, rest)
         if (rest or ""):lower():match("test") then EKO:Entrance(true) return true end
         db.noEntrance = not db.noEntrance
         GuildOS:Print("EKO: the Matriarch's entrance sound and kneel " .. (db.noEntrance and "off" or "on") .. ". /eko entrance test tries it now.")
+        return true
+    end
+    if cmd == "goals" then
+        if GuildOS:IsOfficer() then EKO:EditGoals() else
+            local out = {}
+            for _, g in ipairs(EKO:GoalProgress()) do out[#out + 1] = string.format("%s %d/%d", g.label, g.cur, g.target) end
+            GuildOS:Print(#out > 0 and ("Guild goals: " .. table.concat(out, ", ")) or "No guild goals are set.")
+        end
         return true
     end
     if cmd == "afkscreen" then

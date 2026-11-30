@@ -319,6 +319,10 @@ local function build()
     f.boardTitle:SetText("BOUNTY BOARD")
     f.raffleTitle:SetText("SUNDAY RAFFLE")
     f.eventTitle:SetText("NEXT GUILD EVENT")
+    -- Guild goals: only shown when officers have set some.
+    f.goalsTitle = addText("title", 11, soft.r, soft.g, soft.b)
+    f.goalsTitle:SetText("GUILD GOALS")
+    f.goalBars = { addBar(), addBar() }
     left:EnableMouse(true)
     right:EnableMouse(true)
 
@@ -506,6 +510,18 @@ function AFK:RefreshNews()
         end
     end
     for _, l in ipairs(levelUps) do levelLine(l.ts, l.name, l.level) end
+    -- Guild anniversaries today (a month, three months, six months, a year), read at most every 10 minutes.
+    if not self.annAt or now() - self.annAt > 600 then
+        self.annAt = now()
+        self.ann = {}
+        local okA, list = pcall(function() return GuildOS.Toolkit and GuildOS.Toolkit:Milestones(0, 0) or {} end)
+        if okA and list then
+            for _, m in ipairs(list) do if m.delta == 0 then self.ann[#self.ann + 1] = m end end
+        end
+    end
+    for _, m in ipairs(self.ann or {}) do
+        push(self.annAt, string.format("|cffe0b450%s|r celebrates %s in the guild today", short(m.name) or m.name, tostring(m.label):lower()))
+    end
     local M = GuildOS.db and GuildOS.db.milestones and GuildOS.db.milestones.events
     if type(M) == "table" then
         for _, m in ipairs(M) do
@@ -728,6 +744,20 @@ function AFK:RefreshWeek()
     else
         f.event[1]:SetText("|cff9a8a6aNothing scheduled yet. Officers post events on the Calendar tab.|r")
         f.event[2]:SetText("")
+    end
+
+    -- Guild goals
+    local okG, prog = pcall(function() return E and E.GoalProgress and E:GoalProgress() or {} end)
+    prog = (okG and prog) or {}
+    f.goalsTitle:SetText(#prog > 0 and "GUILD GOALS" or "")
+    for i, it in ipairs(f.goalBars) do
+        local g = prog[i]
+        if g then
+            it.on = true
+            it.bar:Set(g.cur / math.max(1, g.target), string.format("%s  %d / %d", g.label, g.cur, g.target))
+        else
+            it.on = false
+        end
     end
 
     -- Lay the left column out: each visible item under the last, with a little room between sections.

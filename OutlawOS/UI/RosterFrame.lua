@@ -3993,7 +3993,16 @@ function GuildOS:CreateRecruitmentPanel(parent, _mainFrame)
     end
     UI:AttachSaveButton(welcomeBox, commitWelcome)
     welcomeFlex.reserve = UI.ReserveFor(welcomeBox.saveButton, 6)
-    welcomeSec.layout = function() return 2 * ROW + ROW_H end
+    -- The Discord and OutlawOS info message: one in-game line (255 or less) to paste or whisper to a recruit.
+    RowLabel(wb, L["Info Msg:"], -3 * ROW)
+    local infoBtn = UI:CreateButton(wb, L["Copy Discord + OutlawOS message"], 240, ROW_H)
+    infoBtn:SetPoint("TOPLEFT", COL, -3 * ROW)
+    infoBtn:SetScript("OnClick", function()
+        local msg = GuildOS.Recruitment and GuildOS.Recruitment:InfoMessage()
+        if not msg then return GuildOS:Print(L["Set the Discord link first."]) end
+        GuildOS:ShowExportPopup(L["Discord and OutlawOS info"], msg, 120)
+    end)
+    welcomeSec.layout = function() return 3 * ROW + ROW_H end
 
     ----------------------------------------------------------------
     -- Recruitment Beacon (Chehul mesh): realm/city-wide ad, officer-only

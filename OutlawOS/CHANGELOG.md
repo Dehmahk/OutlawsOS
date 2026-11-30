@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.42.22
+
+### Raffle
+- Leadership (Guild Master, GM Alt, Co-GM, Officers, Raid Marshals) is skipped automatically in the draw. Their entries still count toward how many Outlaws entered, and the draw tells the officer how many were skipped.
+- Each winner row has a Redraw button for officers. It rolls that place again; the old winner, everyone else already placed and leadership stay out. Redrawn places are marked, so the Winners list matches what really happened.
+- New Copy rules button writes the raffle rules from the live prizes and thresholds, so the sheet and Discord copy never go out of date. The How it works box now mentions the leadership rule.
+
+### Chat Lookup
+- Add strike button on a member's card. The first line picks the level (1, 2 or 3), then the reason, and the newest chat lines matching the word box (or the latest three) are filled in as evidence.
+- New Timeline view per member: joined, rank changes, strikes, milestones, raffle wins and first and latest chat on record, newest first.
+
+### Guild goals, anniversaries and recruiting
+- Officers set goals for Outlaws online and raffle entries (Toolkit > Milestones > Guild goals, or /eko goals). The AFK screen shows progress bars and the login banner shows the numbers. Nothing shows until a goal is set.
+- The AFK screen's news now lists guild anniversaries (one month, three, six, a year) on the day.
+- Recruitment tab: Copy Discord + OutlawOS message gives one in-game line (255 or less) to paste or whisper to a recruit.
+
+### Updates, checks and tours
+- Toolkit > Health: a Whisper button on each guildmate who is behind (the message is filled in), and Copy names of those behind. Officers also get one chat line a day with how many are behind.
+- Toolkit > Tests has a new Checklist at the top: Run all checks tests the guild, sync, chat logging and raffle pieces and every built-in self-test, with failures listed first.
+- A short member tour for everyone who is not an officer, offered once in chat. /outlawos tour opens it (officers still get theirs; /outlawos tour member shows the member one).
+
 ## 1.42.21
 
 ### Tests (Inner Circle > Toolkit)
