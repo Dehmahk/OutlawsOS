@@ -469,6 +469,7 @@ function GuildOS:CreateRaidHubPanel(container, mainFrame)
     local coresPanel   = MakeSubPanel()
     local auditPanel   = MakeSubPanel()
     local rtPanel      = MakeSubPanel()
+    local appsPanel    = MakeSubPanel()
 
     -- Populate each sub-panel using the existing builders
     GuildOS:CreateRaidsPanel(sessPanel, mainFrame)
@@ -476,6 +477,7 @@ function GuildOS:CreateRaidHubPanel(container, mainFrame)
     GuildOS:CreateCoresPanel(coresPanel)           -- new signature (no contentTop)
     GuildOS:CreateAuditPanel(auditPanel, mainFrame)
     GuildOS:CreateRaidToolsPanel(rtPanel, mainFrame)
+    if GuildOS.CreateRaidApplicationsPanel then GuildOS:CreateRaidApplicationsPanel(appsPanel) end
 
     ----------------------------------------------------------------
     -- Sub-tab definitions (Cores is officer-only)
@@ -484,6 +486,7 @@ function GuildOS:CreateRaidHubPanel(container, mainFrame)
         { key = "sessions",  label = L["Sessions"],   panel = sessPanel,    officerOnly = false },
         { key = "raiders",   label = L["Raiders"],    panel = raidersPanel, officerOnly = false },
         { key = "cores",     label = L["Cores"],      panel = coresPanel,   officerOnly = true  },
+        { key = "applications", label = "Applications", panel = appsPanel, officerOnly = false, raidOnly = true },
         { key = "audit",     label = L["Audit"],      panel = auditPanel,   officerOnly = false },
         { key = "raidtools", label = L["Raid Tools"], panel = rtPanel,      officerOnly = false, raidOnly = true },
     }

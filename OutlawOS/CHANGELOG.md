@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.42.31
+
+### Raid sign-up: Applications tab
+- New Raids > Applications tab for officers and raid leaders. The list on the left holds every raid sign-up with their role, days, status and when they signed up, online dot included. Filter by All, New, Accepted, Waitlist or Declined, or search by name. New ones come first.
+- Pick one to see everything they put in: role, second role, class and spec, item level, the days and times they can raid (lit up), their note and when they signed up. Under it, the raid record (attendance %, raids, missed in a row, last raid, in the latest guild raid) and which cores they are already on.
+- Review each one: set New, Accepted, Waitlist or Declined and add a short note. Reviews are shared between officers and raid leaders only, and other members' clients drop them. If someone changes their sign-up after you reviewed it, the list says "updated" and the review says to look again.
+- Buttons for Member card, Whisper and Add to a core on each application.
+
 ## 1.42.30
 
 ### Raid sign-up

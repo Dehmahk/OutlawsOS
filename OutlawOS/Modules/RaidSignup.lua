@@ -70,6 +70,7 @@ end
 local function changed()
     if RS.frame and RS.frame:IsShown() and RS.Refresh then GuildOS:SafeCall(function() RS:Refresh() end) end
     if GuildOS.DashboardRefresh then GuildOS:SafeCall(GuildOS.DashboardRefresh) end
+    if RS.panelRefresh then GuildOS:SafeCall(RS.panelRefresh) end
 end
 
 local function put(e)
@@ -275,6 +276,42 @@ function RS:AddToCore(names, coreName)
     return n
 end
 
+
+----------------------------------------------------------------------
+-- Reviews (officers and raid leaders): a status and a note on each sign-up, for the Applications tab
+----------------------------------------------------------------------
+RS.STATUSES = { "new", "accepted", "waitlist", "declined" }
+RS.STATUS_LABEL = { new = "New", accepted = "Accepted", waitlist = "Waitlist", declined = "Declined" }
+local function reviews()
+    local db = GuildOS.db
+    if not db then return nil end
+    db.raidReview = db.raidReview or {}
+    return db.raidReview
+end
+function RS:Review(name) local r = reviews(); return r and r[name] or nil end
+function RS:StatusOf(name) local e = self:Review(name); return e and e.status or "new" end
+
+local function cleanReview(e, name)
+    if type(e) ~= "table" or type(name) ~= "string" or name == "" or #name > 24 then return nil end
+    local rev = tonumber(e.rev)
+    if not rev or rev <= 0 or rev > now() + 3600 then return nil end
+    local status = e.status
+    if not RS.STATUS_LABEL[status] then return nil end
+    local note = type(e.note) == "string" and e.note:gsub("[|%c]", " "):sub(1, 120) or ""
+    return { name = name, status = status, note = note, rev = rev, by = type(e.by) == "string" and e.by:sub(1, 24) or "" }
+end
+
+function RS:SetReview(name, status, note)
+    if not self:CanManage() then return false end
+    local e = cleanReview({ rev = now(), status = status, note = note, by = short(UnitName("player")) }, name)
+    local r = reviews()
+    if not (e and r) then return false end
+    r[name] = e
+    publish("review", { e = e })
+    changed()
+    return true
+end
+
 ----------------------------------------------------------------------
 -- Sync
 ----------------------------------------------------------------------
@@ -305,6 +342,17 @@ if GuildOS.SyncService then
                     local e = clean(row, type(row.name) == "string" and row.name:sub(1, 24) or nil)
                     if e and short(e.name) == e.name and put(e) then any = true end
                 end
+            end
+            if any then changed() end
+        elseif act == "review" then
+            -- A review comes from an officer or raid leader, and only an officer or raid leader keeps it.
+            if not isResponder(sender) or not RS:CanManage() then return end
+            local list = type(d.list) == "table" and d.list or { d.e }
+            local r, any = reviews(), false
+            for i = 1, math.min(#list, 8) do
+                local row = type(list[i]) == "table" and list[i] or nil
+                local e = row and cleanReview(row, type(row.name) == "string" and row.name or nil)
+                if e and r and (not r[e.name] or r[e.name].rev < e.rev) then r[e.name] = e; any = true end
             end
             if any then changed() end
         elseif act == "ask" then
@@ -373,6 +421,22 @@ ev:SetScript("OnEvent", function()
             db.raidSignupRemindedAt = now()
         end)
     end)
+    -- Officers and raid leaders hand their reviews on again, a few at a time, for colleagues who were offline.
+    C_Timer.After(95 + math.random() * 40, function()
+        GuildOS:SafeCall(function()
+            if not RS:CanManage() then return end
+            local r, list = reviews(), {}
+            for _, e in pairs(r or {}) do list[#list + 1] = e end
+            table.sort(list, function(a, b) return a.rev > b.rev end)
+            local n = 0
+            for i = 1, math.min(#list, 150), 8 do
+                local batch = {}
+                for j = i, math.min(i + 7, #list) do batch[#batch + 1] = list[j] end
+                n = n + 1
+                C_Timer.After((n - 1) * 1.5, function() publish("review", { list = batch }, "BULK") end)
+            end
+        end)
+    end)
     -- Send this character's own entry again, so the ones who were offline when it was made get it.
     C_Timer.After(75 + math.random() * 40, function()
         GuildOS:SafeCall(function()
@@ -433,6 +497,8 @@ local COLS = {
     { "name", "NAME", 14, 94 }, { "class", "CLASS / SPEC", 112, 116 }, { "role", "ROLE", 232, 96 },
     { "days", "DAYS", 332, 118 }, { "time", "TIME", 454, 90 }, { "att", "ATT", 548, 38 }, { "ilvl", "ILVL", 588, 32 },
 }
+
+RS.toggle, RS.edit = toggle, edit
 
 local function build()
     local UI = GuildOS.UI
@@ -669,23 +735,12 @@ local function build()
     return f
 end
 
--- A small list of the cores to put the picked people on.
-function RS:PickCore(f)
-    local names = {}
-    for n, on in pairs(f.selected) do if on then names[#names + 1] = n end end
-    table.sort(names)
+-- A small list of the cores to put some people on. `done(n, core)` is told how many went on.
+function RS:ChooseCore(anchor, names, done, warn)
     local CM = GuildOS.CoreManager
-    if #names == 0 then
-        f.status:SetText("Click names in the list first.")
-        f.status:SetTextColor(C.warn.r, C.warn.g, C.warn.b)
-        return
-    end
     local cores = CM and CM:GetSortedNames() or {}
-    if #cores == 0 then
-        f.status:SetText("There are no cores yet. Raid leaders add them under Raids > Cores.")
-        f.status:SetTextColor(C.warn.r, C.warn.g, C.warn.b)
-        return
-    end
+    if #names == 0 then if warn then warn("Click names in the list first.") end return end
+    if #cores == 0 then if warn then warn("There are no cores yet. Raid leaders add them under Raids > Cores.") end return end
     local UI = GuildOS.UI
     local p = self.picker
     if not p then
@@ -701,7 +756,7 @@ function RS:PickCore(f)
     end
     p:SetSize(220, 40 + #cores * 28 + 30)
     p:ClearAllPoints()
-    p:SetPoint("BOTTOMLEFT", f.toCore, "TOPLEFT", 0, 6)
+    p:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 6)
     for i, core in ipairs(cores) do
         local b = p.btns[i]
         if not b then
@@ -713,10 +768,7 @@ function RS:PickCore(f)
         b:SetScript("OnClick", function()
             local n = RS:AddToCore(names, core)
             p:Hide()
-            f.selected = {}
-            f.status:SetText(string.format("Put %d on %s. Review it under Raids > Cores.", n, core))
-            f.status:SetTextColor(C.ok.r, C.ok.g, C.ok.b)
-            RS:Refresh()
+            if done then done(n, core) end
         end)
         b:Show()
     end
@@ -730,6 +782,21 @@ function RS:PickCore(f)
     close:ClearAllPoints()
     close:SetPoint("BOTTOMRIGHT", -10, 8)
     p:Show(); p:Raise()
+end
+
+function RS:PickCore(f)
+    local names = {}
+    for n, on in pairs(f.selected) do if on then names[#names + 1] = n end end
+    table.sort(names)
+    self:ChooseCore(f.toCore, names, function(n, core)
+        f.selected = {}
+        f.status:SetText(string.format("Put %d on %s. Review it under Raids > Cores.", n, core))
+        f.status:SetTextColor(C.ok.r, C.ok.g, C.ok.b)
+        RS:Refresh()
+    end, function(msg)
+        f.status:SetText(msg)
+        f.status:SetTextColor(C.warn.r, C.warn.g, C.warn.b)
+    end)
 end
 
 local function row(f, i)
