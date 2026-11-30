@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.42.29
+
+### Raid sign-up
+- The TIME column was cut off ("Afternoon/..."). It now reads AM/PM/Eve/Late in a wider column. Copy list still spells the times out.
+- Your own character always shows the online dot.
+
 ## 1.42.28
 
 ### Raid sign-up

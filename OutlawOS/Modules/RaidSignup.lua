@@ -40,12 +40,12 @@ function RS:DaysText(mask)
     if n == 0 then return "-" end
     return table.concat(bitList(mask, RS.DAYS), " ")
 end
-function RS:TimesText(mask)
+function RS:TimesText(mask, full)
     local n = #bitList(mask, RS.TIMES)
     if n == 4 then return "Any time" end
     if n == 0 then return "-" end
-    local short4 = { "AM", "Afternoon", "Evening", "Late" }
-    return table.concat(bitList(mask, short4), "/")
+    if full then return table.concat(bitList(mask, { "Morning", "Afternoon", "Evening", "Late night" }), "/") end
+    return table.concat(bitList(mask, { "AM", "PM", "Eve", "Late" }), "/")
 end
 
 -- A clean entry from whatever came over the wire, or nil.
@@ -174,7 +174,7 @@ function RS:CopyText()
         if e.role2 and CM and CM.ROLE_LABELS then role = role .. " (or " .. CM.ROLE_LABELS[e.role2] .. ")" end
         local cls = e.class and ((e.class:sub(1, 1) .. e.class:sub(2):lower())) or "?"
         lines[#lines + 1] = string.format("%s - %s%s - %s - %s - %s%s%s", e.name, cls,
-            (e.spec ~= "" and (" " .. e.spec) or ""), role, self:DaysText(e.days), self:TimesText(e.times),
+            (e.spec ~= "" and (" " .. e.spec) or ""), role, self:DaysText(e.days), self:TimesText(e.times, true),
             e.ilvl > 0 and (" - ilvl " .. e.ilvl) or "", e.note ~= "" and (" - " .. e.note) or "")
     end
     local best = self:BestDays(3)
@@ -196,6 +196,8 @@ function RS:OnlineSet()
         local name, _, _, _, _, _, _, _, isOnline = GetGuildRosterInfo(i)
         if name and isOnline then onlineCache[short(name)] = true end
     end
+    -- You are online by definition, whatever the roster has read so far.
+    onlineCache[short(UnitName("player"))] = true
     return onlineCache
 end
 
@@ -429,7 +431,7 @@ end
 -- Columns of the list: key, heading, x, width.
 local COLS = {
     { "name", "NAME", 14, 94 }, { "class", "CLASS / SPEC", 112, 116 }, { "role", "ROLE", 232, 96 },
-    { "days", "DAYS", 332, 126 }, { "time", "TIME", 462, 76 }, { "att", "ATT", 542, 40 }, { "ilvl", "ILVL", 586, 32 },
+    { "days", "DAYS", 332, 118 }, { "time", "TIME", 454, 90 }, { "att", "ATT", 548, 38 }, { "ilvl", "ILVL", 588, 32 },
 }
 
 local function build()
