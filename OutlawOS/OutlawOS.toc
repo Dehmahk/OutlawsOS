@@ -2,7 +2,7 @@
 ## Title: |cffFFD700OutlawOS|r |cff888888Guild Manager|r
 ## Notes: Guild manager for WoW: Forever and Retail: roster, raid attendance, cores, recruitment and professions
 ## Author: Chehul (danielcosta42)
-## Version: 1.42.18
+## Version: 1.42.19
 ## SavedVariables: GuildOSDB
 ## DefaultState: enabled
 ## IconTexture: Interface\AddOns\OutlawOS\Media\minimap-logo
@@ -119,6 +119,7 @@ Modules\LootEquity.lua
 Modules\Digest.lua
 Modules\Backup.lua
 Modules\Toolkit.lua
+Modules\ChatLookup.lua
 Modules\Bulletin.lua
 # The guild bank (issue #380): the order a tab is kept in, then the bank itself
 Modules\GuildBankPlan.lua

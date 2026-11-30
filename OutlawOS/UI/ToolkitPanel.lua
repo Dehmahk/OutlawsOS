@@ -1,6 +1,6 @@
 ----------------------------------------------------------------------
 -- OutlawOS - The Toolkit tab (officers)
--- Promotions, Inactive, Milestones, Location of the Week, Bounty history, Health. Modules/Toolkit.lua
+-- Promotions, Inactive, Milestones, Location of the Week, Bounty history, Health, Chat Lookup. Modules/Toolkit.lua
 -- answers; this draws it. One scroll area, repainted from pools (a repaint that created its rows would
 -- leak them: the client never frees a frame).
 ----------------------------------------------------------------------
@@ -21,6 +21,7 @@ local SUBS = {
     { key = "lotw",     label = L["Location of the Week"] },
     { key = "bounty",   label = L["Bounty history"] },
     { key = "health",   label = L["Health"] },
+    { key = "chat",     label = L["Chat Lookup"] },   -- officers, Co-GM and Guild Master only
 }
 
 local function TK() return GuildOS.Toolkit end
@@ -555,17 +556,196 @@ function GuildOS:CreateToolkitPanel(parent)
         end
     end
 
+    ------------------------------------------------------------------
+    -- Chat Lookup: everything a member said in guild chat, and a card about them. Officers, Co-GM, GM.
+    ------------------------------------------------------------------
+    local CHAT_ROWS = 200
+    local chatState = { query = "", selected = nil, filter = "" }
+    local chatUI
+
+    local function stamp(t)
+        return (date("%b %d  %I:%M %p", t):gsub("  0(%d:)", "  %1"))
+    end
+
+    local function doSearch()
+        local CL = GuildOS.ChatLookup
+        chatState.query = chatUI and chatUI.name:GetText() or ""
+        chatState.selected = nil
+        local found = CL:Find(chatState.query)
+        chatState.found = found
+        if #found == 1 then chatState.selected = found[1] end
+        paint()
+    end
+
+    local function openName(name)
+        chatState.selected = name
+        if chatUI then chatUI.name:SetText(name) end
+        paint()
+    end
+
+    local function ensureChatUI()
+        if chatUI then return chatUI end
+        chatUI = {}
+        chatUI.name = UI:CreateInput(content, 230, 24, { max = 40, placeholder = L["Type a player's name"] })
+        chatUI.name:SetScript("OnEnterPressed", function(self) self:ClearFocus(); doSearch() end)
+        chatUI.go = UI:CreateButton(content, "", 90, 24)
+        chatUI.go.label:SetText(L["Look up"])
+        chatUI.go:SetScript("OnClick", function() chatUI.name:ClearFocus(); doSearch() end)
+        chatUI.words = UI:CreateInput(content, 200, 24, { max = 40, placeholder = L["Only lines containing..."] })
+        chatUI.words:HookScript("OnTextChanged", function(self, user)
+            if not user then return end
+            chatState.filter = self:GetText() or ""
+            paint()
+        end)
+        return chatUI
+    end
+
+    local function chatRow(whenText, text)
+        local row = acquire("crow", function()
+            local f = CreateFrame("Frame", nil, content)
+            f.when = UI:CreateText(f, "", 10, C.label.r, C.label.g, C.label.b)
+            f.when:SetPoint("TOPLEFT", 6, -5)
+            f.when:SetWidth(120)
+            f.when:SetJustifyH("LEFT")
+            f.when:SetWordWrap(false)
+            f.text = UI:CreateText(f, "", 11, C.text.r, C.text.g, C.text.b)
+            f.text:SetPoint("TOPLEFT", 134, -4)
+            f.text:SetJustifyH("LEFT")
+            f.text:SetWordWrap(true)
+            f.rule = UI:CreateSeparator(f)
+            f.rule:SetPoint("BOTTOMLEFT", 0, 0)
+            f.rule:SetPoint("BOTTOMRIGHT", 0, 0)
+            f.rule:SetAlpha(0.3)
+            return f
+        end)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -y)
+        row:SetPoint("TOPRIGHT", 0, -y)
+        row.text:SetWidth(math.max(60, width - 146))
+        row.when:SetText(whenText)
+        row.text:SetText((tostring(text):gsub("|", "||")))
+        local h = math.max(22, math.ceil(row.text:GetStringHeight() or 14) + 9)
+        row:SetHeight(h)
+        y = y + h
+    end
+
+    local function paintChat()
+        local CL = GuildOS.ChatLookup
+        if not (CL and CL:CanUse()) then
+            line(L["Chat Lookup is for officers, the Co-Guild Master and the Guild Master."])
+            return
+        end
+        local ui = ensureChatUI()
+        line(L["Type a member's name to see everything they said in guild chat and when, with their rank, join date and strikes. Only officers, the Co-Guild Master and the Guild Master can see this. Your client keeps the log from the day it is installed, plus what Outlaw Messenger saved, so a line said while no officer was on is not here."])
+        ui.name:ClearAllPoints(); ui.name:SetPoint("TOPLEFT", 0, -y); ui.name:Show()
+        ui.go:ClearAllPoints(); ui.go:SetPoint("LEFT", ui.name, "RIGHT", 6, 0); ui.go:Show()
+        local selected = chatState.selected
+        if selected then
+            ui.words:ClearAllPoints(); ui.words:SetPoint("LEFT", ui.go, "RIGHT", 12, 0); ui.words:Show()
+        else
+            ui.words:Hide()
+        end
+        y = y + 24 + GAP
+
+        if not selected then
+            local found = chatState.found
+            if chatState.query ~= "" and found and #found == 0 then
+                empty(L["Nobody by that name"], L["No one with that name has spoken in a chat this client logged, and nobody on the guild roster matches. Try less of the name."])
+                return
+            end
+            local cols = { { L["Name"], 170 }, { L["Last said"], 120 }, { L["Lines"], 60 } }
+            if found and #found > 1 then
+                head(L["Which one?"], tostring(#found))
+                tableHead(cols)
+                for i, name in ipairs(found) do
+                    if i > 20 then break end
+                    local lines = CL:Lines(name)
+                    tableRow(cols, { name, #lines > 0 and stamp(lines[#lines].t) or "", tostring(#lines) }, {
+                        { text = L["Open"], fn = function() openName(name) end },
+                    })
+                end
+                return
+            end
+            local recent = CL:Recent(12)
+            head(L["Recently active"], tostring(#recent))
+            if #recent == 0 then
+                line(L["Nothing logged yet. Guild chat is written down here from now on, and Outlaw Messenger's guild history is read when it is installed."])
+                return
+            end
+            tableHead(cols)
+            for _, r in ipairs(recent) do
+                tableRow(cols, { r.name, stamp(r.last), tostring(r.count) }, {
+                    { text = L["Open"], fn = function() openName(r.name) end },
+                })
+            end
+            return
+        end
+
+        -- A member: the card, then everything they said.
+        local card, row = CL:Card(selected)
+        local lines = CL:Lines(selected)
+        toolbar({
+            { text = L["Copy log"], fn = function()
+                copyText(string.format(L["Guild chat from %s"], selected), CL:Text(selected, lines), 330)
+            end, disabled = #lines == 0 },
+            { text = L["Whisper"], fn = function() whisperTo(selected) end, disabled = not row },
+            { text = L["Back to the list"], fn = function()
+                chatState.selected, chatState.found, chatState.query, chatState.filter = nil, nil, "", ""
+                ui.name:SetText(""); ui.words:SetText("")
+                paint()
+            end },
+        })
+        head(selected, row and row.rank or nil)
+        for _, text in ipairs(card) do line(text, C.text) end
+
+        local needle = (chatState.filter or ""):lower()
+        local shown = {}
+        for i = #lines, 1, -1 do   -- newest first
+            if needle == "" or lines[i].m:lower():find(needle, 1, true) then shown[#shown + 1] = lines[i] end
+        end
+        head(L["Everything they said"], needle == "" and tostring(#lines) or string.format("%d of %d", #shown, #lines))
+        if #lines == 0 then
+            line(L["No guild chat from them in the log. Either they have not spoken since logging began, or no officer was online to see it."])
+            return
+        end
+        if #shown == 0 then
+            line(L["No line contains that."])
+            return
+        end
+        for i, x in ipairs(shown) do
+            if i > CHAT_ROWS then break end
+            chatRow(stamp(x.t), x.m)
+        end
+        if #shown > CHAT_ROWS then
+            line(string.format(L["Showing the newest %d. Type words above to narrow it, or Copy log for all of it."], CHAT_ROWS))
+        end
+    end
+
     local PAINTERS = { promote = paintPromote, inactive = paintInactive, dates = paintDates, lotw = paintLotw,
-        bounty = paintBounty, health = paintHealth }
+        bounty = paintBounty, health = paintHealth, chat = paintChat }
+
+    -- The tabs in view: Chat Lookup only for the ranks that may use it.
+    local function flowTabs()
+        local list = {}
+        local allowed = GuildOS.ChatLookup and GuildOS.ChatLookup:CanUse()
+        for _, t in ipairs(SUBS) do
+            local btn = subTabs[t.key]
+            if btn then
+                if t.key == "chat" and not allowed then btn:Hide() else btn:Show(); list[#list + 1] = btn end
+            end
+        end
+        UI:FlowBar(bar, list, { gap = 4, rowGap = 4, rowH = TAB_H })
+    end
 
     paint = function()
         if not parent:IsVisible() then return end
         releaseAll()
         if emptyState then emptyState:Hide() end
+        if chatUI then chatUI.name:Hide(); chatUI.go:Hide(); chatUI.words:Hide() end
         local w = scroll:GetWidth() or 0
         width = (w > 1 and w or 400) - UI.SCROLL_GUTTER
         content:SetWidth(width)
-        UI:FlowBar(bar, subList, { gap = 4, rowGap = 4, rowH = TAB_H })
+        flowTabs()
         y = 0
         local painter = PAINTERS[parent.activeSub] or paintPromote
         painter()
@@ -575,6 +755,7 @@ function GuildOS:CreateToolkitPanel(parent)
     local function selectSub(key)
         local known = false
         for _, t in ipairs(SUBS) do known = known or t.key == key end
+        if key == "chat" and not (GuildOS.ChatLookup and GuildOS.ChatLookup:CanUse()) then known = false end
         parent.activeSub = known and key or "promote"
         for k, btn in pairs(subTabs) do btn:SetActive(k == parent.activeSub) end
         scroll:SetVerticalScroll(0)
@@ -589,7 +770,7 @@ function GuildOS:CreateToolkitPanel(parent)
         subTabs[t.key] = btn
         subList[#subList + 1] = btn
     end
-    UI:FlowBar(bar, subList, { gap = 4, rowGap = 4, rowH = TAB_H })
+    flowTabs()
 
     parent:SetScript("OnShow", function() selectSub(parent.activeSub or "promote") end)
     local since = 0

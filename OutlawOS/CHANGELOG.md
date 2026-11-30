@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.42.19
+
+### Chat Lookup (Inner Circle > Toolkit)
+- New Chat Lookup tab for the Guild Master, GM Alt, Co-Guild Master and Officers (other ranks do not see the tab). Type a member's name and see everything they said in guild chat, newest first, with the date and time of each line. A partial name lists the matches to pick from, and with no name it shows who spoke most recently.
+- A card about the member: rank, level and class, online or last on, join date, strikes with their reason, date and who gave them, Outlaw Messenger staff notes, guild and officer notes, and this week's Bounty Board clears.
+- Filter the lines by a word, copy the whole log as text for #staff-reports, or whisper them from the same page.
+- Guild chat is written down as it arrives on those ranks' clients only, kept 120 days (400 lines per person). It also reads the guild channel history Outlaw Messenger saved and the chat the server still holds. A line said while no eligible officer was online is not in any log.
+
 ## 1.42.18
 
 ### AFK screen

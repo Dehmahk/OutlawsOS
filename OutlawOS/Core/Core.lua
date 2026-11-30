@@ -315,6 +315,8 @@ local MODULE_START = {
     { "AllianceLink" },
     { "AllianceObserver" },
     { "GuildChat" },
+    -- Officers, Co-GM and GM: guild chat by speaker, for the Toolkit's Chat Lookup.
+    { "ChatLookup" },
     { "RosterLog" },
     { "BanList" },
     { "CommSystem", feature = "commSystem" },
