@@ -25,6 +25,7 @@ local INBOX_KEEP = 50
 local INBOX_ROWS = 7
 local DIM_ALPHA = 0.45
 local DIM_AFTER = 1800   -- seconds AFK before the screen dims on its own
+local FADE_TIME = 0.8   -- seconds to fade in and out
 
 local function now() return GetServerTime and GetServerTime() or time() end
 local function short(name) if type(name) ~= "string" then return nil end return name:match("^([^-]+)") or name end
@@ -811,7 +812,7 @@ function AFK:Show(test, opts)
     f:SetScript("OnUpdate", function(self_, dt)
         -- Fade in and out.
         if self_.fade then
-            local a = self_:GetAlpha() + self_.fade * dt / 0.3
+            local a = self_:GetAlpha() + self_.fade * dt / FADE_TIME
             if self_.fade < 0 and a <= 0 then
                 self_.fade, self_.closing = nil, nil
                 self_:Hide()

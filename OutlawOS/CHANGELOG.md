@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42.18
+
+### AFK screen
+- The fade in and out is slower (0.8 seconds).
+
 ## 1.42.17
 
 ### AFK screen
