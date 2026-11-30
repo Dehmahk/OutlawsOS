@@ -134,12 +134,16 @@ local function build()
     f:SetAllPoints(UIParent)
     f:EnableMouse(true)
     f:EnableKeyboard(true)
-    f:SetBackdrop({ bgFile = WHITE })
-    f:SetBackdropColor(0.02, 0.015, 0.01, 0.95)
+    f:SetFrameLevel(100)
+    -- Fully solid: anything less lets chat, nameplates and popups show through and print over the screen.
+    local bg = f:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(f)
+    bg:SetColorTexture(0.02, 0.015, 0.01, 1)
+    f.bg = bg
     f:Hide()
 
     local body = CreateFrame("Frame", nil, f)
-    body:SetSize(1212, 640)
+    body:SetSize(1252, 640)
     body:SetPoint("CENTER", 0, 0)
     f.body = body
 
@@ -162,7 +166,7 @@ local function build()
     left:SetPoint("BOTTOMLEFT", 0, 20)
     local mid = panel(body, "GUILD CHAT", 520, PANEL_H)
     mid:SetPoint("BOTTOM", 0, 20)
-    local right = panel(body, "GUILD NEWS", 300, PANEL_H)
+    local right = panel(body, "GUILD NEWS", 340, PANEL_H)
     right:SetPoint("BOTTOMRIGHT", 0, 20)
 
     -- Left: Bounty Board and raffle. The lines flow one under the other, so a line that wraps pushes the
@@ -395,7 +399,7 @@ function AFK:Show(test)
         pcall(hooksecurefunc, GuildOS.GuildChat, "Send", function() AFK.chatUntil = GetTime() + 900 end)
     end
     local w = UIParent:GetWidth() or 1920
-    f.body:SetScale(math.min(1, (w - 40) / 1212))
+    f.body:SetScale(math.min(1, (w - 40) / 1252))
     f.me:SetText(string.format("%s  -  %s", UnitName("player") or "", GetGuildInfo and (select(2, GetGuildInfo("player")) or "") or ""))
     self:RefreshChat(); self:RefreshNews(); self:RefreshWeek()
     tick(f)

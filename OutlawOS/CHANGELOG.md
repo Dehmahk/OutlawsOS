@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42.13
+
+### AFK screen
+- The background is now fully solid, so chat, nameplates, the quest tracker and popups no longer show through behind it. The guild news panel is a little wider so "promoted to Outlaw" lines are not cut off.
+
 ## 1.42.12
 
 ### AFK screen
