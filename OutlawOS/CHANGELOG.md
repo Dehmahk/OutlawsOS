@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42.25
+
+### AFK screen
+- The night and long-AFK dim mode was too dark to read. It now fades to about 72% instead of 45%. `/eko afkscreen dim` still turns the dimming off completely.
+
 ## 1.42.24
 
 ### Last seen zone

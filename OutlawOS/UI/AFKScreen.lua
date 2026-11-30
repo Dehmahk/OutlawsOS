@@ -23,7 +23,7 @@ local PANEL_H = 380
 local BODY_W, BODY_H = 1272, 740
 local INBOX_KEEP = 50
 local INBOX_ROWS = 7
-local DIM_ALPHA = 0.45
+local DIM_ALPHA = 0.72
 local DIM_AFTER = 1800   -- seconds AFK before the screen dims on its own
 local FADE_TIME = 0.8   -- seconds to fade in and out
 
