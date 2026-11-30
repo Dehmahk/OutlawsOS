@@ -172,7 +172,10 @@ function GuildOS:CreateDashboardPanel(panel)
         clearBody(card.body)
         local RS = GuildOS.RaidSignup
         local w = card.innerW
-        local btnW, coreW = 170, 110
+        -- Core sign-ups is hidden for now, while the whole guild signs up on the one raid screen.
+        -- Set to true to put its button back on the banner.
+        local SHOW_CORE_BUTTON = false
+        local btnW, coreW = 170, SHOW_CORE_BUTTON and 110 or 0
         local total = RS and select(3, RS:Summary()) or 0
         local mine = RS and RS:Mine()
         local line1, line2, col = "", "", C.textSoft
@@ -187,7 +190,7 @@ function GuildOS:CreateDashboardPanel(panel)
         else
             line2 = "You are not signed up yet. Pick your role, days and times."
         end
-        local textW = w - btnW - coreW - 24
+        local textW = w - btnW - coreW - (SHOW_CORE_BUTTON and 24 or 12)
         local fs1 = text(card.body, line1, 0, 2, textW, C.text, nil, true)
         local h1 = math.max(16, math.ceil(fs1:GetStringHeight() or 16))
         text(card.body, line2, 0, 2 + h1 + 6, textW, col, nil, true)
@@ -195,9 +198,11 @@ function GuildOS:CreateDashboardPanel(panel)
         if UI.SetButtonVariant then UI:SetButtonVariant(b, "primary") end
         b:SetPoint("TOPRIGHT", card.body, "TOPRIGHT", 0, 0)
         b:SetScript("OnClick", function() GuildOS:ShowRaidSignupFrame() end)
-        local cb = UI:CreateButton(card.body, "Core sign-ups", coreW, 30)
-        cb:SetPoint("RIGHT", b, "LEFT", -8, 0)
-        cb:SetScript("OnClick", function() GuildOS:ShowCoreSignupFrame() end)
+        if SHOW_CORE_BUTTON then
+            local cb = UI:CreateButton(card.body, "Core sign-ups", coreW, 30)
+            cb:SetPoint("RIGHT", b, "LEFT", -8, 0)
+            cb:SetScript("OnClick", function() GuildOS:ShowCoreSignupFrame() end)
+        end
     end
 
     ------------------------------------------------------------------

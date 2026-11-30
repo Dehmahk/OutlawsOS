@@ -536,10 +536,13 @@ function GuildOS:CreateRaidHubPanel(container, mainFrame)
     -- Core Sign-up (#377): it left the window's footer for the screen it belongs to, at the right of
     -- the sub-tab bar so every Raids sub-tab has it. Any member signs up, so no rank gate. Where the
     -- window is too narrow for it beside the tabs it stands down; /outlawos signup still opens it.
-    local signup = UI:CreateButton(subBar, L["Core Sign-up"], 110, 22)
+    -- EKO patch: for now this opens the one guild-wide raid sign-up screen (Modules/RaidSignup.lua), not Core
+    -- Sign-ups, so members are not shown two sign-ups. /outlawos signup still opens the cores window.
+    local signup = UI:CreateButton(subBar, "Raid Sign-up", 110, 22)
     signup:SetPoint("RIGHT", subBar, "RIGHT", -UI.GAP, 0)
     signup:SetScript("OnClick", function()
-        if GuildOS.ShowCoreSignupFrame then GuildOS:ShowCoreSignupFrame() end
+        if GuildOS.ShowRaidSignupFrame then GuildOS:ShowRaidSignupFrame()
+        elseif GuildOS.ShowCoreSignupFrame then GuildOS:ShowCoreSignupFrame() end
     end)
     container.signupButton = signup
     UI:MakeResponsive(subBar, function(_, w)

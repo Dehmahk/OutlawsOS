@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42.27
+
+### Raid sign-up
+- The Core sign-ups button is hidden from the Sign up for raids banner for now, so members only see the one raid sign-up screen. The Raids tab's Core Sign-up button is now Raid Sign-up and opens the same screen. The Core sign-ups window itself is untouched (`/outlawos signup` still opens it), and a switch in UI/Dashboard.lua (SHOW_CORE_BUTTON) puts the button back.
+
 ## 1.42.26
 
 ### Raid sign-up
