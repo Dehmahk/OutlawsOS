@@ -600,6 +600,10 @@ function Toolkit:Record(name, level)
     if score and score > 0 then
         lines[#lines + 1] = string.format(L["Notoriety %d"], score) .. (E.LevelLabel and ("  -  " .. E:LevelLabel(score)) or "")
     end
+    local lo = GuildOS.db and GuildOS.db.ekoLastOnline and GuildOS.db.ekoLastOnline[name]
+    if lo and lo.zone and lo.zone ~= "" then
+        lines[#lines + 1] = string.format(L["Last seen in %s (%s)"], lo.zone, self.Ago(lo.zoneAt))
+    end
     if GuildOS:IsOfficer() then
         for _, e in ipairs(self:PromotionQueue()) do
             if e.name == name then

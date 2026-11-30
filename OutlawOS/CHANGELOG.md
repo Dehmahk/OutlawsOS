@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.42.24
+
+### Last seen zone
+- The addon now remembers the last zone each guild member was seen in. It is written only while they are online, so after they log off it still holds the last place they were. It starts recording from this update on; nothing from before exists.
+- The member card shows "Last seen in <zone> (3h ago)", and the roster tooltip shows the same line for offline members.
+
 ## 1.42.23
 
 ### Notoriety levels

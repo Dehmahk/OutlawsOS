@@ -665,7 +665,7 @@ local function ekoSnapshotLastOnline()
     local now = GetServerTime()
     local roster = GetNumGuildMembers() or 0
     for i = 1, roster do
-        local name, rankName, rankIndex, level, _, _, _, _, isOnline, _, classFile = GetGuildRosterInfo(i)
+        local name, rankName, rankIndex, level, _, zone, _, _, isOnline, _, classFile = GetGuildRosterInfo(i)
         if name then
             local short = name:match("^([^-]+)") or name
             local seen
@@ -683,6 +683,8 @@ local function ekoSnapshotLastOnline()
             if seen then e.lastOnline = seen end
             e.rank, e.rankIndex, e.level, e.class = rankName, rankIndex, level, classFile
             e.inRosterAt = now
+            -- Last known zone: only written while the member is online, so it holds the last place they were seen.
+            if isOnline and zone and zone ~= "" then e.zone, e.zoneAt = zone, now end
             -- EKO patch: the day each member was last seen, for the Activity % card.
             if seen and seen >= now - 30 * 86400 then
                 local key = date("!%Y-%m-%d", seen)

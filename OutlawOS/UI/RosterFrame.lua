@@ -2507,6 +2507,15 @@ function ShowRowTooltip(row)
         GameTooltip:AddLine(string.format(L["Zone: %s"], data.zone), GuildOS.Tip.silver.r, GuildOS.Tip.silver.g, GuildOS.Tip.silver.b)
     end
 
+    if not data.isOnline and GuildOS.db and GuildOS.db.ekoLastOnline then
+        local lo = GuildOS.db.ekoLastOnline[(data.name or ""):match("^([^-]+)") or ""]
+        if lo and lo.zone and lo.zone ~= "" and not (data.zone and data.zone ~= "") then
+            GameTooltip:AddLine(" ")
+            local Tk = GuildOS.Toolkit
+            GameTooltip:AddLine(string.format(L["Last seen in %s (%s)"], lo.zone, Tk and Tk.Ago and Tk.Ago(lo.zoneAt) or ""), GuildOS.Tip.silver.r, GuildOS.Tip.silver.g, GuildOS.Tip.silver.b)
+        end
+    end
+
     if data.note and data.note ~= "" then
         GameTooltip:AddLine(string.format(L["Note: %s"], data.note), 0.6, 0.6, 0.6, true)
     end
