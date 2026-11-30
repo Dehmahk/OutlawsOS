@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.42.16
+
+### AFK screen
+- Bounty Board: a bar shows your clears against the top Outlaw's. Raffle: a bar fills toward the Sunday 8:30 PM ET draw and shows the time left.
+- Mentions and whispers: the Guild Chat header shows how many times your name came up and how many whispers you got while away. Click it to read them, click again to go back to the chat.
+- The online line now names the guild leaders (guild master, officers, recruiters) who are online.
+- Guild news shows level milestones (every ten levels and the level cap), guild achievements, finished attunements, joins and promotions. A wave of four or more promotions to the same rank becomes one line, and a repeat of the same promotion shows once.
+- A new "Next guild event" box shows the next event from the Calendar tab with a countdown.
+- A tip line at the bottom rotates every few seconds: how entries work, prize amounts, draw times and the next event.
+- The screen fades in and out instead of snapping.
+- Dim mode: between 11 PM and 6 AM, and after 30 minutes away, the screen dims and shifts a few pixels each minute so it does not burn in. /eko afkscreen dim turns it off or on, /eko afkscreen test night previews it.
+- Taller layout, scaled to fit shorter screens.
+
 ## 1.42.15
 
 ### AFK screen

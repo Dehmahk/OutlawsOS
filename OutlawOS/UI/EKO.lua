@@ -4065,8 +4065,14 @@ EKO.extraSlash = function(cmd, rest)
     end
     if cmd == "afkscreen" then
         local arg = strtrim(rest or ""):lower()
-        if arg == "test" then
-            if GuildOS.AFKScreen then GuildOS.AFKScreen:Show(true) end
+        if arg == "test" or arg == "test night" then
+            if GuildOS.AFKScreen then GuildOS.AFKScreen:Show(true, { night = arg == "test night" }) end
+            return true
+        end
+        if arg == "dim" then
+            local d = EKO:DB()
+            d.noAFKDim = not d.noAFKDim or nil
+            GuildOS:Print("EKO: the AFK screen dimming (late at night and after 30 minutes away) is " .. (d.noAFKDim and "off" or "on") .. ". /eko afkscreen test night previews it.")
             return true
         end
         local db = EKO:DB()

@@ -2,8 +2,11 @@
 -- OutlawOS - AFK screen
 -- When you go AFK this covers the screen with the guild's banner, a clock and how long you have been
 -- away, this week's Bounty Board and raffle, the guild chat you are missing and the latest guild news
--- (joins and promotions). Click, press a key or move to come back.
--- /eko afkscreen turns it off or on, /eko afkscreen test shows it without going AFK.
+-- (promotions, joins, level milestones and guild achievements). Click, press a key or move to come back.
+-- Also: your mentions and whispers while away, Bounty Board and raffle bars, the next guild event, the
+-- guild leaders online, a rotating tip, a fade in and out, and a dimmer mode for late nights and long AFKs.
+-- /eko afkscreen turns it off or on, /eko afkscreen test shows it without going AFK,
+-- /eko afkscreen test night previews the dim mode, /eko afkscreen dim turns the dimming off or on.
 ----------------------------------------------------------------------
 local AFK = {}
 GuildOS.AFKScreen = AFK
@@ -15,8 +18,13 @@ local EMBLEM = "Interface\\AddOns\\OutlawOS\\Media\\emblem.tga"
 
 local CHAT_KEEP  = 40   -- guild chat lines remembered
 local CHAT_SHOWN = 14   -- lines on the screen
-local NEWS_SHOWN = 14
-local PANEL_H = 330
+local NEWS_SHOWN = 16
+local PANEL_H = 380
+local BODY_W, BODY_H = 1272, 740
+local INBOX_KEEP = 50
+local INBOX_ROWS = 7
+local DIM_ALPHA = 0.45
+local DIM_AFTER = 1800   -- seconds AFK before the screen dims on its own
 
 local function now() return GetServerTime and GetServerTime() or time() end
 local function short(name) if type(name) ~= "string" then return nil end return name:match("^([^-]+)") or name end
@@ -66,9 +74,9 @@ end
 
 local function dur(sec)
     sec = math.max(0, math.floor(sec))
-    if sec >= 86400 then return string.format("%dd %dh", sec / 86400, (sec % 86400) / 3600) end
-    if sec >= 3600 then return string.format("%dh %dm", sec / 3600, (sec % 3600) / 60) end
-    if sec >= 60 then return string.format("%dm %ds", sec / 60, sec % 60) end
+    if sec >= 86400 then return string.format("%dd %dh", math.floor(sec / 86400), math.floor((sec % 86400) / 3600)) end
+    if sec >= 3600 then return string.format("%dh %dm", math.floor(sec / 3600), math.floor((sec % 3600) / 60)) end
+    if sec >= 60 then return string.format("%dm %ds", math.floor(sec / 60), sec % 60) end
     return string.format("%ds", sec)
 end
 
@@ -79,20 +87,100 @@ local function gold(p)
 end
 
 ----------------------------------------------------------------------
--- What the screen remembers: guild chat (kept while you play, shown while you are away)
+-- What the screen remembers: guild chat, mentions, whispers, achievements and level milestones
+-- (kept while you play, shown while you are away)
 ----------------------------------------------------------------------
 local chat = {}
+local inbox = {}        -- mentions and whispers: { t, kind = "mention" | "whisper", who, msg }
+local achieves = {}     -- guild achievements: { ts, text }
+local levelUps = {}     -- level milestones seen on the roster: { ts, name, level }
+
+local function clean(text)
+    text = tostring(text or "")
+    text = text:gsub("|H.-|h(.-)|h", "%1")
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", "")
+    text = text:gsub("|r", "")
+    text = text:gsub("|T.-|t", "")
+    return text
+end
+
+local function secret(...)
+    return GuildOS.Compat and GuildOS.Compat.IsSecret and GuildOS.Compat.IsSecret(...)
+end
 
 local chatEv = CreateFrame("Frame")
 chatEv:RegisterEvent("CHAT_MSG_GUILD")
 chatEv:SetScript("OnEvent", function(_, _, msg, author)
     local ok = pcall(function()
-        if GuildOS.Compat and GuildOS.Compat.IsSecret and GuildOS.Compat.IsSecret(msg, author) then return end
+        if secret(msg, author) then return end
         if type(msg) ~= "string" or msg == "" then return end
         chat[#chat + 1] = { t = now(), who = short(author) or "?", msg = msg }
         while #chat > CHAT_KEEP do table.remove(chat, 1) end
     end)
     if ok and AFK.frame and AFK.frame:IsShown() then AFK:RefreshChat() end
+end)
+
+local function addInbox(kind, who, msg)
+    inbox[#inbox + 1] = { t = now(), kind = kind, who = who or "?", msg = clean(msg) }
+    while #inbox > INBOX_KEEP do table.remove(inbox, 1) end
+    if AFK.frame and AFK.frame:IsShown() then AFK:RefreshInbox() end
+end
+
+-- Your name in guild or officer chat, a whisper to you, or a guild achievement.
+local inboxEv = CreateFrame("Frame")
+for _, name in ipairs({ "CHAT_MSG_GUILD", "CHAT_MSG_OFFICER", "CHAT_MSG_WHISPER", "CHAT_MSG_BN_WHISPER", "CHAT_MSG_GUILD_ACHIEVEMENT" }) do
+    pcall(inboxEv.RegisterEvent, inboxEv, name)
+end
+inboxEv:SetScript("OnEvent", function(_, event, msg, author)
+    pcall(function()
+        if secret(msg, author) then return end
+        if type(msg) ~= "string" or msg == "" then return end
+        local me = UnitName("player") or ""
+        if event == "CHAT_MSG_GUILD_ACHIEVEMENT" then
+            achieves[#achieves + 1] = { ts = now(), text = clean(msg) }
+            while #achieves > 30 do table.remove(achieves, 1) end
+        elseif event == "CHAT_MSG_WHISPER" or event == "CHAT_MSG_BN_WHISPER" then
+            addInbox("whisper", clean(short(author) or "?"), msg)
+        else
+            if short(author) == short(me) then return end
+            local first = me:match("^%S+")
+            if not first or #first < 3 then return end
+            local pat = "%f[%a]" .. first:lower():gsub("%p", "%%%0") .. "%f[%A]"
+            if msg:lower():find(pat) then
+                addInbox("mention", short(author) or "?", msg)
+            end
+        end
+    end)
+end)
+
+-- Level milestones: the roster is read when it updates; a guildmate who crossed a multiple of ten, or the
+-- level cap, since the last read gets a line in the news. The first read only learns who is what level.
+local lastLevel, seeded, lastScan = {}, false, 0
+local function scanRoster()
+    local total = GetNumGuildMembers and GetNumGuildMembers() or 0
+    local cap = GuildOS.Client and GuildOS.Client.maxLevel or 60
+    for i = 1, total do
+        local nm, _, _, level = GetGuildRosterInfo(i)
+        local key = short(nm)
+        level = tonumber(level)
+        if key and level then
+            local old = lastLevel[key]
+            if seeded and old and level > old
+                and (math.floor(level / 10) > math.floor(old / 10) or (level >= cap and old < cap)) then
+                levelUps[#levelUps + 1] = { ts = now(), name = key, level = level }
+                while #levelUps > 30 do table.remove(levelUps, 1) end
+            end
+            lastLevel[key] = level
+        end
+    end
+    seeded = true
+end
+local rosterEv = CreateFrame("Frame")
+rosterEv:RegisterEvent("GUILD_ROSTER_UPDATE")
+rosterEv:SetScript("OnEvent", function()
+    if GetTime() - lastScan < 15 then return end
+    lastScan = GetTime()
+    pcall(scanRoster)
 end)
 
 ----------------------------------------------------------------------
@@ -128,6 +216,30 @@ local function lines(p, count, firstY, step, size)
     return out
 end
 
+-- A thin progress bar with its words inside.
+local function makeBar(parent, w, h)
+    local b = CreateFrame("Frame", nil, parent)
+    b:SetSize(w, h)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints(b)
+    b.bg:SetColorTexture(0.2, 0.15, 0.08, 0.9)
+    b.fill = b:CreateTexture(nil, "ARTWORK")
+    b.fill:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
+    b.fill:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
+    b.fill:SetColorTexture(C.gold.r * 0.85, C.gold.g * 0.7, C.gold.b * 0.3, 0.8)
+    b.text = UI:CreateText(b, "", 10, 1, 1, 1)
+    b.text:SetPoint("CENTER", 0, 0)
+    b.w = w
+    function b:Set(frac, label)
+        frac = math.max(0, math.min(1, frac or 0))
+        if frac <= 0.005 then self.fill:Hide() else self.fill:Show(); self.fill:SetWidth(math.max(1, self.w * frac)) end
+        self.text:SetText(label or "")
+    end
+    return b
+end
+
+local function plural(n, word) return string.format("%d %s%s", n, word, n == 1 and "" or "s") end
+
 local function build()
     local f = CreateFrame("Frame", "OutlawOSAFKFrame", UIParent, "BackdropTemplate")
     f:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -143,7 +255,7 @@ local function build()
     f:Hide()
 
     local body = CreateFrame("Frame", nil, f)
-    body:SetSize(1272, 640)
+    body:SetSize(BODY_W, BODY_H)
     body:SetPoint("CENTER", 0, 0)
     f.body = body
 
@@ -163,11 +275,11 @@ local function build()
 
     -- Panels
     local left = panel(body, "THIS WEEK", 360, PANEL_H)
-    left:SetPoint("BOTTOMLEFT", 0, 20)
+    left:SetPoint("BOTTOMLEFT", 0, 46)
     local mid = panel(body, "GUILD CHAT", 520, PANEL_H)
-    mid:SetPoint("BOTTOM", 0, 20)
+    mid:SetPoint("BOTTOM", 0, 46)
     local right = panel(body, "GUILD NEWS", 360, PANEL_H)
-    right:SetPoint("BOTTOMRIGHT", 0, 20)
+    right:SetPoint("BOTTOMRIGHT", 0, 46)
 
     -- Left: Bounty Board and raffle. The lines flow one under the other, so a line that wraps pushes the
     -- next one down instead of printing over it.
@@ -179,15 +291,33 @@ local function build()
         return fs
     end
     f.leftItems = {}
-    local function add(fs, kind) f.leftItems[#f.leftItems + 1] = { fs = fs, kind = kind }; return fs end
-    f.boardTitle = add(flowText(11, C.textSoft.r, C.textSoft.g, C.textSoft.b), "title")
+    local function addText(kind, size, r, g, b2)
+        local fs = flowText(size, r, g, b2)
+        f.leftItems[#f.leftItems + 1] = { fs = fs, kind = kind }
+        return fs
+    end
+    local function addBar()
+        local it = { bar = makeBar(left, 336, 14), kind = "bar", on = false }
+        f.leftItems[#f.leftItems + 1] = it
+        return it
+    end
+    local soft, norm = C.textSoft, C.text
+    f.boardTitle = addText("title", 11, soft.r, soft.g, soft.b)
     f.board = {}
-    for i = 1, 3 do f.board[i] = add(flowText(12, C.text.r, C.text.g, C.text.b), "line") end
-    f.raffleTitle = add(flowText(11, C.textSoft.r, C.textSoft.g, C.textSoft.b), "title")
+    f.board[1] = addText("line", 12, norm.r, norm.g, norm.b)
+    f.clearsBar = addBar()
+    f.board[2] = addText("line", 12, norm.r, norm.g, norm.b)
+    f.raffleTitle = addText("title", 11, soft.r, soft.g, soft.b)
     f.raffle = {}
-    for i = 1, 8 do f.raffle[i] = add(flowText(12, C.text.r, C.text.g, C.text.b), "line") end
+    f.raffle[1] = addText("line", 12, norm.r, norm.g, norm.b)
+    f.drawBar = addBar()
+    for i = 2, 7 do f.raffle[i] = addText("line", 12, norm.r, norm.g, norm.b) end
+    f.eventTitle = addText("title", 11, soft.r, soft.g, soft.b)
+    f.event = {}
+    for i = 1, 2 do f.event[i] = addText("line", 12, norm.r, norm.g, norm.b) end
     f.boardTitle:SetText("BOUNTY BOARD")
     f.raffleTitle:SetText("SUNDAY RAFFLE")
+    f.eventTitle:SetText("NEXT GUILD EVENT")
     left:EnableMouse(true)
     right:EnableMouse(true)
 
@@ -205,6 +335,41 @@ local function build()
     else
         f.chat = lines(mid, CHAT_SHOWN, 40, 20, 12)   -- the plain read-only lines
     end
+    -- Mentions and whispers while you are away: a badge in the chat header opens the list over the feed.
+    local badge = CreateFrame("Button", nil, mid)
+    badge:SetSize(300, 18)
+    badge:SetPoint("TOPRIGHT", mid, "TOPRIGHT", -12, -8)
+    badge:SetFrameLevel(mid:GetFrameLevel() + 80)
+    badge.text = UI:CreateText(badge, "", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
+    badge.text:SetPoint("RIGHT", badge, "RIGHT", 0, 0)
+    badge.text:SetJustifyH("RIGHT")
+    badge:SetScript("OnClick", function() AFK:ToggleInbox() end)
+    f.badge = badge
+    local ov = CreateFrame("Frame", nil, mid, "BackdropTemplate")
+    ov:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
+    ov:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", 0, 0)
+    ov:SetFrameLevel(holder:GetFrameLevel() + 60)
+    ov:SetBackdrop({ bgFile = WHITE })
+    ov:SetBackdropColor(0.06, 0.045, 0.03, 1)
+    ov:EnableMouse(true)
+    ov:Hide()
+    ov.rows = {}
+    for i = 1, INBOX_ROWS do
+        local y = 8 + (i - 1) * 46
+        local head = UI:CreateText(ov, "", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
+        head:SetPoint("TOPLEFT", 10, -y)
+        head:SetPoint("RIGHT", ov, "RIGHT", -10, 0)
+        head:SetJustifyH("LEFT"); head:SetWordWrap(false)
+        local body2 = UI:CreateText(ov, "", 12, C.text.r, C.text.g, C.text.b)
+        body2:SetPoint("TOPLEFT", 10, -(y + 17))
+        body2:SetPoint("RIGHT", ov, "RIGHT", -10, 0)
+        body2:SetJustifyH("LEFT"); body2:SetWordWrap(false)
+        ov.rows[i] = { head = head, body = body2 }
+    end
+    ov.empty = UI:CreateText(ov, "", 12, C.textSoft.r, C.textSoft.g, C.textSoft.b)
+    ov.empty:SetPoint("TOPLEFT", 10, -12)
+    f.inboxView = ov
+
     f.news = lines(right, NEWS_SHOWN, 40, 20, 12)
     f.newsAge = {}
     for i = 1, NEWS_SHOWN do
@@ -217,8 +382,10 @@ local function build()
         f.newsAge[i] = ag
     end
     f.online = UI:CreateText(body, "", 12, C.textSoft.r, C.textSoft.g, C.textSoft.b)
-    f.online:SetPoint("BOTTOM", mid, "TOP", 0, 6)
+    f.online:SetPoint("BOTTOM", mid, "TOP", 0, 8)
 
+    f.tip = UI:CreateText(body, "", 12, C.text.r, C.text.g, C.text.b)
+    f.tip:SetPoint("BOTTOM", 0, 22)
     f.hint = UI:CreateText(body, "Type in the chat box to reply. Click outside the panels, press a key or move to come back  -  /eko afkscreen turns this off", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
     f.hint:SetPoint("BOTTOM", 0, 0)
 
@@ -229,7 +396,13 @@ local function build()
         if key == "PRINTSCREEN" then return end
         AFK:Dismiss()
     end)
-    f:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
+    f:SetScript("OnHide", function(self)
+        self:SetScript("OnUpdate", nil)
+        self:SetAlpha(1)
+        self.fade, self.closing = nil, nil
+        if self.inboxView then self.inboxView:Hide() end
+        AFK.inboxOpen = nil
+    end)
     return f
 end
 
@@ -264,42 +437,217 @@ end
 local function age(sec)
     sec = math.max(0, math.floor(sec))
     if sec < 60 then return "now" end
-    if sec < 3600 then return string.format("%dm", sec / 60) end
-    if sec < 86400 then return string.format("%dh", sec / 3600) end
-    return string.format("%dd", sec / 86400)
+    if sec < 3600 then return string.format("%dm", math.floor(sec / 60)) end
+    if sec < 86400 then return string.format("%dh", math.floor(sec / 3600)) end
+    return string.format("%dd", math.floor(sec / 86400))
 end
 
+-- The news: promotions and joins (a wave of promotions becomes one line), level milestones, guild
+-- achievements and the milestones the guild's synced data reports, newest first.
 function AFK:RefreshNews()
     local f = self.frame
     if not f then return end
-    local out, ages = {}, {}
+    local items, seen = {}, {}
+    local function push(ts, text) items[#items + 1] = { ts = ts or now(), text = text } end
+    local cap = GuildOS.Client and GuildOS.Client.maxLevel or 60
+
     local RL = GuildOS.RosterLog
-    local ok, events = pcall(function() return RL and RL:_Recent(nil, 60) or {} end)
+    local ok, events = pcall(function() return RL and RL:_Recent(nil, 80) or {} end)
+    local promos = {}
     if ok and events then
-        local seen = {}   -- the roster log can record the same promotion twice; show each one once
         for i = #events, 1, -1 do
             local e = events[i]
-            local key = type(e) == "table" and (tostring(e.action) .. "|" .. tostring(e.target) .. "|" .. tostring(e.detail)) or nil
-            if key and seen[key] then
-                -- duplicate, skip
-            elseif type(e) == "table" and e.target then
-                seen[key] = true
-                if e.action == "promote" then
-                    out[#out + 1] = string.format("|cffe0b450%s|r promoted%s", e.target, e.detail and (" to " .. tostring(e.detail)) or "")
-                    ages[#out] = age(now() - (e.timestamp or now()))
-                elseif e.action == "join" then
-                    out[#out + 1] = string.format("|cffe0b450%s|r joined the guild", e.target)
-                    ages[#out] = age(now() - (e.timestamp or now()))
+            if type(e) == "table" and e.target then
+                local key = tostring(e.action) .. "|" .. tostring(e.target) .. "|" .. tostring(e.detail)
+                if not seen[key] then   -- the roster log can record the same promotion twice
+                    seen[key] = true
+                    if e.action == "promote" then
+                        promos[#promos + 1] = { ts = e.timestamp or now(), who = e.target, rank = e.detail and tostring(e.detail) or "" }
+                    elseif e.action == "join" then
+                        push(e.timestamp, string.format("|cffe0b450%s|r joined the guild", e.target))
+                    end
                 end
             end
-            if #out >= NEWS_SHOWN then break end
         end
     end
-    if #out == 0 then out[1] = "|cff9a8a6aNothing new yet.|r" end
-    for i = 1, #f.news do
-        f.news[i]:SetText(out[i] or "")
-        f.newsAge[i]:SetText(ages[i] or "")
+    -- Promotions within an hour of each other, to the same rank: four or more are one line.
+    table.sort(promos, function(a, b) return a.ts > b.ts end)
+    local function flush(g)
+        if not g then return end
+        local to = g.rank ~= "" and (" to " .. g.rank) or ""
+        if #g.list >= 4 then
+            push(g.ts, string.format("|cffe0b450%d members|r promoted%s", #g.list, to))
+        else
+            for _, p in ipairs(g.list) do push(p.ts, string.format("|cffe0b450%s|r promoted%s", p.who, to)) end
+        end
     end
+    local cur
+    for _, p in ipairs(promos) do
+        if cur and cur.rank == p.rank and cur.ts - p.ts <= 3600 then
+            cur.list[#cur.list + 1] = p
+        else
+            flush(cur)
+            cur = { rank = p.rank, ts = p.ts, list = { p } }
+        end
+    end
+    flush(cur)
+
+    -- Level milestones (what this session saw on the roster, and the guild's synced dings and attunements).
+    local lvlSeen = {}
+    local function levelLine(ts, name, level)
+        local key = tostring(name) .. "|" .. tostring(level)
+        if lvlSeen[key] then return end
+        lvlSeen[key] = true
+        if level >= cap then
+            push(ts, string.format("|cffff9a3c%s|r reached level %d, the level cap", name, level))
+        else
+            push(ts, string.format("|cffe0b450%s|r reached level %d", name, level))
+        end
+    end
+    for _, l in ipairs(levelUps) do levelLine(l.ts, l.name, l.level) end
+    local M = GuildOS.db and GuildOS.db.milestones and GuildOS.db.milestones.events
+    if type(M) == "table" then
+        for _, m in ipairs(M) do
+            if type(m) == "table" and m.name then
+                if m.type == "ding" then
+                    levelLine(m.ts, short(m.name) or m.name, tonumber(m.detail) or cap)
+                elseif m.type == "attune" then
+                    push(m.ts, string.format("|cffe0b450%s|r finished an attunement", short(m.name) or m.name))
+                end
+            end
+        end
+    end
+    for _, a in ipairs(achieves) do push(a.ts, a.text) end
+
+    table.sort(items, function(a, b) return a.ts > b.ts end)
+    for i = 1, #f.news do
+        local it = items[i]
+        if it then
+            f.news[i]:SetText(it.text)
+            f.newsAge[i]:SetText(age(now() - it.ts))
+        elseif i == 1 then
+            f.news[i]:SetText("|cff9a8a6aNothing new yet.|r")
+            f.newsAge[i]:SetText("")
+        else
+            f.news[i]:SetText("")
+            f.newsAge[i]:SetText("")
+        end
+    end
+end
+
+-- Mentions and whispers since you went away (a test shows a couple of samples when there are none).
+function AFK:InboxItems()
+    local f = self.frame
+    local since = self.sinceT or now()
+    local list = {}
+    for i = #inbox, 1, -1 do
+        if inbox[i].t >= since then list[#list + 1] = inbox[i] end
+    end
+    if #list == 0 and f and f.test then
+        local t = now()
+        list = {
+            { t = t - 40,  kind = "whisper", who = "Test Outlaw", msg = "hey, got a minute? need a hand with a dungeon" },
+            { t = t - 130, kind = "mention", who = "Test Outlaw", msg = "does " .. (UnitName("player") or "you"):match("^%S+") .. " have the Bounty Board keys?" },
+        }
+    end
+    return list
+end
+
+function AFK:RefreshInbox()
+    local f = self.frame
+    if not f or not f.badge then return end
+    local list = self:InboxItems()
+    local nM, nW = 0, 0
+    for _, it in ipairs(list) do
+        if it.kind == "whisper" then nW = nW + 1 else nM = nM + 1 end
+    end
+    if self.inboxOpen then
+        f.badge.text:SetText("|cffe0b450Back to chat|r")
+    elseif nM + nW == 0 then
+        f.badge.text:SetText("|cff9a8a6aNo mentions or whispers|r")
+    else
+        local parts = {}
+        if nM > 0 then parts[#parts + 1] = "|cffe0b450" .. plural(nM, "mention") .. "|r" end
+        if nW > 0 then parts[#parts + 1] = "|cffff80c0" .. plural(nW, "whisper") .. "|r" end
+        f.badge.text:SetText(table.concat(parts, "  ") .. "  |cff9a8a6a(click to read)|r")
+    end
+    local ov = f.inboxView
+    if not ov or not ov:IsShown() then return end
+    if #list == 0 then
+        ov.empty:SetText("No one has mentioned you or whispered you since you went away.")
+    else
+        ov.empty:SetText("")
+    end
+    for i = 1, INBOX_ROWS do
+        local row, it = ov.rows[i], list[i]
+        if it then
+            local col = it.kind == "whisper" and "ff80c0" or "e0b450"
+            local label = it.kind == "whisper" and "whispered you" or "mentioned you"
+            row.head:SetText(string.format("|cff9a8a6a%s|r  |cff%s%s|r  |cff9a8a6a%s|r",
+                (date("%I:%M", it.t):gsub("^0", "")), col, it.who, label))
+            row.body:SetText((tostring(it.msg):sub(1, 140):gsub("|", "||")))
+        else
+            row.head:SetText("")
+            row.body:SetText("")
+        end
+    end
+end
+
+function AFK:ToggleInbox()
+    local f = self.frame
+    if not f then return end
+    self.inboxOpen = not self.inboxOpen or nil
+    if self.inboxOpen then f.inboxView:Show() else f.inboxView:Hide() end
+    self:RefreshInbox()
+end
+
+-- Who is on: the online count, and the guild leaders (guild master, officers, recruiters) among them.
+function AFK:RefreshOnline()
+    local f = self.frame
+    if not f then return end
+    local okO, tot, on = pcall(GetNumGuildMembers)
+    if not (okO and on) then f.online:SetText(""); return end
+    local OL = GuildOS.OnlineLeaders
+    local me = short(UnitName("player") or "")
+    local names = {}
+    if OL and OL.KindOf and tot then
+        for i = 1, tot do
+            local nm, rank, _, _, _, _, _, _, isOn = GetGuildRosterInfo(i)
+            if isOn and nm and OL.KindOf(rank) and short(nm) ~= me then names[#names + 1] = short(nm) end
+        end
+    end
+    local text = string.format("%d Outlaws online", on)
+    if #names > 0 then
+        table.sort(names)
+        local shown = {}
+        for i = 1, math.min(5, #names) do shown[i] = names[i] end
+        text = text .. "  -  Leaders online: |cffe0b450" .. table.concat(shown, "|r, |cffe0b450") .. "|r"
+        if #names > 5 then text = text .. string.format(" +%d more", #names - 5) end
+    else
+        text = text .. "  -  no officers online right now"
+    end
+    f.online:SetText(text)
+end
+
+local function tips()
+    local out = {
+        "Every Bounty Board clear with 3 or more Outlaws is one raffle entry. Five Outlaws in the run earn double points.",
+        "The Bounty Board closes Sunday at 8 PM ET and the raffle is drawn at 8:30 PM ET.",
+        "Promotion waves go out every 2 to 3 days.",
+        "Press Print Screen to take a screenshot without leaving this screen.",
+    }
+    local E = GuildOS.EKO
+    local okR, raf = pcall(function() return E and E:Raffle() end)
+    local prizes = (okR and raf and type(raf.prizes) == "table" and raf.prizes) or (E and E.RAFFLE_PRIZES)
+    if type(prizes) == "table" and prizes[1] then
+        out[#out + 1] = string.format("Raffle prizes: 1st %s, 2nd %s, 3rd %s, and more places as more Outlaws enter.",
+            gold(prizes[1]), gold(prizes[2] or 0), gold(prizes[3] or 0))
+    end
+    local okC, ev = pcall(function() return GuildOS.Calendar and GuildOS.Calendar:NextEvent() end)
+    if okC and ev and ev.title then
+        out[#out + 1] = string.format("Next guild event: %s. Open the Calendar tab to sign up.", ev.title)
+    end
+    return out
 end
 
 function AFK:RefreshWeek()
@@ -311,20 +659,23 @@ function AFK:RefreshWeek()
 
     -- Bounty Board
     local close = boardClose(t)
-    local b = {}
     if t < close then
-        b[1] = string.format("Closes in |cffe0b450%s|r (Sunday 8 PM ET)", dur(close - t))
+        f.board[1]:SetText(string.format("Closes in |cffe0b450%s|r (Sunday 8 PM ET)", dur(close - t)))
     else
-        b[1] = "Closed for this week. New bounties go up Monday."
+        f.board[1]:SetText("Closed for this week. New bounties go up Monday.")
     end
-    local ok, mine = pcall(function() return E and E.WeekTickets and E:WeekTickets()[me] end)
-    if ok and mine and (mine.n or 0) > 0 then
-        b[2] = string.format("Your clears: |cffe0b450%d|r  -  points: |cffe0b450%d|r", mine.n, mine.pts or 0)
+    local okT, all = pcall(function() return E and E.WeekTickets and E:WeekTickets() or {} end)
+    local mine = okT and all and all[me]
+    local topN = 0
+    if okT and all then for _, v in pairs(all) do if (v.n or 0) > topN then topN = v.n end end end
+    if mine and (mine.n or 0) > 0 then
+        f.board[2]:SetText(string.format("Your clears: |cffe0b450%d|r  -  points: |cffe0b450%d|r", mine.n, mine.pts or 0))
+        f.clearsBar.on = true
+        f.clearsBar.bar:Set(mine.n / math.max(topN, mine.n), string.format("Your clears %d  (top Outlaw %d)", mine.n, topN))
     else
-        b[2] = "No clears from you yet this week. Do a Bounty Board dungeon with 3+ Outlaws."
+        f.board[2]:SetText("No clears from you yet this week. Do a Bounty Board dungeon with 3+ Outlaws.")
+        f.clearsBar.on = false
     end
-    b[3] = ""
-    for i = 1, #f.board do f.board[i]:SetText(b[i] or "") end
 
     -- Raffle
     local r = {}
@@ -335,6 +686,7 @@ function AFK:RefreshWeek()
         local okP, e, tt = pcall(function() return E:ParseRaffle(raf.text) end)
         if okP and e then entries, total = e, tt or 0 end
     end
+    f.drawBar.on = false
     if okR and raf and raf.winners and #raf.winners > 0 then
         r[#r + 1] = "Drawn! Winners:"
         local words = { "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th" }
@@ -345,7 +697,10 @@ function AFK:RefreshWeek()
         if #raf.winners > 3 then r[#r + 1] = string.format("and %d more", #raf.winners - 3) end
     else
         if t < drawAt then
-            r[#r + 1] = string.format("Draw in |cffe0b450%s|r (Sunday 8:30 PM ET)", dur(drawAt - t))
+            r[#r + 1] = "Drawn Sunday 8:30 PM ET"
+            local span = 6 * 86400 + 20 * 3600 + 30 * 60   -- Monday 00:00 ET to the draw
+            f.drawBar.on = true
+            f.drawBar.bar:Set(1 - (drawAt - t) / span, "Draw in " .. dur(drawAt - t))
         else
             r[#r + 1] = "Waiting for the draw."
         end
@@ -359,72 +714,150 @@ function AFK:RefreshWeek()
     end
     if total > 0 then r[#r + 1] = string.format("%d entries from %d Outlaws", total, #entries) end
     for i = 1, #f.raffle do f.raffle[i]:SetText(r[i] or "") end
-    -- Lay the left column out: each non-empty line under the last, with a little room between sections.
-    local y = 40
-    for _, it in ipairs(f.leftItems) do
-        local fs = it.fs
-        local txt = fs:GetText()
-        if txt and txt ~= "" then
-            if it.kind == "title" and y > 41 then y = y + 10 end
-            fs:ClearAllPoints()
-            fs:SetPoint("TOPLEFT", 12, -y)
-            fs:Show()
-            y = y + math.ceil(fs:GetStringHeight() or 14) + (it.kind == "title" and 6 or 4)
+
+    -- Next guild event
+    local okE, ev = pcall(function() return GuildOS.Calendar and GuildOS.Calendar:NextEvent() end)
+    if okE and ev and ev.when then
+        f.event[1]:SetText(string.format("|cffe0b450%s|r", tostring(ev.title or "Guild event")))
+        if ev.when > t then
+            f.event[2]:SetText(string.format("%s  -  in %s", (date("%a %b %d, %I:%M %p", ev.when):gsub(" 0(%d:)", " %1")), dur(ev.when - t)))
         else
-            fs:Hide()
+            f.event[2]:SetText("Under way now")
         end
+    else
+        f.event[1]:SetText("|cff9a8a6aNothing scheduled yet. Officers post events on the Calendar tab.|r")
+        f.event[2]:SetText("")
     end
 
-    -- Online count
-    local okO, tot, on = pcall(GetNumGuildMembers)
-    if okO and on then f.online:SetText(string.format("%d Outlaws online", on)) else f.online:SetText("") end
+    -- Lay the left column out: each visible item under the last, with a little room between sections.
+    local y = 40
+    for _, it in ipairs(f.leftItems) do
+        local obj = it.bar and it.bar or it.fs
+        local vis
+        if it.bar then vis = it.on else local txt = obj:GetText(); vis = txt and txt ~= "" end
+        if vis then
+            if it.kind == "title" and y > 41 then y = y + 10 end
+            obj:ClearAllPoints()
+            obj:SetPoint("TOPLEFT", 12, -y)
+            obj:Show()
+            local h = it.bar and it.bar:GetHeight() or math.ceil(obj:GetStringHeight() or 14)
+            y = y + h + (it.kind == "title" and 6 or 4)
+        else
+            obj:Hide()
+        end
+    end
 end
+
+local function isNight()
+    local h = tonumber(date("%H")) or 12
+    return h >= 23 or h < 6
+end
+
+local DRIFT = { { 0, 0 }, { 6, -4 }, { -6, 4 }, { 4, 6 }, { -4, -6 } }
 
 local function tick(f)
     local t = time()
     f.clock:SetText((date("%I:%M %p", t):gsub("^0", "")))
-    f.away:SetText(string.format("%s  -  AFK for %s", date("%A, %B %d", t), dur(GetTime() - (AFK.since or GetTime()))))
+    local away = GetTime() - (AFK.since or GetTime())
+    f.away:SetText(string.format("%s  -  AFK for %s", date("%A, %B %d", t), dur(away)))
+    -- Dim late at night and after a long AFK, and nudge the picture a few pixels every minute so it does not burn in.
+    local D = db()
+    local dim = not (D and D.noAFKDim) and (f.nightPreview or isNight() or away > DIM_AFTER)
+    f.dimTarget = dim and DIM_ALPHA or 1
+    local step = dim and (math.floor(away / 60) % #DRIFT) + 1 or 1
+    if f.driftStep ~= step then
+        f.driftStep = step
+        f.body:ClearAllPoints()
+        f.body:SetPoint("CENTER", DRIFT[step][1], DRIFT[step][2])
+    end
 end
 
 ----------------------------------------------------------------------
 -- Show / hide
 ----------------------------------------------------------------------
-function AFK:Show(test)
+function AFK:Show(test, opts)
     local D = db()
     if D and D.noAFKScreen and not test then return end
     if InCombatLockdown and InCombatLockdown() then return end
     local f = self.frame or build()
     self.frame = f
-    if f:IsShown() then return end
+    if f:IsShown() then
+        if f.closing then f.closing = nil; f.fade = 1 end   -- you went AFK again while it was closing
+        return
+    end
     f.test = test and true or nil
+    f.nightPreview = (test and opts and opts.night) and true or nil
     self.since = GetTime()
+    self.sinceT = now()
+    self.inboxOpen = nil
+    f.inboxView:Hide()
     -- Answering in the chat box can clear AFK; the screen stays up for a while after you send.
     if not self.hooked and GuildOS.GuildChat and hooksecurefunc then
         self.hooked = true
         pcall(hooksecurefunc, GuildOS.GuildChat, "Send", function() AFK.chatUntil = GetTime() + 900 end)
     end
-    local w = UIParent:GetWidth() or 1920
-    f.body:SetScale(math.min(1, (w - 40) / 1272))
+    pcall(function() if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() end end)
+    local w, h = UIParent:GetWidth() or 1920, UIParent:GetHeight() or 1080
+    f.body:SetScale(math.min(1, (w - 40) / BODY_W, (h - 30) / BODY_H))
+    f.body:SetAlpha(1)
+    f.driftStep = nil
     f.me:SetText(string.format("%s  -  %s", UnitName("player") or "", GetGuildInfo and (select(2, GetGuildInfo("player")) or "") or ""))
-    self:RefreshChat(); self:RefreshNews(); self:RefreshWeek()
+    self:RefreshChat(); self:RefreshNews(); self:RefreshWeek(); self:RefreshOnline(); self:RefreshInbox()
+    local tipList, tipAt = tips(), 1
+    f.tip:SetText("|cffe0b450TIP|r  " .. (tipList[1] or ""))
     tick(f)
-    local acc, slow = 0, 0
+    if f.nightPreview then f.body:SetAlpha(DIM_ALPHA) end
+    local acc, slow, tipT = 0, 0, 0
     f:SetScript("OnUpdate", function(self_, dt)
-        acc = acc + dt; slow = slow + dt
-        if acc >= 1 then acc = 0; tick(self_); AFK:RefreshWeek() end
-        if slow >= 20 then slow = 0; AFK:RefreshNews() end
+        -- Fade in and out.
+        if self_.fade then
+            local a = self_:GetAlpha() + self_.fade * dt / 0.3
+            if self_.fade < 0 and a <= 0 then
+                self_.fade, self_.closing = nil, nil
+                self_:Hide()
+                return
+            end
+            if self_.fade > 0 and a >= 1 then a = 1; self_.fade = nil end
+            self_:SetAlpha(math.max(0, math.min(1, a)))
+        end
+        -- Ease the dimming.
+        local cur, tgt = self_.body:GetAlpha(), self_.dimTarget or 1
+        if math.abs(cur - tgt) > 0.01 then self_.body:SetAlpha(cur + (tgt - cur) * math.min(1, dt * 2)) end
+        acc = acc + dt; slow = slow + dt; tipT = tipT + dt
+        if acc >= 1 then acc = 0; tick(self_); AFK:RefreshWeek(); AFK:RefreshInbox() end
+        if slow >= 20 then slow = 0; AFK:RefreshNews(); AFK:RefreshOnline() end
+        if tipT >= 9 then
+            tipT = 0
+            tipList = tips()
+            tipAt = tipAt % math.max(1, #tipList) + 1
+            self_.tip:SetText("|cffe0b450TIP|r  " .. (tipList[tipAt] or ""))
+        end
     end)
+    f:SetAlpha(0)
+    f.fade, f.closing = 1, nil
     f:Show()
     f:Raise()
 end
 
-function AFK:Hide()
-    if self.frame and self.frame:IsShown() then self.frame:Hide() end
+-- Close it (fading out, unless `instant`).
+function AFK:Hide(instant)
+    local f = self.frame
+    if not f or not f:IsShown() then return end
+    if instant then
+        f.fade, f.closing = nil, nil
+        f:SetAlpha(1)
+        f:Hide()
+        return
+    end
+    if f.closing then return end
+    f.closing, f.fade = true, -1
 end
 
 -- You came back: close it and, if the game still has you marked AFK, clear that too.
 function AFK:Dismiss()
-    local test = self.frame and self.frame.test
+    local f = self.frame
+    if not f or f.closing then return end
+    local test = f.test
     self:Hide()
     if not test and UnitIsAFK and UnitIsAFK("player") and SendChatMessage then
         pcall(SendChatMessage, "", "AFK")
@@ -445,9 +878,11 @@ ev:SetScript("OnEvent", function(_, event, unit)
             and GetTime() >= (AFK.chatUntil or 0) then
             AFK:Hide()
         end
-    elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_STARTED_MOVING" then
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        if AFK.frame and AFK.frame:IsShown() and not AFK.frame.test then AFK:Hide(true) end
+    elseif event == "PLAYER_STARTED_MOVING" then
         if AFK.frame and AFK.frame:IsShown() and not AFK.frame.test then AFK:Hide() end
     elseif event == "PLAYER_ENTERING_WORLD" then
-        if AFK.frame and AFK.frame:IsShown() then AFK:Hide() end
+        if AFK.frame and AFK.frame:IsShown() then AFK:Hide(true) end
     end
 end)
