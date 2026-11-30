@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.42.21
+
+### Tests (Inner Circle > Toolkit)
+- The Test functions section moved out of Settings into a new Toolkit > Tests tab (officers only). Settings keeps a short note with an Open Tests button.
+- It now holds all of our tests: AFK screen (day and night), raffle draw popup, Matriarch's entrance, login banner, Mentions alert, the raid tools (Consumable Check, Roll Popup, Wishlist Council, Roll Tracker, Loot Frame, Raid Status, Attendance Export), and the checks (Self-test, Probe the client, Style preview, Chat Lookup history fetch). Each has a one-line description.
+
 ## 1.42.20
 
 ### Chat Lookup

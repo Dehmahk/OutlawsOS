@@ -22,6 +22,7 @@ local SUBS = {
     { key = "bounty",   label = L["Bounty history"] },
     { key = "health",   label = L["Health"] },
     { key = "chat",     label = L["Chat Lookup"] },   -- officers, Co-GM and Guild Master only
+    { key = "tests",    label = L["Tests"] },         -- officers only
 }
 
 local function TK() return GuildOS.Toolkit end
@@ -737,8 +738,150 @@ function GuildOS:CreateToolkitPanel(parent)
         end
     end
 
+    ------------------------------------------------------------------
+    -- Tests: every "show me how it looks" hook in one place. Nothing here is sent to raid or guild chat.
+    ------------------------------------------------------------------
+    local function testGroups()
+        local groups = {}
+        local ui = {
+            title = L["Screens and alerts"],
+            { L["AFK screen"], L["Shows the AFK screen with sample data."], function()
+                if GuildOS.AFKScreen then GuildOS.AFKScreen:Show(true) end
+            end },
+            { L["AFK screen (night)"], L["The same screen in its night mode."], function()
+                if GuildOS.AFKScreen then GuildOS.AFKScreen:Show(true, { night = true }) end
+            end },
+            { L["Raffle draw popup"], L["Plays the raffle draw reveal with sample winners."], function()
+                if GuildOS.RaffleDraw then GuildOS.RaffleDraw:Test() end
+            end },
+            { L["Matriarch's entrance"], L["Plays the guild entrance on your screen."], function()
+                if GuildOS.EKO then GuildOS.EKO:Entrance(true) end
+            end },
+            { L["Login banner"], L["Shows the login banner."], function()
+                if GuildOS.EKO then GuildOS.EKO:ShowBanner() end
+            end },
+            { L["Mentions alert"], L["Shows the alert you get when someone says your name."], function()
+                if GuildOS.Mentions then GuildOS.Mentions:TestAlert() end
+            end },
+        }
+        groups[#groups + 1] = ui
+
+        local raid = { title = L["Raid tools"] }
+        if GuildOS.ConsumableChecker then
+            raid[#raid + 1] = { L["Consumable Check"], L["Scans your current raid for missing consumables."], function()
+                local results = GuildOS.ConsumableChecker:CheckRaid()
+                if results then
+                    GuildOS:Print(L["Consumable Check Test: "] .. GuildOS.ConsumableChecker:GetMissingCount(results) .. L[" players missing buffs."])
+                    GuildOS:Print(L["Use |cffFFD700/guildos consreport|r to see details in raid chat."])
+                else
+                    GuildOS:Print(L["Consumable check returned no results (not in a raid?)."])
+                end
+            end }
+        end
+        local LM = GuildOS.LootMaster
+        if LM then
+            raid[#raid + 1] = { L["Roll Popup"], L["Shows the raider roll popup with a sample item."], function()
+                LM.testMode = true
+                LM:ShowRollPopup("|cffff8000|Hitem:32837::::::::70:::::|h[Warglaive of Azzinoth]|h|r", 15, 32837)
+                GuildOS:Print(L["Test roll popup shown (15s timer). Try MS/OS/Pass buttons."])
+            end }
+            raid[#raid + 1] = { L["Wishlist Council"], L["Shows the ML council result frame with sample data."], function()
+                LM.testMode = true
+                local link = "|cffff8000|Hitem:32837::::::::70:::::|h[Warglaive of Azzinoth]|h|r"
+                local fakeWinner = { name = GuildOS.Compat.PlayerName(), class = select(2, UnitClass("player")), wishlistType = "wishlist", order = 1 }
+                local fakeCandidates = {
+                    fakeWinner,
+                    { name = "TestPlayer", class = "WARRIOR", wishlistType = "wishlist", order = 2 },
+                    { name = "AnotherOne", class = "MAGE", wishlistType = "wishlist", order = 3 },
+                }
+                LM.activeLoot = { link = link, slot = nil, itemId = 32837 }
+                LM:ShowCouncilResultFrame(fakeWinner, link, nil, fakeCandidates)
+                GuildOS:Print(L["Test council frame shown. Award button won't work (no loot slot)."])
+            end }
+            raid[#raid + 1] = { L["Roll Tracker"], L["Shows the ML roll tracker with sample roll data."], function()
+                LM.testMode = true
+                LM.activeLoot = {
+                    link = "|cffa335ee|Hitem:30110::::::::70:::::|h[Tsunami Talisman]|h|r",
+                    slot = nil, itemId = 30110, startTime = GetServerTime(), endTime = GetServerTime() + 30,
+                }
+                LM.rolls = {
+                    ["TestWarrior-Realm"] = { name = "TestWarrior", class = "WARRIOR", rollType = "MS", roll = 87, prioOrder = 1 },
+                    ["TestMage-Realm"] = { name = "TestMage", class = "MAGE", rollType = "MS", roll = 54, wishlist = { order = 2 } },
+                    ["TestPriest-Realm"] = { name = "TestPriest", class = "PRIEST", rollType = "OS", roll = 92 },
+                    ["TestRogue-Realm"] = { name = "TestRogue", class = "ROGUE", rollType = "PASS", roll = 0 },
+                }
+                LM:ShowRollFrame()
+                GuildOS:Print(L["Test roll tracker shown with sample rolls."])
+            end }
+            raid[#raid + 1] = { L["Loot Frame"], L["Opens the ML loot frame with sample items."], function()
+                LM.testMode = true
+                LM:ShowLootFrame({
+                    { slot = 1, link = "|cffa335ee|Hitem:30110::::::::70:::::|h[Tsunami Talisman]|h|r",   name = "Tsunami Talisman",    quality = 4 },
+                    { slot = 2, link = "|cffff8000|Hitem:32837::::::::70:::::|h[Warglaive of Azzinoth]|h|r", name = "Warglaive of Azzinoth", quality = 5 },
+                    { slot = 3, link = "|cffa335ee|Hitem:30019::::::::70:::::|h[Ring of Endless Coils]|h|r", name = "Ring of Endless Coils", quality = 4 },
+                })
+                GuildOS:Print(L["Test loot frame shown with 3 sample items."])
+            end }
+        end
+        raid[#raid + 1] = { L["Raid Status"], L["Shows current raid tracking status and session count."], function()
+            local RT = GuildOS.RaidTracker
+            if not RT then return GuildOS:Print(L["|cffFF4444Raid Tracker module is disabled.|r"]) end
+            GuildOS:Print(string.format(L["Raid Tracker: %d sessions recorded. Currently %s."], RT:GetTotalSessions(),
+                RT.trackingActive and "|cff00ff00" .. L["tracking"] .. "|r" or "|cffFF4444" .. L["not tracking"] .. "|r"))
+            if RT.currentRaid then GuildOS:Print(L["Active raid: "] .. (RT.currentRaid.name or L["Unknown"])) end
+        end }
+        raid[#raid + 1] = { L["Attendance Export"], L["Opens the attendance export window."], function()
+            local RT = GuildOS.RaidTracker
+            if not RT then return GuildOS:Print(L["|cffFF4444Raid Tracker module is disabled.|r"]) end
+            local json, err = RT:ExportForTMB()
+            if json then
+                GuildOS:ShowExportPopup(L["Attendance Export"], json)
+            else
+                GuildOS:Print(L["|cffFF4444Export failed:|r "] .. (err or L["No attendance data"]))
+            end
+        end }
+        groups[#groups + 1] = raid
+
+        local diag = { title = L["Checks"] }
+        diag[#diag + 1] = { L["Self-test"], L["Runs OutlawOS's own checks and prints the result."], function()
+            if GuildOS.SelfTest then GuildOS.SelfTest:Run() end
+        end }
+        diag[#diag + 1] = { L["Probe the client"], L["Reports what this game client supports."], function()
+            if GuildOS.Probe then GuildOS.Probe:Run() end
+        end }
+        diag[#diag + 1] = { L["Style preview"], L["Shows the addon's colours and controls."], function()
+            if GuildOS.Style then GuildOS.Style:ShowPreview() end
+        end }
+        if GuildOS.ChatLookup then
+            diag[#diag + 1] = { L["Chat Lookup history"], L["Pulls older guild chat from the server and reports how far back it goes."], function()
+                GuildOS.ChatLookup:Backfill(function(added, oldest)
+                    GuildOS:Print(string.format(L["Chat Lookup: pulled %d older guild chat lines from the server, back to %s."],
+                        added or 0, oldest and date("%b %d", oldest) or "?"))
+                end, false)
+            end }
+        end
+        groups[#groups + 1] = diag
+        return groups
+    end
+
+    local function paintTests()
+        if not GuildOS:IsOfficer() then
+            empty(L["Officers only"], L["The tests are for officers."])
+            return
+        end
+        line(L["Simulate features to preview how they work. No data is sent to raid or guild chat."])
+        for _, g in ipairs(testGroups()) do
+            head(g.title)
+            for _, t in ipairs(g) do
+                toolbar({ { text = t[1], fn = function() GuildOS:SafeCall(t[3]) end } })
+                y = y - GAP + 2
+                line(t[2])
+            end
+        end
+    end
+
     local PAINTERS = { promote = paintPromote, inactive = paintInactive, dates = paintDates, lotw = paintLotw,
-        bounty = paintBounty, health = paintHealth, chat = paintChat }
+        bounty = paintBounty, health = paintHealth, chat = paintChat, tests = paintTests }
 
     -- The tabs in view: Chat Lookup only for the ranks that may use it.
     local function flowTabs()
@@ -747,7 +890,7 @@ function GuildOS:CreateToolkitPanel(parent)
         for _, t in ipairs(SUBS) do
             local btn = subTabs[t.key]
             if btn then
-                if t.key == "chat" and not allowed then btn:Hide() else btn:Show(); list[#list + 1] = btn end
+                if (t.key == "chat" and not allowed) or (t.key == "tests" and not GuildOS:IsOfficer()) then btn:Hide() else btn:Show(); list[#list + 1] = btn end
             end
         end
         UI:FlowBar(bar, list, { gap = 4, rowGap = 4, rowH = TAB_H })
@@ -772,6 +915,7 @@ function GuildOS:CreateToolkitPanel(parent)
         local known = false
         for _, t in ipairs(SUBS) do known = known or t.key == key end
         if key == "chat" and not (GuildOS.ChatLookup and GuildOS.ChatLookup:CanUse()) then known = false end
+        if key == "tests" and not GuildOS:IsOfficer() then known = false end
         parent.activeSub = known and key or "promote"
         for k, btn in pairs(subTabs) do btn:SetActive(k == parent.activeSub) end
         scroll:SetVerticalScroll(0)

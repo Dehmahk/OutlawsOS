@@ -1715,83 +1715,10 @@ PAGES.data = function(F, isOfficer)
 
     if isOfficer then
         F:Section(L["Test functions"])
-        F:Note(L["Simulate features to preview how they work. No data is sent to raid or guild chat."], { gap = 6 })
-        -- Consumable Check: TBC content, only where the checker exists (ADR-0014).
-        if GuildOS.ConsumableChecker then
-            F:Action(L["Test Consumable Check"], L["Scans your current raid for missing consumables"], function()
-                local results = GuildOS.ConsumableChecker:CheckRaid()
-                if results then
-                    local missing = GuildOS.ConsumableChecker:GetMissingCount(results)
-                    GuildOS:Print(L["Consumable Check Test: "] .. missing .. L[" players missing buffs."])
-                    GuildOS:Print(L["Use |cffFFD700/guildos consreport|r to see details in raid chat."])
-                else
-                    GuildOS:Print(L["Consumable check returned no results (not in a raid?)."])
-                end
-            end)
-        end
-        -- The Loot Master's tests: only where it exists, never on retail (ADR-0026).
-        local LM = GuildOS.LootMaster
-        if LM then
-            F:Action(L["Test Roll Popup"], L["Shows the raider roll popup with a sample item"], function()
-                LM.testMode = true
-                LM:ShowRollPopup("|cffff8000|Hitem:32837::::::::70:::::|h[Warglaive of Azzinoth]|h|r", 15, 32837)
-                GuildOS:Print(L["Test roll popup shown (15s timer). Try MS/OS/Pass buttons."])
-            end)
-            F:Action(L["Test Wishlist Council"], L["Shows the ML council result frame with sample data"], function()
-                LM.testMode = true
-                local link = "|cffff8000|Hitem:32837::::::::70:::::|h[Warglaive of Azzinoth]|h|r"
-                local fakeWinner = { name = GuildOS.Compat.PlayerName(), class = select(2, UnitClass("player")), wishlistType = "wishlist", order = 1 }
-                local fakeCandidates = {
-                    fakeWinner,
-                    { name = "TestPlayer", class = "WARRIOR", wishlistType = "wishlist", order = 2 },
-                    { name = "AnotherOne", class = "MAGE", wishlistType = "wishlist", order = 3 },
-                }
-                LM.activeLoot = { link = link, slot = nil, itemId = 32837 }
-                LM:ShowCouncilResultFrame(fakeWinner, link, nil, fakeCandidates)
-                GuildOS:Print(L["Test council frame shown. Award button won't work (no loot slot)."])
-            end)
-            F:Action(L["Test Roll Tracker"], L["Shows the ML roll tracker with sample roll data"], function()
-                LM.testMode = true
-                LM.activeLoot = {
-                    link = "|cffa335ee|Hitem:30110::::::::70:::::|h[Tsunami Talisman]|h|r",
-                    slot = nil, itemId = 30110, startTime = GetServerTime(), endTime = GetServerTime() + 30,
-                }
-                LM.rolls = {
-                    ["TestWarrior-Realm"] = { name = "TestWarrior", class = "WARRIOR", rollType = "MS", roll = 87, prioOrder = 1 },
-                    ["TestMage-Realm"] = { name = "TestMage", class = "MAGE", rollType = "MS", roll = 54, wishlist = { order = 2 } },
-                    ["TestPriest-Realm"] = { name = "TestPriest", class = "PRIEST", rollType = "OS", roll = 92 },
-                    ["TestRogue-Realm"] = { name = "TestRogue", class = "ROGUE", rollType = "PASS", roll = 0 },
-                }
-                LM:ShowRollFrame()
-                GuildOS:Print(L["Test roll tracker shown with sample rolls."])
-            end)
-            F:Action(L["Test Loot Frame"], L["Opens the ML loot frame with sample items"], function()
-                LM.testMode = true
-                LM:ShowLootFrame({
-                    { slot = 1, link = "|cffa335ee|Hitem:30110::::::::70:::::|h[Tsunami Talisman]|h|r",   name = "Tsunami Talisman",    quality = 4 },
-                    { slot = 2, link = "|cffff8000|Hitem:32837::::::::70:::::|h[Warglaive of Azzinoth]|h|r", name = "Warglaive of Azzinoth", quality = 5 },
-                    { slot = 3, link = "|cffa335ee|Hitem:30019::::::::70:::::|h[Ring of Endless Coils]|h|r", name = "Ring of Endless Coils", quality = 4 },
-                })
-                GuildOS:Print(L["Test loot frame shown with 3 sample items."])
-            end)
-        end
-        F:Action(L["Test Raid Status"], L["Shows current raid tracking status and session count"], function()
-            local RT = GuildOS.RaidTracker
-            if not RT then return GuildOS:Print(L["|cffFF4444Raid Tracker module is disabled.|r"]) end
-            GuildOS:Print(string.format(L["Raid Tracker: %d sessions recorded. Currently %s."], RT:GetTotalSessions(),
-                RT.trackingActive and "|cff00ff00" .. L["tracking"] .. "|r" or "|cffFF4444" .. L["not tracking"] .. "|r"))
-            if RT.currentRaid then GuildOS:Print(L["Active raid: "] .. (RT.currentRaid.name or L["Unknown"])) end
-        end)
-        F:Action(L["Test Attendance Export"], L["Opens the attendance export window"], function()
-            local RT = GuildOS.RaidTracker
-            if not RT then return GuildOS:Print(L["|cffFF4444Raid Tracker module is disabled.|r"]) end
-            local json, err = RT:ExportForTMB()
-            if json then
-                GuildOS:ShowExportPopup(L["Attendance Export"], json)
-            else
-                GuildOS:Print(L["|cffFF4444Export failed:|r "] .. (err or L["No attendance data"]))
-            end
-        end)
+        F:Note(L["All the tests now live in Toolkit > Tests."], { gap = 6 })
+        F:Buttons({ { L["Open Tests"], function()
+            if UI.OpenWindow then UI:OpenWindow("management", "tk:tests") end
+        end, w = 140 } }, { gap = 6 })
     end
 
     F:Section(L["About"])
