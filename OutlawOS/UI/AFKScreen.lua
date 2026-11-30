@@ -174,13 +174,28 @@ local function build()
     f.raffle = lines(left, 8, 146, 18, 12)
     for _, fs in ipairs(f.board) do fs:SetWordWrap(true) end
     for _, fs in ipairs(f.raffle) do fs:SetWordWrap(true) end
+    left:EnableMouse(true)
+    right:EnableMouse(true)
 
-    f.chat = lines(mid, CHAT_SHOWN, 40, 20, 12)
+    -- The guild chat is the real feed (the Now tab's), with its history and a box to answer in.
+    mid:EnableMouse(true)   -- a click on the panel is not a click to leave
+    local holder = CreateFrame("Frame", nil, mid)
+    holder:SetPoint("TOPLEFT", 10, -36)
+    holder:SetPoint("BOTTOMRIGHT", -10, 8)
+    local okFeed, feedRefresh = false, nil
+    if GuildOS.CreateGuildChatFeed then
+        okFeed, feedRefresh = pcall(GuildOS.CreateGuildChatFeed, GuildOS, holder)
+    end
+    if okFeed and type(feedRefresh) == "function" then
+        f.chatRefresh = feedRefresh
+    else
+        f.chat = lines(mid, CHAT_SHOWN, 40, 20, 12)   -- the plain read-only lines
+    end
     f.news = lines(right, NEWS_SHOWN, 40, 20, 12)
     f.online = UI:CreateText(body, "", 12, C.textSoft.r, C.textSoft.g, C.textSoft.b)
     f.online:SetPoint("BOTTOM", mid, "TOP", 0, 6)
 
-    f.hint = UI:CreateText(body, "Click, press a key or move to come back  -  /eko afkscreen to turn this off", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
+    f.hint = UI:CreateText(body, "Type in the chat box to reply. Click outside the panels, press a key or move to come back  -  /eko afkscreen turns this off", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
     f.hint:SetPoint("BOTTOM", 0, 0)
 
     f:SetScript("OnMouseDown", function() AFK:Dismiss() end)
@@ -198,6 +213,11 @@ end
 function AFK:RefreshChat()
     local f = self.frame
     if not f then return end
+    if f.chatRefresh then
+        local ok = pcall(f.chatRefresh)
+        if ok then return end
+    end
+    if not f.chat then return end
     local first = math.max(1, #chat - CHAT_SHOWN + 1)
     local i = 1
     for n = first, #chat do
@@ -320,6 +340,11 @@ function AFK:Show(test)
     if f:IsShown() then return end
     f.test = test and true or nil
     self.since = GetTime()
+    -- Answering in the chat box can clear AFK; the screen stays up for a while after you send.
+    if not self.hooked and GuildOS.GuildChat and hooksecurefunc then
+        self.hooked = true
+        pcall(hooksecurefunc, GuildOS.GuildChat, "Send", function() AFK.chatUntil = GetTime() + 900 end)
+    end
     local w = UIParent:GetWidth() or 1920
     f.body:SetScale(math.min(1, (w - 40) / 1212))
     f.me:SetText(string.format("%s  -  %s", UnitName("player") or "", GetGuildInfo and (select(2, GetGuildInfo("player")) or "") or ""))
@@ -358,7 +383,8 @@ ev:SetScript("OnEvent", function(_, event, unit)
         if unit ~= "player" then return end
         if UnitIsAFK and UnitIsAFK("player") then
             AFK:Show()
-        elseif AFK.frame and AFK.frame:IsShown() and not AFK.frame.test then
+        elseif AFK.frame and AFK.frame:IsShown() and not AFK.frame.test
+            and GetTime() >= (AFK.chatUntil or 0) then
             AFK:Hide()
         end
     elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_STARTED_MOVING" then

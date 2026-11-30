@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42.10
+
+### AFK screen
+- The guild chat on the AFK screen is now the real, live guild chat feed: the history you missed, the channel tabs, and a box to type a reply and send it, without leaving the screen. Replying can clear your AFK, so the screen stays up for a while after you send. Click outside the panels, press a key or move to leave.
+
 ## 1.42.9
 
 ### AFK screen
