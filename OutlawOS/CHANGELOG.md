@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42.30
+
+### Raid sign-up
+- Right-click a name in the sign-up list to open their member card. It opens in front of the sign-up window. Hovering a row now says so.
+
 ## 1.42.29
 
 ### Raid sign-up

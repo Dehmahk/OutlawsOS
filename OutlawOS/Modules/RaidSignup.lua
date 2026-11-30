@@ -776,9 +776,21 @@ local function row(f, i)
         GameTooltip:Show()
     end)
     r.noteBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    r:RegisterForClicks("LeftButtonUp")
-    r:SetScript("OnClick", function(s)
-        if not RS:CanManage() or not s.entry then return end
+    r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    r:SetScript("OnClick", function(s, button)
+        if not s.entry then return end
+        -- Right-click opens their member card.
+        if button == "RightButton" then
+            local rec = GuildOS.GetMemberRecord and GuildOS:GetMemberRecord(s.entry.name)
+            if rec and GuildOS.ShowMemberDetail then
+                GuildOS:ShowMemberDetail(rec)
+                if GuildOS.DetailFrame then GuildOS.DetailFrame:SetFrameStrata("FULLSCREEN_DIALOG"); GuildOS.DetailFrame:Raise() end
+            else
+                GuildOS:Print(s.entry.name .. " is not on the guild roster, so there is no card to show.")
+            end
+            return
+        end
+        if not RS:CanManage() then return end
         f.selected[s.entry.name] = (not f.selected[s.entry.name]) or nil
         RS:Refresh()
     end)
@@ -803,7 +815,9 @@ local function row(f, i)
         end
         local n = GuildOS:IsOfficer() and RS:Notes()[e.name]
         if n then GameTooltip:AddLine(" "); GameTooltip:AddLine("Officer note: " .. n, 0.9, 0.7, 0.3, true) end
-        if RS:CanManage() then GameTooltip:AddLine(" "); GameTooltip:AddLine("Click to pick for a core", 0.6, 0.6, 0.6) end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Right-click for their card", 0.6, 0.6, 0.6)
+        if RS:CanManage() then GameTooltip:AddLine("Click to pick for a core", 0.6, 0.6, 0.6) end
         GameTooltip:Show()
     end)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
