@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42.12
+
+### AFK screen
+- Print Screen takes its screenshot without closing the AFK screen.
+
 ## 1.42.11
 
 ### AFK screen

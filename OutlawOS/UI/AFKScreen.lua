@@ -219,8 +219,10 @@ local function build()
     f.hint:SetPoint("BOTTOM", 0, 0)
 
     f:SetScript("OnMouseDown", function() AFK:Dismiss() end)
-    f:SetScript("OnKeyDown", function(self)
+    f:SetScript("OnKeyDown", function(self, key)
+        -- Every key still reaches the game, so Print Screen takes its screenshot; it just does not close the screen.
         if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(true) end
+        if key == "PRINTSCREEN" then return end
         AFK:Dismiss()
     end)
     f:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
