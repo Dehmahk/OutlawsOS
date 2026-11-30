@@ -143,7 +143,7 @@ local function build()
     f:Hide()
 
     local body = CreateFrame("Frame", nil, f)
-    body:SetSize(1252, 640)
+    body:SetSize(1272, 640)
     body:SetPoint("CENTER", 0, 0)
     f.body = body
 
@@ -166,7 +166,7 @@ local function build()
     left:SetPoint("BOTTOMLEFT", 0, 20)
     local mid = panel(body, "GUILD CHAT", 520, PANEL_H)
     mid:SetPoint("BOTTOM", 0, 20)
-    local right = panel(body, "GUILD NEWS", 340, PANEL_H)
+    local right = panel(body, "GUILD NEWS", 360, PANEL_H)
     right:SetPoint("BOTTOMRIGHT", 0, 20)
 
     -- Left: Bounty Board and raffle. The lines flow one under the other, so a line that wraps pushes the
@@ -210,7 +210,7 @@ local function build()
     for i = 1, NEWS_SHOWN do
         f.news[i]:ClearAllPoints()
         f.news[i]:SetPoint("TOPLEFT", 12, -(40 + (i - 1) * 20))
-        f.news[i]:SetPoint("RIGHT", right, "RIGHT", -56, 0)
+        f.news[i]:SetPoint("RIGHT", right, "RIGHT", -44, 0)
         local ag = UI:CreateText(right, "", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
         ag:SetPoint("TOPRIGHT", right, "TOPRIGHT", -12, -(41 + (i - 1) * 20))
         ag:SetJustifyH("RIGHT")
@@ -399,7 +399,7 @@ function AFK:Show(test)
         pcall(hooksecurefunc, GuildOS.GuildChat, "Send", function() AFK.chatUntil = GetTime() + 900 end)
     end
     local w = UIParent:GetWidth() or 1920
-    f.body:SetScale(math.min(1, (w - 40) / 1252))
+    f.body:SetScale(math.min(1, (w - 40) / 1272))
     f.me:SetText(string.format("%s  -  %s", UnitName("player") or "", GetGuildInfo and (select(2, GetGuildInfo("player")) or "") or ""))
     self:RefreshChat(); self:RefreshNews(); self:RefreshWeek()
     tick(f)

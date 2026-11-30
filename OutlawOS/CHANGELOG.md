@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42.14
+
+### AFK screen
+- The guild news panel is wider again so long names like "Moltencore Flameheart promoted to Outlaw" fit without being cut off.
+
 ## 1.42.13
 
 ### AFK screen
