@@ -26,7 +26,7 @@ local function playSound(kit, fallback)
     if id then pcall(PlaySound, id) end
 end
 
--- The drum roll: the file is 4.2s and already turned down (-9 dB) so it is not loud. It starts a beat
+-- The drum roll: the file is 4.2s and already turned down (-3 dB) so it is not loud. It starts a beat
 -- after the draw opens so it ends about when the winning ticket lands.
 local DRUMROLL = "Interface\\AddOns\\OutlawOS\\Media\\Sounds\\drumroll.mp3"
 local function playDrumroll()

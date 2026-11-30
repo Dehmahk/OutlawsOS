@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42.8
+
+### Raffle
+- The drum roll is louder: it is now turned down 3 dB from the original instead of 9 dB.
+
 ## 1.42.7
 
 ### Recruit Scanner
