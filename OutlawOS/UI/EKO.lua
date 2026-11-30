@@ -2111,7 +2111,7 @@ function EKO:SetShared(kind, data, priority)
 end
 
 -- Strikes stay with officers: other members' clients drop them.
-local OFFICER_ONLY = { strikes = true }
+local OFFICER_ONLY = { strikes = true, raidnotes = true }
 
 if GuildOS.SyncService then
     GuildOS.SyncService.GUILD_ONLY_DOMAINS.ekomisc = true

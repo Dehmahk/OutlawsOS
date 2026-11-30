@@ -56,6 +56,7 @@ local function clean(e, name)
     local out = { name = name, rev = rev }
     if e.removed then out.removed = true; return out end
     out.role = (e.role == "tank" or e.role == "healer" or e.role == "mdps" or e.role == "rdps") and e.role or "rdps"
+    out.role2 = (e.role2 == "tank" or e.role2 == "healer" or e.role2 == "mdps" or e.role2 == "rdps") and e.role2 ~= out.role and e.role2 or nil
     out.class = type(e.class) == "string" and e.class:sub(1, 16):upper() or nil
     out.spec = type(e.spec) == "string" and e.spec:gsub("[|%c]", ""):sub(1, 20) or ""
     out.note = type(e.note) == "string" and e.note:gsub("[|%c]", ""):sub(1, 60) or ""
@@ -145,7 +146,7 @@ end
 function RS:Save(f)
     local cls, level, ilvl = self:Me()
     local e = clean({
-        rev = now(), role = f.role, class = cls, spec = f.specBox and f.specBox:GetText() or "",
+        rev = now(), role = f.role, role2 = f.role2, class = cls, spec = f.specBox and f.specBox:GetText() or "",
         note = f.noteBox and f.noteBox:GetText() or "", days = f.days or 0, times = f.times or 0,
         ilvl = ilvl, level = level,
     }, short(UnitName("player")))
@@ -170,6 +171,7 @@ function RS:CopyText()
     local CM = GuildOS.CoreManager
     for _, e in ipairs(self:List()) do
         local role = CM and CM.ROLE_LABELS and CM.ROLE_LABELS[e.role] or e.role
+        if e.role2 and CM and CM.ROLE_LABELS then role = role .. " (or " .. CM.ROLE_LABELS[e.role2] .. ")" end
         local cls = e.class and ((e.class:sub(1, 1) .. e.class:sub(2):lower())) or "?"
         lines[#lines + 1] = string.format("%s - %s%s - %s - %s - %s%s%s", e.name, cls,
             (e.spec ~= "" and (" " .. e.spec) or ""), role, self:DaysText(e.days), self:TimesText(e.times),
@@ -178,6 +180,97 @@ function RS:CopyText()
     local best = self:BestDays(3)
     if best ~= "" then lines[#lines + 1] = "Best days: " .. best end
     return table.concat(lines, "\n")
+end
+
+
+----------------------------------------------------------------------
+-- Online, attendance and officer notes (read-side helpers)
+----------------------------------------------------------------------
+local onlineCache, onlineAt = {}, 0
+function RS:OnlineSet()
+    local t = GetTime and GetTime() or 0
+    if t - onlineAt < 15 and next(onlineCache) then return onlineCache end
+    onlineAt = t
+    onlineCache = {}
+    for i = 1, GetNumGuildMembers() or 0 do
+        local name, _, _, _, _, _, _, _, isOnline = GetGuildRosterInfo(i)
+        if name and isOnline then onlineCache[short(name)] = true end
+    end
+    return onlineCache
+end
+
+local function keyOf(name)
+    local ok, key = pcall(function()
+        return GuildOS:RealmBound() and GuildOS:KeyOfRosterName(name) or GuildOS:GetPlayerKey(name)
+    end)
+    return ok and key or nil
+end
+RS.KeyOf = keyOf
+
+-- What the raid attendance system knows about a character: the share of guild raids they were in, how many,
+-- how many of the latest raids they missed in a row, and whether they were in the most recent guild raid.
+-- Nil when they have no raid on record.
+function RS:Attendance(name, lastSession)
+    local RT = GuildOS.RaidTracker
+    local key = keyOf(name)
+    if not (RT and key and GuildOS.db and GuildOS.db.raidTracker) then return nil end
+    local ok, out = pcall(function()
+        local att = RT:GetAttendance(key)
+        if not att or (att.raids or 0) == 0 then return nil end
+        local r = { pct = RT:GetAttendancePercent(key), raids = att.raids, last = att.lastRaid or 0,
+                    missed = RT:GetMissedStreak(key, nil, 5) }
+        if lastSession then r.inLast = lastSession.players and lastSession.players[key] and true or false end
+        return r
+    end)
+    return ok and out or nil
+end
+
+function RS:LastRaid()
+    local RT = GuildOS.RaidTracker
+    if not (RT and GuildOS.db and GuildOS.db.raidTracker) then return nil end
+    local ok, list = pcall(function() return RT:GetRecentSessions(1, false, true) end)
+    local s = ok and list and list[1]
+    return s and s.data or nil
+end
+
+-- Officers' private notes on sign-ups: shared between officers only, as the strikes are.
+local function EKOmod() return GuildOS.EKO end
+function RS:Notes()
+    if not GuildOS:IsOfficer() then return {} end
+    local E = EKOmod()
+    local db = E and E.DB and E:DB()
+    local rec = db and db.shared and db.shared.raidnotes
+    return rec and rec.data or {}
+end
+function RS:SetNote(name, text)
+    local E = EKOmod()
+    if not (E and E.SetShared and GuildOS:IsOfficer()) then return false end
+    local map = {}
+    for k, v in pairs(self:Notes()) do map[k] = v end
+    text = tostring(text or ""):gsub("[|%c]", " "):sub(1, 120)
+    map[name] = (text ~= "" and text) or nil
+    return E:SetShared("raidnotes", map)
+end
+
+function RS:CanManage()
+    local CM = GuildOS.CoreManager
+    return GuildOS:IsOfficer() or (CM and CM.IsRaidLeader and CM:IsRaidLeader()) or false
+end
+
+-- Put these sign-ups on a core's roster. Returns how many went on.
+function RS:AddToCore(names, coreName)
+    local CM = GuildOS.CoreManager
+    if not (CM and CM.AddToRoster and self:CanManage()) then return 0 end
+    local s, n = store() or {}, 0
+    for _, name in ipairs(names) do
+        local e = s[name]
+        local key = keyOf(name)
+        if e and not e.removed and key then
+            local ok = CM:AddToRoster(key, { name = e.name, class = e.class or "WARRIOR", role = e.role, note = "From the raid sign-up" }, coreName)
+            if ok then n = n + 1 end
+        end
+    end
+    return n
 end
 
 ----------------------------------------------------------------------
@@ -261,6 +354,23 @@ ev:SetScript("OnEvent", function()
             publish("ask", { since = newest }, "NORMAL")
         end)
     end)
+    -- Once a week, a nudge in chat for anyone who has not signed up, or whose sign-up has gone stale.
+    C_Timer.After(55, function()
+        GuildOS:SafeCall(function()
+            local db = GuildOS.db
+            if not db or not IsInGuild() then return end
+            if (db.raidSignupRemindedAt or 0) > now() - 7 * 86400 then return end
+            local mine = RS:Mine()
+            if not mine then
+                GuildOS:Print("Raid sign-ups are open. Type /outlawos raidsignup to tell us your role, days and times.")
+            elseif mine.rev < now() - 21 * 86400 then
+                GuildOS:Print("Your raid sign-up is a few weeks old. Type /outlawos raidsignup to check your days and times.")
+            else
+                return
+            end
+            db.raidSignupRemindedAt = now()
+        end)
+    end)
     -- Send this character's own entry again, so the ones who were offline when it was made get it.
     C_Timer.After(75 + math.random() * 40, function()
         GuildOS:SafeCall(function()
@@ -273,7 +383,7 @@ end)
 ----------------------------------------------------------------------
 -- The window
 ----------------------------------------------------------------------
-local FRAME_W, FRAME_H = 600, 660
+local FRAME_W, FRAME_H = 660, 780
 local ROW_H = 20
 
 local function toggle(parent, label, w, onClick)
@@ -316,6 +426,12 @@ local function edit(parent, w, maxLetters)
     return box
 end
 
+-- Columns of the list: key, heading, x, width.
+local COLS = {
+    { "name", "NAME", 14, 94 }, { "class", "CLASS / SPEC", 112, 116 }, { "role", "ROLE", 232, 96 },
+    { "days", "DAYS", 332, 126 }, { "time", "TIME", 462, 76 }, { "att", "ATT", 542, 40 }, { "ilvl", "ILVL", 586, 32 },
+}
+
 local function build()
     local UI = GuildOS.UI
     local f = CreateFrame("Frame", "GuildOSRaidSignupFrame", UIParent, "BackdropTemplate")
@@ -332,6 +448,7 @@ local function build()
     UI:StylePopup(f)
     f:Hide()
     table.insert(UISpecialFrames, "GuildOSRaidSignupFrame")
+    f.selected, f.sortKey, f.sortDesc = {}, "name", false
 
     local title = UI:CreateTitle(f, "Sign up for raids", 14)
     title:SetPoint("TOPLEFT", 12, -9)
@@ -353,81 +470,92 @@ local function build()
 
     f.intro = label("One list for the whole guild until the raid cores have leaders. Tell us when you can raid.", 12, -40)
     f.intro:SetWidth(FRAME_W - 24); f.intro:SetJustifyH("LEFT")
+    f.me = label("", 12, -58)
 
-    -- Who you are on this character.
-    f.me = label("", 12, -60)
-
-    -- Role
-    label("Role", 12, -86)
-    f.roleBtns = {}
+    -- Role, and a second role you could cover
     local CM = GuildOS.CoreManager
     local _, cls = UnitClass("player")
     local roles = CM and CM:RolesFor(cls) or { "mdps" }
     if #roles == 0 then roles = { "mdps" } end
-    local x = 90
+    label("Role", 12, -84)
+    f.roleBtns, f.role2Btns = {}, {}
+    local x = 100
     for _, role in ipairs(roles) do
         local b = toggle(f, CM and CM.ROLE_LABELS[role] or role, 80, function()
             f.role = role
+            if f.role2 == role then f.role2 = nil end
             RS:Refresh()
         end)
-        b:SetPoint("TOPLEFT", x, -83)
+        b:SetPoint("TOPLEFT", x, -81)
         f.roleBtns[role] = b
         x = x + 86
     end
+    f.role2Lbl = label("Can also play", 12, -112)
+    x = 100
+    for _, role in ipairs(roles) do
+        local b = toggle(f, CM and CM.ROLE_LABELS[role] or role, 80, function()
+            f.role2 = (f.role2 == role) and nil or role
+            RS:Refresh()
+        end)
+        b:SetPoint("TOPLEFT", x, -109)
+        f.role2Btns[role] = b
+        x = x + 86
+    end
+    f.role2Hint = label("Optional. A role you could cover if the group needs it.", 100 + #roles * 86, -112)
+    f.role2Hint:SetTextColor(C.textSoft.r, C.textSoft.g, C.textSoft.b)
 
     -- Spec and gear
-    label("Spec", 12, -114)
+    label("Spec", 12, -142)
     f.specBox = edit(f, 170, 20)
-    f.specBox:SetPoint("TOPLEFT", 90, -110)
-    f.gear = label("", 280, -114)
+    f.specBox:SetPoint("TOPLEFT", 100, -138)
+    f.gear = label("", 290, -142)
 
     -- Days
-    label("Days", 12, -144)
+    label("Days", 12, -172)
     f.dayBtns = {}
     for i, d in ipairs(RS.DAYS) do
-        local b = toggle(f, d, 56, function()
+        local b = toggle(f, d, 58, function()
             f.days = RS:HasBit(f.days or 0, i) and (f.days - 2 ^ (i - 1)) or ((f.days or 0) + 2 ^ (i - 1))
             RS:Refresh()
         end)
-        b:SetPoint("TOPLEFT", 90 + (i - 1) * 62, -141)
+        b:SetPoint("TOPLEFT", 100 + (i - 1) * 64, -169)
         f.dayBtns[i] = b
     end
-    local allDays = toggle(f, "Every day", 80, function()
+    f.allDays = toggle(f, "Every day", 80, function()
         f.days = (f.days == 127) and 0 or 127
         RS:Refresh()
     end)
-    allDays:SetPoint("TOPLEFT", 90, -166)
-    f.allDays = allDays
+    f.allDays:SetPoint("TOPLEFT", 100, -194)
 
     -- Times
-    label("Time (ET)", 12, -196)
+    label("Time (ET)", 12, -224)
     f.timeBtns = {}
-    local tx = 90
+    local tx = 100
     for i, t in ipairs(RS.TIMES) do
-        local b = toggle(f, t, 100, function()
+        local b = toggle(f, t, 104, function()
             f.times = RS:HasBit(f.times or 0, i) and (f.times - 2 ^ (i - 1)) or ((f.times or 0) + 2 ^ (i - 1))
             RS:Refresh()
         end)
-        b:SetPoint("TOPLEFT", tx, -193)
+        b:SetPoint("TOPLEFT", tx, -221)
         f.timeBtns[i] = b
-        tx = tx + 106
+        tx = tx + 110
     end
-    f.timeHint = label("Morning is before noon, afternoon noon to 5, evening 5 to 10, late night after 10.", 90, -218)
+    f.timeHint = label("Morning is before noon, afternoon noon to 5, evening 5 to 10, late night after 10.", 100, -246)
     f.timeHint:SetTextColor(C.textSoft.r, C.textSoft.g, C.textSoft.b)
 
     -- Notes
-    label("Notes", 12, -246)
-    f.noteBox = edit(f, FRAME_W - 110, 60)
-    f.noteBox:SetPoint("TOPLEFT", 90, -242)
+    label("Notes", 12, -274)
+    f.noteBox = edit(f, FRAME_W - 120, 60)
+    f.noteBox:SetPoint("TOPLEFT", 100, -270)
 
     -- Save
     f.save = UI:CreateButton(f, "Save my sign-up", 140, 26)
-    f.save:SetPoint("TOPLEFT", 90, -274)
+    f.save:SetPoint("TOPLEFT", 100, -302)
     if UI.SetButtonVariant then UI:SetButtonVariant(f.save, "primary") end
     f.save:SetScript("OnClick", function()
         if (f.days or 0) == 0 or (f.times or 0) == 0 then
             f.status:SetText("Pick at least one day and one time first.")
-            f.status:SetTextColor(C.warn and C.warn.r or 1, C.warn and C.warn.g or 0.6, C.warn and C.warn.b or 0.3)
+            f.status:SetTextColor(C.warn.r, C.warn.g, C.warn.b)
             return
         end
         if RS:Save(f) then
@@ -449,24 +577,60 @@ local function build()
 
     -- Summary
     local sep = UI:CreateSeparator(f)
-    sep:SetPoint("TOPLEFT", 2, -312)
-    sep:SetPoint("TOPRIGHT", -2, -312)
-    f.sumTitle = label("WHO IS SIGNED UP", 12, -320)
+    sep:SetPoint("TOPLEFT", 2, -340)
+    sep:SetPoint("TOPRIGHT", -2, -340)
+    f.sumTitle = label("WHO IS SIGNED UP", 12, -348)
     f.sumTitle:SetTextColor(C.gold.r, C.gold.g, C.gold.b)
-    f.sum1 = label("", 12, -338)
-    f.sum2 = label("", 12, -354)
+    f.sum1 = label("", 12, -366)
+    f.sum2 = label("", 12, -382)
     f.sum1:SetTextColor(C.text.r, C.text.g, C.text.b)
     f.sum2:SetTextColor(C.text.r, C.text.g, C.text.b)
 
-    -- Column heads
-    local heads = { { "NAME", 12 }, { "CLASS / SPEC", 112 }, { "ROLE", 252 }, { "DAYS", 312 }, { "TIME", 462 }, { "ILVL", 548 } }
-    for _, h in ipairs(heads) do
-        local fs = label(h[1], h[2], -376)
-        fs:SetTextColor(C.textSoft.r, C.textSoft.g, C.textSoft.b)
+    -- Filters: role, then day
+    label("Show role", 12, -406)
+    f.fRoleBtns = {}
+    local fx = 100
+    local all = toggle(f, "All", 44, function() f.fRole = nil; RS:Refresh() end)
+    all:SetPoint("TOPLEFT", fx, -403); f.fRoleBtns.all = all; fx = fx + 50
+    for _, role in ipairs(RS.ROLE_ORDER) do
+        local b = toggle(f, CM and CM.ROLE_LABELS[role] or role, 62, function()
+            f.fRole = (f.fRole == role) and nil or role
+            RS:Refresh()
+        end)
+        b:SetPoint("TOPLEFT", fx, -403); f.fRoleBtns[role] = b; fx = fx + 68
+    end
+    label("Free on", 12, -430)
+    f.fDayBtns = {}
+    local anyDay = toggle(f, "Any", 44, function() f.fDay = nil; RS:Refresh() end)
+    anyDay:SetPoint("TOPLEFT", 100, -427); f.fDayBtns.any = anyDay
+    for i, d in ipairs(RS.DAYS) do
+        local b = toggle(f, d, 46, function()
+            f.fDay = (f.fDay == i) and nil or i
+            RS:Refresh()
+        end)
+        b:SetPoint("TOPLEFT", 150 + (i - 1) * 52, -427)
+        f.fDayBtns[i] = b
+    end
+
+    -- Column heads (click to sort)
+    f.heads = {}
+    for _, c in ipairs(COLS) do
+        local h = CreateFrame("Button", nil, f)
+        h:SetSize(c[4], 16)
+        h:SetPoint("TOPLEFT", c[3], -456)
+        h.fs = h:CreateFontString(nil, "OVERLAY")
+        GuildOS:ApplyFont(h.fs, 10)
+        h.fs:SetPoint("LEFT")
+        h.key, h.text = c[1], c[2]
+        h:SetScript("OnClick", function()
+            if f.sortKey == c[1] then f.sortDesc = not f.sortDesc else f.sortKey, f.sortDesc = c[1], (c[1] == "att" or c[1] == "ilvl") end
+            RS:Refresh()
+        end)
+        f.heads[#f.heads + 1] = h
     end
 
     local scroll = CreateFrame("ScrollFrame", "GuildOSRaidSignupScroll", f, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 8, -392)
+    scroll:SetPoint("TOPLEFT", 8, -474)
     scroll:SetPoint("BOTTOMRIGHT", -26, 44)
     UI:SkinScrollBar(scroll, "GuildOSRaidSignupScroll")
     local content = CreateFrame("Frame", nil, scroll)
@@ -477,13 +641,25 @@ local function build()
     f.content = content
     f.rows = {}
 
-    f.copy = UI:CreateButton(f, "Copy list", 100, 24)
+    f.copy = UI:CreateButton(f, "Copy list", 90, 24)
     f.copy:SetPoint("BOTTOMLEFT", 12, 12)
     f.copy:SetScript("OnClick", function()
         if GuildOS.EKO and GuildOS.EKO.TextPopup then
             GuildOS.EKO:TextPopup("Raid sign-ups", "Select all and copy to paste into Discord.", RS:CopyText())
         end
     end)
+    -- For officers and raid leaders: pick people in the list, then put them on a core.
+    f.selAll = UI:CreateButton(f, "Select shown", 100, 24)
+    f.selAll:SetPoint("LEFT", f.copy, "RIGHT", 8, 0)
+    f.selAll:SetScript("OnClick", function()
+        local anyOff = false
+        for _, e in ipairs(f.shown or {}) do if not f.selected[e.name] then anyOff = true end end
+        for _, e in ipairs(f.shown or {}) do f.selected[e.name] = anyOff or nil end
+        RS:Refresh()
+    end)
+    f.toCore = UI:CreateButton(f, "Add selected to core", 150, 24)
+    f.toCore:SetPoint("LEFT", f.selAll, "RIGHT", 8, 0)
+    f.toCore:SetScript("OnClick", function() RS:PickCore(f) end)
     f.count = f:CreateFontString(nil, "OVERLAY")
     GuildOS:ApplyFont(f.count, 10)
     f.count:SetPoint("BOTTOMRIGHT", -14, 18)
@@ -491,35 +667,141 @@ local function build()
     return f
 end
 
+-- A small list of the cores to put the picked people on.
+function RS:PickCore(f)
+    local names = {}
+    for n, on in pairs(f.selected) do if on then names[#names + 1] = n end end
+    table.sort(names)
+    local CM = GuildOS.CoreManager
+    if #names == 0 then
+        f.status:SetText("Click names in the list first.")
+        f.status:SetTextColor(C.warn.r, C.warn.g, C.warn.b)
+        return
+    end
+    local cores = CM and CM:GetSortedNames() or {}
+    if #cores == 0 then
+        f.status:SetText("There are no cores yet. Raid leaders add them under Raids > Cores.")
+        f.status:SetTextColor(C.warn.r, C.warn.g, C.warn.b)
+        return
+    end
+    local UI = GuildOS.UI
+    local p = self.picker
+    if not p then
+        p = CreateFrame("Frame", "GuildOSRaidSignupCorePick", UIParent, "BackdropTemplate")
+        p:SetFrameStrata("TOOLTIP")
+        UI:StylePopup(p)
+        p:EnableMouse(true)
+        p.title = UI:CreateTitle(p, "Add to which core?", 12)
+        p.title:SetPoint("TOPLEFT", 10, -8)
+        p.btns = {}
+        table.insert(UISpecialFrames, "GuildOSRaidSignupCorePick")
+        self.picker = p
+    end
+    p:SetSize(220, 40 + #cores * 28 + 30)
+    p:ClearAllPoints()
+    p:SetPoint("BOTTOMLEFT", f.toCore, "TOPLEFT", 0, 6)
+    for i, core in ipairs(cores) do
+        local b = p.btns[i]
+        if not b then
+            b = UI:CreateButton(p, "", 200, 24)
+            p.btns[i] = b
+        end
+        b:SetPoint("TOPLEFT", 10, -30 - (i - 1) * 28)
+        if b.label then b.label:SetText(core) end
+        b:SetScript("OnClick", function()
+            local n = RS:AddToCore(names, core)
+            p:Hide()
+            f.selected = {}
+            f.status:SetText(string.format("Put %d on %s. Review it under Raids > Cores.", n, core))
+            f.status:SetTextColor(C.ok.r, C.ok.g, C.ok.b)
+            RS:Refresh()
+        end)
+        b:Show()
+    end
+    for i = #cores + 1, #p.btns do p.btns[i]:Hide() end
+    local close = p.closeBtn
+    if not close then
+        close = UI:CreateButton(p, "Cancel", 100, 22)
+        p.closeBtn = close
+        close:SetScript("OnClick", function() p:Hide() end)
+    end
+    close:ClearAllPoints()
+    close:SetPoint("BOTTOMRIGHT", -10, 8)
+    p:Show(); p:Raise()
+end
+
 local function row(f, i)
     local r = f.rows[i]
     if r then return r end
-    r = CreateFrame("Frame", nil, f.content)
+    r = CreateFrame("Button", nil, f.content)
     r:SetHeight(ROW_H)
     r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
     r:SetPoint("TOPRIGHT", 0, -(i - 1) * ROW_H)
-    r:EnableMouse(true)
     local function cell(x, w, just)
         local fs = r:CreateFontString(nil, "OVERLAY")
         GuildOS:ApplyFont(fs, 10)
-        fs:SetPoint("LEFT", x, 0)
+        fs:SetPoint("LEFT", x - 6, 0)
         fs:SetWidth(w)
         fs:SetJustifyH(just or "LEFT")
         fs:SetWordWrap(false)
         return fs
     end
-    r.name, r.cls, r.role = cell(4, 98), cell(104, 140), cell(244, 56)
-    r.days, r.times, r.ilvl = cell(304, 146), cell(454, 84), cell(540, 32, "RIGHT")
+    r.name, r.cls, r.role = cell(COLS[1][3], COLS[1][4]), cell(COLS[2][3], COLS[2][4]), cell(COLS[3][3], COLS[3][4])
+    r.days, r.times = cell(COLS[4][3], COLS[4][4]), cell(COLS[5][3], COLS[5][4])
+    r.att, r.ilvl = cell(COLS[6][3], COLS[6][4]), cell(COLS[7][3], COLS[7][4], "RIGHT")
+    r.dot = r:CreateTexture(nil, "OVERLAY")
+    r.dot:SetSize(6, 6)
+    r.dot:SetPoint("LEFT", 2, 0)
+    r.dot:SetColorTexture(0.35, 0.87, 0.4, 1)
     r.bg = r:CreateTexture(nil, "BACKGROUND")
     r.bg:SetAllPoints()
-    r.bg:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.03 or 0)
+    r.noteBtn = CreateFrame("Button", nil, r)
+    r.noteBtn:SetSize(22, ROW_H)
+    r.noteBtn:SetPoint("RIGHT", -2, 0)
+    r.noteBtn.fs = r.noteBtn:CreateFontString(nil, "OVERLAY")
+    GuildOS:ApplyFont(r.noteBtn.fs, 10)
+    r.noteBtn.fs:SetPoint("CENTER")
+    r.noteBtn:SetScript("OnClick", function()
+        local e = r.entry
+        if not (e and GuildOS.EKO and GuildOS.EKO.TextPopup) then return end
+        GuildOS.EKO:TextPopup("Officer note: " .. e.name, "Only officers see this. Leave it empty to remove it.", RS:Notes()[e.name] or "",
+            function(text) RS:SetNote(e.name, text) end)
+    end)
+    r.noteBtn:SetScript("OnEnter", function(s)
+        GameTooltip:SetOwner(s, "ANCHOR_LEFT")
+        GameTooltip:AddLine("Officer note", 1, 1, 1)
+        GameTooltip:AddLine("Click to add or edit. Only officers see it.", 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+    end)
+    r.noteBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    r:RegisterForClicks("LeftButtonUp")
+    r:SetScript("OnClick", function(s)
+        if not RS:CanManage() or not s.entry then return end
+        f.selected[s.entry.name] = (not f.selected[s.entry.name]) or nil
+        RS:Refresh()
+    end)
     r:SetScript("OnEnter", function(s)
         local e = s.entry
         if not e then return end
         GameTooltip:SetOwner(s, "ANCHOR_CURSOR")
         GameTooltip:AddLine(e.name, 1, 1, 1)
         GameTooltip:AddLine(string.format("Level %d  |  Signed up %s", e.level or 0, date("%b %d", e.rev)), 0.7, 0.7, 0.7)
+        local CM = GuildOS.CoreManager
+        if e.role2 and CM then GameTooltip:AddLine("Can also play " .. (CM.ROLE_LABELS[e.role2] or e.role2), 0.8, 0.8, 0.8) end
         if e.note ~= "" then GameTooltip:AddLine(e.note, 1, 0.9, 0.6, true) end
+        local a = s.attInfo
+        if a then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(string.format("Raid attendance: %d%% over %d raids", a.pct or 0, a.raids or 0), 0.8, 0.8, 0.8)
+            if (a.missed or 0) > 0 then GameTooltip:AddLine(string.format("Missed the last %d in a row", a.missed), 0.91, 0.6, 0.35) end
+            if a.last and a.last > 0 then GameTooltip:AddLine("Last raid: " .. date("%b %d", a.last), 0.7, 0.7, 0.7) end
+            if a.inLast ~= nil then
+                GameTooltip:AddLine(a.inLast and "Was in the latest guild raid" or "Was not in the latest guild raid", a.inLast and 0.49 or 0.91, a.inLast and 0.85 or 0.6, a.inLast and 0.56 or 0.35)
+            end
+        end
+        local n = GuildOS:IsOfficer() and RS:Notes()[e.name]
+        if n then GameTooltip:AddLine(" "); GameTooltip:AddLine("Officer note: " .. n, 0.9, 0.7, 0.3, true) end
+        if RS:CanManage() then GameTooltip:AddLine(" "); GameTooltip:AddLine("Click to pick for a core", 0.6, 0.6, 0.6) end
         GameTooltip:Show()
     end)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -527,11 +809,22 @@ local function row(f, i)
     return r
 end
 
+local ROLE_RANK = { tank = 1, healer = 2, mdps = 3, rdps = 4 }
+
 function RS:Refresh()
     local f = self.frame
     if not f then return end
+    local CM = GuildOS.CoreManager
+    local manage, officer = self:CanManage(), GuildOS:IsOfficer()
+
     -- The form
     for role, b in pairs(f.roleBtns) do b:SetOn(f.role == role) end
+    local any2 = false
+    for role, b in pairs(f.role2Btns) do
+        if role == f.role then b:Hide() else b:Show(); any2 = true end
+        b:SetOn(f.role2 == role)
+    end
+    f.role2Lbl:SetShown(any2); f.role2Hint:SetShown(any2)
     for i, b in ipairs(f.dayBtns) do b:SetOn(self:HasBit(f.days or 0, i)) end
     for i, b in ipairs(f.timeBtns) do b:SetOn(self:HasBit(f.times or 0, i)) end
     f.allDays:SetOn((f.days or 0) == 127)
@@ -543,7 +836,6 @@ function RS:Refresh()
 
     -- The summary
     local days, roles, total = self:Summary()
-    local CM = GuildOS.CoreManager
     local bits = {}
     for _, r in ipairs(self.ROLE_ORDER) do
         bits[#bits + 1] = string.format("%s %d", CM and CM.ROLE_LABELS[r] or r, roles[r] or 0)
@@ -554,27 +846,90 @@ function RS:Refresh()
     for i = 1, 7 do perDay[#perDay + 1] = string.format("%s %d", self.DAYS[i], days[i]) end
     f.sum2:SetText((best ~= "" and ("Best days: " .. best .. "   |   ") or "") .. table.concat(perDay, "  "))
 
-    -- The list
-    local list = self:List()
-    for i, e in ipairs(list) do
+    -- Filters
+    f.fRoleBtns.all:SetOn(f.fRole == nil)
+    for _, r in ipairs(self.ROLE_ORDER) do f.fRoleBtns[r]:SetOn(f.fRole == r) end
+    f.fDayBtns.any:SetOn(f.fDay == nil)
+    for i = 1, 7 do f.fDayBtns[i]:SetOn(f.fDay == i) end
+
+    -- The list: filtered, with attendance worked out once per row, then sorted
+    local online = self:OnlineSet()
+    local lastRaid = self:LastRaid()
+    local shown = {}
+    for _, e in ipairs(self:List()) do
+        if (not f.fRole or e.role == f.fRole or e.role2 == f.fRole) and (not f.fDay or self:HasBit(e.days, f.fDay)) then
+            shown[#shown + 1] = e
+        end
+    end
+    local att = {}
+    for _, e in ipairs(shown) do att[e.name] = self:Attendance(e.name, lastRaid) or false end
+    local key, desc = f.sortKey, f.sortDesc
+    local function val(e)
+        if key == "name" then return e.name:lower()
+        elseif key == "class" then return (e.class or "") .. (e.spec or "")
+        elseif key == "role" then return ROLE_RANK[e.role] or 9
+        elseif key == "days" then local n = 0 for i = 1, 7 do if self:HasBit(e.days, i) then n = n + 1 end end return n
+        elseif key == "time" then local n = 0 for i = 1, 4 do if self:HasBit(e.times, i) then n = n + 1 end end return n
+        elseif key == "att" then return att[e.name] and att[e.name].pct or -1
+        elseif key == "ilvl" then return e.ilvl or 0 end
+        return e.name:lower()
+    end
+    table.sort(shown, function(a, b)
+        local va, vb = val(a), val(b)
+        if va ~= vb then if desc then return va > vb end return va < vb end
+        return a.name < b.name
+    end)
+    f.shown = shown
+    for _, h in ipairs(f.heads) do
+        local on = h.key == key
+        h.fs:SetText(h.text .. (on and (desc and " v" or " ^") or ""))
+        if on then h.fs:SetTextColor(C.gold.r, C.gold.g, C.gold.b) else h.fs:SetTextColor(C.textSoft.r, C.textSoft.g, C.textSoft.b) end
+    end
+
+    local notes = officer and self:Notes() or {}
+    for i, e in ipairs(shown) do
         local r = row(f, i)
-        r.entry = e
+        r.entry, r.attInfo = e, att[e.name] or nil
         local cr, cg, cb = 0.8, 0.8, 0.8
         if e.class and GuildOS.GetClassColor then cr, cg, cb = GuildOS:GetClassColor(e.class) end
+        r.dot:SetShown(online[e.name] and true or false)
         r.name:SetText(e.name); r.name:SetTextColor(cr, cg, cb)
         r.cls:SetText(((e.class and (e.class:sub(1, 1) .. e.class:sub(2):lower())) or "?") .. (e.spec ~= "" and (" " .. e.spec) or ""))
         r.cls:SetTextColor(C.text.r, C.text.g, C.text.b)
         local rc = CM and CM.ROLE_COLORS and CM.ROLE_COLORS[e.role]
-        r.role:SetText(CM and CM.ROLE_LABELS[e.role] or e.role)
+        local rtext = CM and CM.ROLE_LABELS[e.role] or e.role
+        if e.role2 and CM then rtext = rtext .. " +" .. (CM.ROLE_LABELS[e.role2] or ""):sub(1, 4) end
+        r.role:SetText(rtext)
         if rc then r.role:SetTextColor(rc.r, rc.g, rc.b) end
         r.days:SetText(self:DaysText(e.days)); r.days:SetTextColor(C.text.r, C.text.g, C.text.b)
         r.times:SetText(self:TimesText(e.times)); r.times:SetTextColor(C.text.r, C.text.g, C.text.b)
+        local a = att[e.name]
+        if a then
+            r.att:SetText((a.pct or 0) .. "%")
+            local c = (a.pct or 0) >= 75 and C.ok or ((a.pct or 0) >= 50 and C.gold or C.warn)
+            r.att:SetTextColor(c.r, c.g, c.b)
+        else
+            r.att:SetText("-"); r.att:SetTextColor(C.textSoft.r, C.textSoft.g, C.textSoft.b)
+        end
         r.ilvl:SetText(e.ilvl > 0 and tostring(e.ilvl) or "-"); r.ilvl:SetTextColor(C.textSoft.r, C.textSoft.g, C.textSoft.b)
+        r.bg:SetColorTexture(1, 1, 1, f.selected[e.name] and 0.16 or (i % 2 == 0 and 0.03 or 0))
+        r.noteBtn:SetShown(officer)
+        if officer then
+            r.noteBtn.fs:SetText(notes[e.name] and "N" or "+")
+            local nc = notes[e.name] and C.gold or C.textSoft
+            r.noteBtn.fs:SetTextColor(nc.r, nc.g, nc.b)
+        end
         r:Show()
     end
-    for i = #list + 1, #f.rows do f.rows[i]:Hide(); f.rows[i].entry = nil end
-    f.content:SetHeight(math.max(1, #list * ROW_H))
-    f.count:SetText(#list == 0 and "Nobody has signed up yet." or "")
+    for i = #shown + 1, #f.rows do f.rows[i]:Hide(); f.rows[i].entry = nil end
+    f.content:SetHeight(math.max(1, #shown * ROW_H))
+    f.selAll:SetShown(manage); f.toCore:SetShown(manage)
+    local picked = 0
+    for _, on in pairs(f.selected) do if on then picked = picked + 1 end end
+    if f.toCore.label then f.toCore.label:SetText(picked > 0 and string.format("Add %d to core", picked) or "Add selected to core") end
+    if total == 0 then f.count:SetText("Nobody has signed up yet.")
+    elseif #shown ~= total then f.count:SetText(string.format("Showing %d of %d", #shown, total))
+    else f.count:SetText("") end
 end
 
 function GuildOS:ShowRaidSignupFrame()
@@ -585,16 +940,18 @@ function GuildOS:ShowRaidSignupFrame()
     local cls, _, _, spec = RS:Me()
     local CM = GuildOS.CoreManager
     if mine then
-        f.role, f.days, f.times = mine.role, mine.days, mine.times
+        f.role, f.role2, f.days, f.times = mine.role, mine.role2, mine.days, mine.times
         f.specBox:SetText(mine.spec or ""); f.noteBox:SetText(mine.note or "")
     else
         local roles = CM and CM:RolesFor(cls) or {}
         f.role = (CM and CM:DefaultRole(cls)) or roles[1] or "mdps"
         if not (CM and CM.CLASS_ROLES[cls] and CM.CLASS_ROLES[cls][f.role]) then f.role = roles[1] or f.role end
-        f.days, f.times = 0, 0
+        f.role2, f.days, f.times = nil, 0, 0
         f.specBox:SetText(spec or ""); f.noteBox:SetText("")
     end
+    f.selected, f.fRole, f.fDay = {}, nil, nil
     f.status:SetText("")
+    onlineAt = 0
     RS:Refresh()
     f:Show(); f:Raise()
 end

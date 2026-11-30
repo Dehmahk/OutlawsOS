@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.42.28
+
+### Raid sign-up
+- A second role: "Can also play" lets you name a role you could cover. It shows next to your role in the list (for example "Tank +Heal"), and the role filter counts it.
+- Sort and filter: click a column heading to sort (click again to reverse). Filter by role and by day.
+- A green dot beside the names of members who are online now.
+- Raid attendance, from the same records as the Raids tab: the ATT column shows each person's share of guild raids they were in. Hover for raids attended, how many of the latest raids they missed in a row, the date of their last raid, and whether they were in the most recent guild raid.
+- For officers and raid leaders: click names in the list to pick them, or Select shown for everyone listed, then Add selected to core to put them on a core's roster (with the role they signed up for). Review the roster under Raids > Cores.
+- Officer notes: officers get a + (N once there is a note) at the end of each row for a private note about that sign-up. Notes are shared between officers only, as strikes are.
+- Reminders: once a week, a chat line for anyone who has not signed up (or whose sign-up is over three weeks old) with the command to open the screen. The AFK screen's Guild news lists how many have signed up and the best days.
+
 ## 1.42.27
 
 ### Raid sign-up

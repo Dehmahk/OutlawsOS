@@ -460,6 +460,16 @@ function AFK:RefreshNews()
     local function push(ts, text) items[#items + 1] = { ts = ts or now(), text = text } end
     local cap = GuildOS.Client and GuildOS.Client.maxLevel or 60
 
+    -- How many have signed up for raids, and the days that suit most of them.
+    local RSg = GuildOS.RaidSignup
+    if RSg then
+        local okr, _, _, total = pcall(function() return RSg:Summary() end)
+        if okr and (total or 0) > 0 then
+            local best = RSg:BestDays(2)
+            push(now(), string.format("|cffe0b450Raid sign-ups|r: %d signed up%s", total, best ~= "" and (", best days " .. best) or ""))
+        end
+    end
+
     local RL = GuildOS.RosterLog
     local ok, events = pcall(function() return RL and RL:_Recent(nil, 80) or {} end)
     local promos = {}
