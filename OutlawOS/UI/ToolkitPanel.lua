@@ -637,6 +637,22 @@ function GuildOS:CreateToolkitPanel(parent)
         end
         local ui = ensureChatUI()
         line(L["Type a member's name to see everything they said in guild chat and when, with their rank, join date and strikes. Only officers, the Co-Guild Master and the Guild Master can see this. Your client keeps the log from the day it is installed, plus what Outlaw Messenger saved, so a line said while no officer was on is not here."])
+        toolbar({
+            { text = CL:IsBackfilling() and L["Fetching..."] or L["Fetch older chat"], fn = function()
+                CL:Backfill(function(added, oldest, reason)
+                    if reason == "locked" then GuildOS:Print(L["Chat is locked right now (combat or an encounter). Try again in a moment."])
+                    elseif reason == "unavailable" then GuildOS:Print(L["The server's guild chat is not available here."])
+                    else
+                        GuildOS:Print(string.format(L["Chat Lookup: pulled %d older guild chat lines from the server, back to %s."],
+                            added, oldest and date("%b %d", oldest) or "?"))
+                    end
+                    paint()
+                end, false, function() paint() end)
+                paint()
+            end, disabled = CL:IsBackfilling(),
+              tip = L["Asks the server for older guild chat and keeps it, so lines said while no officer was online are in the log."] },
+        })
+        line(CL:BackfillStatus())
         ui.name:ClearAllPoints(); ui.name:SetPoint("TOPLEFT", 0, -y); ui.name:Show()
         ui.go:ClearAllPoints(); ui.go:SetPoint("LEFT", ui.name, "RIGHT", 6, 0); ui.go:Show()
         local selected = chatState.selected

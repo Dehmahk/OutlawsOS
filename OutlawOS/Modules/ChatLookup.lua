@@ -64,13 +64,16 @@ function ChatLookup:DB()
     return d
 end
 
-function ChatLookup:Record(author, msg, ts)
+-- One line into a speaker's log, in time order, a repeat of a line already there dropped. Lines come in
+-- order as they are said; the server's older history (Backfill) is slotted in. True when it was added.
+function ChatLookup:Insert(author, ts, msg)
     local d = self:DB()
     local name = short(author)
-    if not d or not name or name == "" or unreadable(msg) then return end
+    ts = tonumber(ts)
+    if not d or not name or name == "" or not ts or unreadable(msg) then return false end
+    if ts < now() - self.KEEP_DAYS * DAY then return false end
     local text = clean(msg)
-    if text == "" then return end
-    ts = ts or now()
+    if text == "" then return false end
     local key = lc(name)
     local p = d.people[key]
     if not p then
@@ -78,15 +81,26 @@ function ChatLookup:Record(author, msg, ts)
         d.people[key] = p
     end
     local n = #p.t
-    if n > 0 and p.t[n] == ts and p.m[n] == text then return end
-    p.t[n + 1], p.m[n + 1] = ts, text
+    local pos = n + 1
+    while pos > 1 and p.t[pos - 1] > ts do pos = pos - 1 end
+    for i = math.max(1, pos - 6), math.min(n, pos + 5) do
+        if p.m[i] == text and math.abs(p.t[i] - ts) <= 5 then return false end
+    end
+    table.insert(p.t, pos, ts)
+    table.insert(p.m, pos, text)
     d.total = d.total + 1
+    self._cache = nil
     if n + 1 > self.PER_PLAYER then
         table.remove(p.t, 1)
         table.remove(p.m, 1)
         d.total = d.total - 1
+        if pos == 1 then return false end   -- older than everything kept: it was the one dropped
     end
-    self._cache = nil
+    return true
+end
+
+function ChatLookup:Record(author, msg, ts)
+    return self:Insert(author, ts or now(), msg)
 end
 
 -- Old lines go; past the total cap each speaker keeps their newest hundred.
@@ -131,9 +145,129 @@ function ChatLookup:Initialize()
             ChatLookup:Record(author, msg)
         end)
     end)
+    -- Older lines the server sent back for a Backfill.
+    local h = CreateFrame("Frame")
+    if GuildOS.Compat and GuildOS.Compat.RegisterEvent then
+        GuildOS.Compat.RegisterEvent(h, "CLUB_MESSAGE_HISTORY_RECEIVED", true)
+    end
+    h:SetScript("OnEvent", function()
+        local bf = ChatLookup.bf
+        if bf and bf.waiting then
+            GuildOS.Compat.After(0.3, function() if ChatLookup.bf == bf and bf.waiting then bf.waiting() end end)
+        end
+    end)
     if GuildOS.Compat and GuildOS.Compat.After then
         GuildOS.Compat.After(45, function() GuildOS:SafeCall(function() ChatLookup:Prune() end) end)
+        -- Once in a while, after login, an eligible client pulls the server's older guild chat, so what was
+        -- said while no officer was on is not lost.
+        GuildOS.Compat.After(80, function() GuildOS:SafeCall(function() ChatLookup:AutoBackfill() end) end)
     end
+end
+
+----------------------------------------------------------------------
+-- Backfill: ask the server for older guild chat, in batches, until it has no more, and keep it
+----------------------------------------------------------------------
+ChatLookup.BATCH = 100          -- lines asked for at a time
+ChatLookup.MAX_ROUNDS = 60      -- batches in one run (6000 lines)
+ChatLookup.AUTO_EVERY = 6 * 3600
+
+function ChatLookup:IsBackfilling() return self.bf ~= nil end
+
+-- done(added, oldest, reason) when it ends; progress(state) after each batch. reason: nil when the server
+-- had no more, "locked", "unavailable", "busy". Returns false when nothing was started.
+function ChatLookup:Backfill(done, silent, progress)
+    local C = GuildOS.Compat
+    local d = self:DB()
+    local function stop(reason)
+        if d then d.lastBackfill = { at = now(), added = 0, reason = reason } end
+        if done then pcall(done, 0, nil, reason) end
+        return false
+    end
+    if self.bf then return stop("busy") end
+    if not (d and C and C.GuildChatHistory and C.RequestOlderGuildChat and GuildOS.GuildChat) then return stop("unavailable") end
+    local probe, why = C.GuildChatHistory(1, nil)
+    if probe == nil then return stop(why == "locked" and "locked" or "unavailable") end
+
+    local bf = { added = 0, oldest = nil, rounds = 0, held = -1, token = 0, silent = silent }
+    self.bf = bf
+    GuildOS.GuildChat:Watch(true)
+
+    local function importAll()
+        local list = C.GuildChatHistory(5000, nil) or {}
+        for _, e in ipairs(list) do
+            if e.n and e.m and e.t then
+                if not bf.oldest or e.t < bf.oldest then bf.oldest = e.t end
+                if self:Insert(e.n, e.t, e.m) then bf.added = bf.added + 1 end
+            end
+        end
+        return #list
+    end
+    local function finish(reason)
+        bf.waiting = nil
+        self.bf = nil
+        pcall(function() GuildOS.GuildChat:Watch(false) end)
+        self._cache = nil
+        if d then d.lastBackfill = { at = now(), added = bf.added, oldest = bf.oldest, reason = reason } end
+        if done then pcall(done, bf.added, bf.oldest, reason) end
+    end
+    local step
+    step = function()
+        if self.bf ~= bf then return end
+        local ok, n = pcall(importAll)
+        if not ok then return finish("unavailable") end
+        if progress then pcall(progress, bf) end
+        if bf.rounds >= self.MAX_ROUNDS then return finish(nil) end
+        if C.InChatLockdown() then return finish("locked") end
+        if bf.rounds > 0 and n <= bf.held then return finish(nil) end   -- the last batch brought nothing new
+        bf.held = n
+        bf.rounds = bf.rounds + 1
+        bf.token = bf.token + 1
+        local token = bf.token
+        bf.waiting = function()
+            if bf.token ~= token then return end
+            bf.token = bf.token + 1
+            bf.waiting = nil
+            step()
+        end
+        C.RequestOlderGuildChat(self.BATCH)
+        C.After(5, function()   -- no answer: take what came and look again
+            if self.bf == bf and bf.token == token and bf.waiting then bf.waiting() end
+        end)
+    end
+    step()
+    return true
+end
+
+function ChatLookup:AutoBackfill()
+    local d = self:DB()
+    if not d or not self:CanUse() or self.bf then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    local last = d.lastAutoBackfill or 0
+    if now() - last < self.AUTO_EVERY then return end
+    d.lastAutoBackfill = now()
+    self:Backfill(function(added, oldest)
+        if added and added > 0 then
+            GuildOS:Print(string.format(L["Chat Lookup: pulled %d older guild chat lines from the server, back to %s."],
+                added, oldest and date("%b %d", oldest) or "?"))
+        end
+    end, true)
+end
+
+-- A line for the Chat Lookup tab about the last (or running) fetch.
+function ChatLookup:BackfillStatus()
+    local bf = self.bf
+    if bf then
+        return string.format(L["Fetching older chat from the server... %d new lines so far."], bf.added)
+    end
+    local d = self:DB()
+    local last = d and d.lastBackfill
+    if not last then return L["Not fetched yet. Fetch older chat asks the server for guild chat from before your client was logging."] end
+    if last.reason == "locked" then return L["Chat is locked right now (combat or an encounter). Try again in a moment."] end
+    if last.reason == "unavailable" then return L["The server's guild chat is not available here."] end
+    if last.reason == "busy" then return L["A fetch is already running."] end
+    local back = last.oldest and string.format(L["The server's oldest line is from %s (%d days back)."],
+        date("%b %d, %I:%M %p", last.oldest), math.floor((now() - last.oldest) / DAY)) or L["The server returned no older lines."]
+    return string.format(L["Last fetch (%s): %d new lines. %s"], date("%b %d, %I:%M %p", last.at), last.added or 0, back)
 end
 
 ----------------------------------------------------------------------

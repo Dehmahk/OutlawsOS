@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.42.20
+
+### Chat Lookup
+- New Fetch older chat button asks the server for guild chat from before your client was logging, in batches of 100 until it has no more, and keeps every line with its original time. A line says how far back the server went. Lines already in the log are not added twice.
+- An officer's, Co-GM's or GM's client also does this by itself about a minute and a half after login, at most once every 6 hours, and tells you in chat how many lines it pulled. So what was said while no officer was online is picked up the next time one logs in, as far back as the server still holds it.
+
 ## 1.42.19
 
 ### Chat Lookup (Inner Circle > Toolkit)
