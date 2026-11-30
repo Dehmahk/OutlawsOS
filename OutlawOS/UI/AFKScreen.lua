@@ -608,12 +608,12 @@ function AFK:RefreshOnline()
     local okO, tot, on = pcall(GetNumGuildMembers)
     if not (okO and on) then f.online:SetText(""); return end
     local OL = GuildOS.OnlineLeaders
-    local me = short(UnitName("player") or "")
+    local meFirst = (UnitName("player") or ""):match("^%S+")   -- the roster carries the surname, UnitName may not
     local names = {}
     if OL and OL.KindOf and tot then
         for i = 1, tot do
             local nm, rank, _, _, _, _, _, _, isOn = GetGuildRosterInfo(i)
-            if isOn and nm and OL.KindOf(rank) and short(nm) ~= me then names[#names + 1] = short(nm) end
+            if isOn and nm and OL.KindOf(rank) and (short(nm) or ""):match("^%S+") ~= meFirst then names[#names + 1] = short(nm) end
         end
     end
     local text = string.format("%d Outlaws online", on)

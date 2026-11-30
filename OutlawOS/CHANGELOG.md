@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42.17
+
+### AFK screen
+- You are no longer listed among the guild leaders online.
+
 ## 1.42.16
 
 ### AFK screen
