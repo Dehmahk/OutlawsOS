@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.42.26
+
+### Raid sign-up
+- New one-screen "Sign up for raids" for the whole guild, for the weeks before the cores have leaders. Each member picks their role (the ones their class can play), spec, the days and times of day (Eastern) they can raid, and a short note. Item level is filled in from the character's gear.
+- Everyone in the guild sees the full list, with a summary of how many tanks, healers, melee and ranged have signed up and which days suit the most people. Copy list gives a block to paste into Discord. Hover a row for the note.
+- The Sign up for raids banner on the Now tab opens it, and shows how many are signed up and the best days. The old Core sign-ups window stays, as a second button on the banner. `/outlawos raidsignup` opens the screen too.
+- Entries sync over the guild channel from each member's own client and are filed under the sender's name, so nobody can sign someone else up. A member's own entry is sent again at login, and officers and raid leaders hand the list to anyone who logs in without it. Entries older than 45 days drop off.
+
 ## 1.42.25
 
 ### AFK screen

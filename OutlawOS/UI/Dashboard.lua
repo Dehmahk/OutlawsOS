@@ -170,36 +170,34 @@ function GuildOS:CreateDashboardPanel(panel)
     local cSign = makeCard("SIGN UP FOR RAIDS")
     local function fillSign(card)
         clearBody(card.body)
-        local CM = GuildOS.CoreManager
-        local names = CM and CM.GetSortedNames and CM:GetSortedNames() or {}
-        local key = GuildOS:GetPlayerKey(GuildOS.Compat.PlayerName(), GetRealmName())
+        local RS = GuildOS.RaidSignup
         local w = card.innerW
-        local btnW = 190
+        local btnW, coreW = 170, 110
+        local total = RS and select(3, RS:Summary()) or 0
+        local mine = RS and RS:Mine()
         local line1, line2, col = "", "", C.textSoft
-        if #names == 0 then
-            line1 = "No raid cores yet."
-            line2 = "Raid leaders set them up under Raids > Cores. Open sign-ups to ask for a place once one exists."
+        if total == 0 then
+            line1 = "Nobody has signed up for raids yet."
         else
-            local inCount, pend, open = 0, 0, 0
-            local shown = {}
-            for _, n in ipairs(names) do
-                local st = CM:SignupState(n, key) or {}
-                if st.member then inCount = inCount + 1 elseif st.pending then pend = pend + 1 end
-                if not st.full then open = open + 1 end
-                shown[#shown + 1] = n
-            end
-            line1 = string.format("%d core%s open for sign-ups: %s", #names, #names == 1 and "" or "s", table.concat(shown, ", "))
-            if inCount > 0 then line2, col = string.format("You are on %d core%s.", inCount, inCount == 1 and "" or "s"), C.ok
-            elseif pend > 0 then line2 = string.format("Your request is sent (%d). A raid leader will answer it.", pend)
-            else line2 = "You are not signed up yet. Pick a core and ask for a place." end
+            local best = RS:BestDays(3)
+            line1 = string.format("%d signed up for raids%s", total, best ~= "" and ("  -  best days: " .. best) or "")
         end
-        local fs1 = text(card.body, line1, 0, 2, w - btnW - 12, C.text, nil, true)
+        if mine then
+            line2, col = string.format("You are signed up: %s, %s.", RS:DaysText(mine.days), RS:TimesText(mine.times)), C.ok
+        else
+            line2 = "You are not signed up yet. Pick your role, days and times."
+        end
+        local textW = w - btnW - coreW - 24
+        local fs1 = text(card.body, line1, 0, 2, textW, C.text, nil, true)
         local h1 = math.max(16, math.ceil(fs1:GetStringHeight() or 16))
-        text(card.body, line2, 0, 2 + h1 + 6, w - btnW - 12, col, nil, true)
-        local b = UI:CreateButton(card.body, "Sign up for raids", btnW, 30)
+        text(card.body, line2, 0, 2 + h1 + 6, textW, col, nil, true)
+        local b = UI:CreateButton(card.body, mine and "Edit my sign-up" or "Sign up for raids", btnW, 30)
         if UI.SetButtonVariant then UI:SetButtonVariant(b, "primary") end
         b:SetPoint("TOPRIGHT", card.body, "TOPRIGHT", 0, 0)
-        b:SetScript("OnClick", function() GuildOS:ShowCoreSignupFrame() end)
+        b:SetScript("OnClick", function() GuildOS:ShowRaidSignupFrame() end)
+        local cb = UI:CreateButton(card.body, "Core sign-ups", coreW, 30)
+        cb:SetPoint("RIGHT", b, "LEFT", -8, 0)
+        cb:SetScript("OnClick", function() GuildOS:ShowCoreSignupFrame() end)
     end
 
     ------------------------------------------------------------------

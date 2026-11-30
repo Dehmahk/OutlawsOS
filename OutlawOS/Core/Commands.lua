@@ -211,6 +211,8 @@ local function handleCommand(msg)
         if GuildOS.SelfTest then GuildOS.SelfTest:Run() end
     elseif msg == "tour" or msg == "tour member" then
         if GuildOS:IsOfficer() and not msg:find("member") then GuildOS:ShowOfficerTour() else GuildOS:ShowMemberTour() end
+    elseif msg == "raidsignup" or msg == "raidsign" then
+        if GuildOS.ShowRaidSignupFrame then GuildOS:ShowRaidSignupFrame() end
     elseif msg == "myalts" then
         if GuildOS.AltAutoDetect then GuildOS.AltAutoDetect:PromptNow() end
     elseif msg == "sync" then
