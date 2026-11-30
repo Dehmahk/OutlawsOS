@@ -135,7 +135,7 @@ local function build()
     f:EnableMouse(true)
     f:EnableKeyboard(true)
     f:SetBackdrop({ bgFile = WHITE })
-    f:SetBackdropColor(0.02, 0.015, 0.01, 0.90)
+    f:SetBackdropColor(0.02, 0.015, 0.01, 0.95)
     f:Hide()
 
     local body = CreateFrame("Frame", nil, f)
@@ -165,15 +165,25 @@ local function build()
     local right = panel(body, "GUILD NEWS", 300, PANEL_H)
     right:SetPoint("BOTTOMRIGHT", 0, 20)
 
-    -- Left: Bounty Board and raffle
-    f.boardTitle = UI:CreateText(left, "BOUNTY BOARD", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
-    f.boardTitle:SetPoint("TOPLEFT", 12, -40)
-    f.board = lines(left, 3, 58, 18, 12)
-    f.raffleTitle = UI:CreateText(left, "SUNDAY RAFFLE", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
-    f.raffleTitle:SetPoint("TOPLEFT", 12, -128)
-    f.raffle = lines(left, 8, 146, 18, 12)
-    for _, fs in ipairs(f.board) do fs:SetWordWrap(true) end
-    for _, fs in ipairs(f.raffle) do fs:SetWordWrap(true) end
+    -- Left: Bounty Board and raffle. The lines flow one under the other, so a line that wraps pushes the
+    -- next one down instead of printing over it.
+    local function flowText(size, r, g, b2)
+        local fs = UI:CreateText(left, "", size, r, g, b2)
+        fs:SetWidth(336)
+        fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(true)
+        return fs
+    end
+    f.leftItems = {}
+    local function add(fs, kind) f.leftItems[#f.leftItems + 1] = { fs = fs, kind = kind }; return fs end
+    f.boardTitle = add(flowText(11, C.textSoft.r, C.textSoft.g, C.textSoft.b), "title")
+    f.board = {}
+    for i = 1, 3 do f.board[i] = add(flowText(12, C.text.r, C.text.g, C.text.b), "line") end
+    f.raffleTitle = add(flowText(11, C.textSoft.r, C.textSoft.g, C.textSoft.b), "title")
+    f.raffle = {}
+    for i = 1, 8 do f.raffle[i] = add(flowText(12, C.text.r, C.text.g, C.text.b), "line") end
+    f.boardTitle:SetText("BOUNTY BOARD")
+    f.raffleTitle:SetText("SUNDAY RAFFLE")
     left:EnableMouse(true)
     right:EnableMouse(true)
 
@@ -192,6 +202,16 @@ local function build()
         f.chat = lines(mid, CHAT_SHOWN, 40, 20, 12)   -- the plain read-only lines
     end
     f.news = lines(right, NEWS_SHOWN, 40, 20, 12)
+    f.newsAge = {}
+    for i = 1, NEWS_SHOWN do
+        f.news[i]:ClearAllPoints()
+        f.news[i]:SetPoint("TOPLEFT", 12, -(40 + (i - 1) * 20))
+        f.news[i]:SetPoint("RIGHT", right, "RIGHT", -56, 0)
+        local ag = UI:CreateText(right, "", 11, C.textSoft.r, C.textSoft.g, C.textSoft.b)
+        ag:SetPoint("TOPRIGHT", right, "TOPRIGHT", -12, -(41 + (i - 1) * 20))
+        ag:SetJustifyH("RIGHT")
+        f.newsAge[i] = ag
+    end
     f.online = UI:CreateText(body, "", 12, C.textSoft.r, C.textSoft.g, C.textSoft.b)
     f.online:SetPoint("BOTTOM", mid, "TOP", 0, 6)
 
@@ -235,28 +255,40 @@ function AFK:RefreshChat()
     for k = i, #f.chat do f.chat[k]:SetText("") end
 end
 
+local function age(sec)
+    sec = math.max(0, math.floor(sec))
+    if sec < 60 then return "now" end
+    if sec < 3600 then return string.format("%dm", sec / 60) end
+    if sec < 86400 then return string.format("%dh", sec / 3600) end
+    return string.format("%dd", sec / 86400)
+end
+
 function AFK:RefreshNews()
     local f = self.frame
     if not f then return end
-    local out = {}
+    local out, ages = {}, {}
     local RL = GuildOS.RosterLog
     local ok, events = pcall(function() return RL and RL:_Recent(nil, 60) or {} end)
     if ok and events then
         for i = #events, 1, -1 do
             local e = events[i]
             if type(e) == "table" and e.target then
-                local age = dur(now() - (e.timestamp or now()))
                 if e.action == "promote" then
-                    out[#out + 1] = string.format("|cffe0b450%s|r promoted%s  |cff9a8a6a%s ago|r", e.target, e.detail and (" to " .. tostring(e.detail)) or "", age)
+                    out[#out + 1] = string.format("|cffe0b450%s|r promoted%s", e.target, e.detail and (" to " .. tostring(e.detail)) or "")
+                    ages[#out] = age(now() - (e.timestamp or now()))
                 elseif e.action == "join" then
-                    out[#out + 1] = string.format("|cffe0b450%s|r joined the guild  |cff9a8a6a%s ago|r", e.target, age)
+                    out[#out + 1] = string.format("|cffe0b450%s|r joined the guild", e.target)
+                    ages[#out] = age(now() - (e.timestamp or now()))
                 end
             end
             if #out >= NEWS_SHOWN then break end
         end
     end
     if #out == 0 then out[1] = "|cff9a8a6aNothing new yet.|r" end
-    for i = 1, #f.news do f.news[i]:SetText(out[i] or "") end
+    for i = 1, #f.news do
+        f.news[i]:SetText(out[i] or "")
+        f.newsAge[i]:SetText(ages[i] or "")
+    end
 end
 
 function AFK:RefreshWeek()
@@ -316,6 +348,21 @@ function AFK:RefreshWeek()
     end
     if total > 0 then r[#r + 1] = string.format("%d entries from %d Outlaws", total, #entries) end
     for i = 1, #f.raffle do f.raffle[i]:SetText(r[i] or "") end
+    -- Lay the left column out: each non-empty line under the last, with a little room between sections.
+    local y = 40
+    for _, it in ipairs(f.leftItems) do
+        local fs = it.fs
+        local txt = fs:GetText()
+        if txt and txt ~= "" then
+            if it.kind == "title" and y > 41 then y = y + 10 end
+            fs:ClearAllPoints()
+            fs:SetPoint("TOPLEFT", 12, -y)
+            fs:Show()
+            y = y + math.ceil(fs:GetStringHeight() or 14) + (it.kind == "title" and 6 or 4)
+        else
+            fs:Hide()
+        end
+    end
 
     -- Online count
     local okO, tot, on = pcall(GetNumGuildMembers)

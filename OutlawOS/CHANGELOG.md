@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42.11
+
+### AFK screen
+- The Bounty Board and raffle lines no longer print over each other when one wraps. The guild news shows how long ago each item was on the right instead of cutting the line off, and the dark backdrop is a little darker so the chat behind it does not show through.
+
 ## 1.42.10
 
 ### AFK screen
