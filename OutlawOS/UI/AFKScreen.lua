@@ -276,9 +276,14 @@ function AFK:RefreshNews()
     local RL = GuildOS.RosterLog
     local ok, events = pcall(function() return RL and RL:_Recent(nil, 60) or {} end)
     if ok and events then
+        local seen = {}   -- the roster log can record the same promotion twice; show each one once
         for i = #events, 1, -1 do
             local e = events[i]
-            if type(e) == "table" and e.target then
+            local key = type(e) == "table" and (tostring(e.action) .. "|" .. tostring(e.target) .. "|" .. tostring(e.detail)) or nil
+            if key and seen[key] then
+                -- duplicate, skip
+            elseif type(e) == "table" and e.target then
+                seen[key] = true
                 if e.action == "promote" then
                     out[#out + 1] = string.format("|cffe0b450%s|r promoted%s", e.target, e.detail and (" to " .. tostring(e.detail)) or "")
                     ages[#out] = age(now() - (e.timestamp or now()))

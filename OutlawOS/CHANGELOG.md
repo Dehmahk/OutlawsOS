@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42.15
+
+### AFK screen
+- The guild news shows each promotion or join once instead of repeating the same line.
+
 ## 1.42.14
 
 ### AFK screen
