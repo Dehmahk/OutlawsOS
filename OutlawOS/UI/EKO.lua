@@ -275,7 +275,12 @@ function EKO:ShowBanner(greeting)
         for _, g in ipairs(prog) do parts[#parts + 1] = string.format("%s %d/%d", g.label, g.cur, g.target) end
         goalText = "\n|cffe0b450" .. table.concat(parts, "   -   ") .. "|r"
     end
-    b.sub:SetText(line .. "   Free by choice, bound by bond." .. goalText)
+    local okN, notText = pcall(function()
+        local me = short(UnitName("player") or "")
+        local sc = EKO:Notoriety(me, UnitLevel("player") or 0)
+        return sc > 0 and ("\n|cffc9a24dNotoriety: " .. EKO:LevelLabel(sc) .. "|r") or ""
+    end)
+    b.sub:SetText(line .. "   Free by choice, bound by bond." .. goalText .. ((okN and notText) or ""))
     b:SetAlpha(0)
     b:Show()
     if UIFrameFadeIn then UIFrameFadeIn(b, 1.2, 0, 1) else b:SetAlpha(1) end
@@ -2392,12 +2397,104 @@ function EKO:Notoriety(name, level)
     return score, s
 end
 
-function EKO:WantedLevel(score)
-    if score >= 120 then return "Most Wanted" end
-    if score >= 70 then return "Notorious" end
-    if score >= 35 then return "Wanted" end
-    if score >= 12 then return "Known Outlaw" end
+-- Notoriety levels: the score needed to reach each level (level 1 is 0). The five titles keep their old
+-- thresholds: Known Outlaw from 12, Wanted from 35, Notorious from 70, Most Wanted from 120.
+EKO.NOTORIETY_STEPS = { 0, 6, 12, 20, 28, 35, 45, 57, 70, 85, 100, 120, 145, 175, 210, 250, 300, 360, 430, 510 }
+
+-- level, score the level starts at, score of the next level (nil at the top), progress 0..1 toward the next.
+function EKO:NotorietyLevel(score)
+    score = tonumber(score) or 0
+    local steps, lvl = self.NOTORIETY_STEPS, 1
+    for i, need in ipairs(steps) do if score >= need then lvl = i end end
+    local cur, nxt = steps[lvl], steps[lvl + 1]
+    local frac = nxt and (score - cur) / math.max(1, nxt - cur) or 1
+    return lvl, cur, nxt, frac
+end
+
+local function titleOfLevel(lvl)
+    if lvl >= 12 then return "Most Wanted" end
+    if lvl >= 9 then return "Notorious" end
+    if lvl >= 6 then return "Wanted" end
+    if lvl >= 3 then return "Known Outlaw" end
     return "Fresh Face"
+end
+
+function EKO:WantedLevel(score)
+    return titleOfLevel((self:NotorietyLevel(score)))
+end
+
+-- "Level 7 Wanted"
+function EKO:LevelLabel(score)
+    local lvl = self:NotorietyLevel(score)
+    return string.format("Level %d %s", lvl, titleOfLevel(lvl))
+end
+
+-- Everyone's Notoriety level is kept, so a new level shows up as an event. The first look only records
+-- where everyone is (no flood of level-ups). Each client works it out from the same synced records.
+function EKO:NotorietyCheck()
+    local db = self:DB()
+    if not db then return end
+    local roster = self:Roster()
+    if not next(roster) then return end
+    local first = type(db.notLevels) ~= "table"
+    db.notLevels = db.notLevels or {}
+    db.notEvents = db.notEvents or {}
+    for name, m in pairs(roster) do
+        local score = self:Notoriety(name, m.level)
+        local lvl = self:NotorietyLevel(score)
+        local old = db.notLevels[name]
+        if old and lvl > old and not first then
+            db.notEvents[#db.notEvents + 1] = { name = name, level = lvl, title = titleOfLevel(lvl), ts = now() }
+        end
+        if not old or lvl > old then db.notLevels[name] = lvl end
+    end
+    while #db.notEvents > 60 do table.remove(db.notEvents, 1) end
+end
+
+-- Level-ups from the last `within` seconds, newest first.
+function EKO:LevelUps(within)
+    local db = self:DB()
+    local out = {}
+    local from = now() - (within or 7 * DAY)
+    for i = #(db and db.notEvents or {}), 1, -1 do
+        local e = db.notEvents[i]
+        if e.ts and e.ts >= from then out[#out + 1] = e end
+    end
+    return out
+end
+
+-- Everyone ranked by Notoriety, with what each gained since this week began.
+function EKO:NotorietyBoard()
+    local db = self:DB()
+    local weekStart = self:WeekStart()
+    local base = {}
+    if db then
+        if type(db.notWeek) ~= "table" or db.notWeek.start ~= weekStart then
+            local snap = {}
+            for name, m in pairs(self:Roster()) do snap[name] = (self:Notoriety(name, m.level)) end
+            db.notWeek = { start = weekStart, base = snap }
+        end
+        base = db.notWeek.base or {}
+    end
+    local rows = {}
+    for name, m in pairs(self:Roster()) do
+        local score = self:Notoriety(name, m.level)
+        local lvl = self:NotorietyLevel(score)
+        rows[#rows + 1] = { name = name, m = m, score = score, level = lvl, title = titleOfLevel(lvl),
+            gain = math.max(0, score - (base[name] or score)) }
+    end
+    return rows
+end
+
+do
+    local f = CreateFrame("Frame")
+    f:RegisterEvent("PLAYER_LOGIN")
+    f:SetScript("OnEvent", function()
+        C_Timer.After(75, function()
+            GuildOS:SafeCall(function() EKO:NotorietyCheck() end)
+            if C_Timer.NewTicker then C_Timer.NewTicker(600, function() GuildOS:SafeCall(function() EKO:NotorietyCheck() end) end) end
+        end)
+    end)
 end
 
 function EKO:Seals(name, level)
@@ -2424,7 +2521,7 @@ function EKO:TooltipLines(data)
     local lore = data.rank and self.RANK_LORE[data.rank]
     if lore then lines[#lines + 1] = { GREY .. lore .. "|r", wrap = true } end
     local score = self:Notoriety(name, data.level)
-    lines[#lines + 1] = { string.format("Notoriety: %s%d|r  (%s)", GOLDC, score, self:WantedLevel(score)) }
+    lines[#lines + 1] = { string.format("Notoriety: %s%d|r  (%s)", GOLDC, score, self:LevelLabel(score)) }
     lines[#lines + 1] = { GREY .. "Clears, dungeons, firsts, bounties and level add up to it." .. "|r", wrap = true }
     local joined = self:JoinedAt(name)
     if joined then
@@ -3420,7 +3517,7 @@ function EKO:BuildWantedSub(panel)
             cell(row, string.format("%d.", i), 8, 30)
             cell(row, nameColored(e.name, e.m, classes), 40, 200)
             cell(row, GOLDC .. e.score .. "|r", 250, 60)
-            cell(row, EKO:WantedLevel(e.score), 310, 140, C.textSoft.r, C.textSoft.g, C.textSoft.b)
+            cell(row, EKO:LevelLabel(e.score), 310, 140, C.textSoft.r, C.textSoft.g, C.textSoft.b)
             local seals = EKO:Seals(e.name, e.m.level)
             cell(row, table.concat(seals, ", "), 455, math.max(100, width - 460), C.textSoft.r, C.textSoft.g, C.textSoft.b)
             y = y + 26

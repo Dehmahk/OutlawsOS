@@ -598,7 +598,7 @@ function Toolkit:Record(name, level)
     local bounty = E.BountyDoneBy and E:BountyDoneBy(name) or 0
     lines[#lines + 1] = string.format(L["Dungeon clears: %d  |  Bounty clears this week: %d  |  Location of the Week finds: %d"], clears, bounty, finds)
     if score and score > 0 then
-        lines[#lines + 1] = string.format(L["Notoriety %d"], score)
+        lines[#lines + 1] = string.format(L["Notoriety %d"], score) .. (E.LevelLabel and ("  -  " .. E:LevelLabel(score)) or "")
     end
     if GuildOS:IsOfficer() then
         for _, e in ipairs(self:PromotionQueue()) do

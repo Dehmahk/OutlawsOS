@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.42.23
+
+### Notoriety levels
+- Notoriety is now a leveling system with 20 numbered levels. Points are earned exactly as before, so everyone keeps the progress they already have. The five titles keep their old thresholds: Fresh Face (levels 1-2), Known Outlaw (3-5, from 12 points), Wanted (6-8, from 35), Notorious (9-11, from 70) and Most Wanted (12 and up, from 120).
+- The member card and roster tooltip show the level next to the score, for example "Level 7 Wanted".
+- The AFK screen has a Your Notoriety bar with your level and the way to the next one, the login banner shows your level, and the AFK news lists level-ups from the last two days.
+- New Toolkit > Notoriety tab: the latest level-ups, this week's top gainers, and the overall top 25. Copy top 10 and Copy level-ups give an in-game line (255 or less) to post in guild chat.
+- Level-ups are noticed about every ten minutes by each client from the same synced records. The first check after updating only records where everyone is, so there is no flood of announcements.
+
 ## 1.42.22
 
 ### Raffle

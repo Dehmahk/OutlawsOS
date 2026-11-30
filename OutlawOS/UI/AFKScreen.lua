@@ -319,6 +319,10 @@ local function build()
     f.boardTitle:SetText("BOUNTY BOARD")
     f.raffleTitle:SetText("SUNDAY RAFFLE")
     f.eventTitle:SetText("NEXT GUILD EVENT")
+    -- Your Notoriety level and the way to the next one.
+    f.notTitle = addText("title", 11, soft.r, soft.g, soft.b)
+    f.notTitle:SetText("YOUR NOTORIETY")
+    f.notBar = addBar()
     -- Guild goals: only shown when officers have set some.
     f.goalsTitle = addText("title", 11, soft.r, soft.g, soft.b)
     f.goalsTitle:SetText("GUILD GOALS")
@@ -510,6 +514,16 @@ function AFK:RefreshNews()
         end
     end
     for _, l in ipairs(levelUps) do levelLine(l.ts, l.name, l.level) end
+    -- Notoriety level-ups in the last two days.
+    do
+        local okL, ups = pcall(function() return GuildOS.EKO and GuildOS.EKO:LevelUps(2 * 86400) or {} end)
+        if okL and ups then
+            for i, u in ipairs(ups) do
+                if i > 6 then break end
+                push(u.ts, string.format("|cffe0b450%s|r reached Notoriety level %d (%s)", u.name, u.level, u.title))
+            end
+        end
+    end
     -- Guild anniversaries today (a month, three months, six months, a year), read at most every 10 minutes.
     if not self.annAt or now() - self.annAt > 600 then
         self.annAt = now()
@@ -745,6 +759,16 @@ function AFK:RefreshWeek()
         f.event[1]:SetText("|cff9a8a6aNothing scheduled yet. Officers post events on the Calendar tab.|r")
         f.event[2]:SetText("")
     end
+
+    -- Notoriety
+    local okN = pcall(function()
+        local sc = E:Notoriety(me, UnitLevel("player") or 0)
+        local lvl, _, nxt, frac = E:NotorietyLevel(sc)
+        f.notBar.on = true
+        f.notTitle:SetText("YOUR NOTORIETY")
+        f.notBar.bar:Set(frac, string.format("%s  -  %d%s", E:LevelLabel(sc), sc, nxt and (" / " .. nxt) or " (top level)"))
+    end)
+    if not okN then f.notBar.on = false; f.notTitle:SetText("") end
 
     -- Guild goals
     local okG, prog = pcall(function() return E and E.GoalProgress and E:GoalProgress() or {} end)

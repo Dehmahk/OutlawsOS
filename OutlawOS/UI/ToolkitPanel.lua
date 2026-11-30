@@ -21,6 +21,7 @@ local SUBS = {
     { key = "lotw",     label = L["Location of the Week"] },
     { key = "bounty",   label = L["Bounty history"] },
     { key = "health",   label = L["Health"] },
+    { key = "levels",   label = L["Notoriety"] },
     { key = "chat",     label = L["Chat Lookup"] },   -- officers, Co-GM and Guild Master only
     { key = "tests",    label = L["Tests"] },         -- officers only
 }
@@ -917,6 +918,77 @@ function GuildOS:CreateToolkitPanel(parent)
         return groups
     end
 
+    ------------------------------------------------------------------
+    -- Notoriety: the guild's levels, the leaderboard (this week and overall) and the latest level-ups.
+    ------------------------------------------------------------------
+    local function fitLine(head, parts, tail)
+        local line = head .. table.concat(parts, ", ") .. (tail or "")
+        while #line > 255 and #parts > 1 do
+            table.remove(parts)
+            line = head .. table.concat(parts, ", ") .. " and more" .. (tail or "")
+        end
+        return line:sub(1, 255)
+    end
+
+    local function paintLevels()
+        local E = GuildOS.EKO
+        if not (E and E.NotorietyBoard) then
+            empty(L["Notoriety is not available"], L["The EKO module did not start."])
+            return
+        end
+        local rows = E:NotorietyBoard()
+        local ups = E:LevelUps(7 * 86400)
+        table.sort(rows, function(a, b) if a.score ~= b.score then return a.score > b.score end return a.name < b.name end)
+        line(L["Notoriety is the points members earn from dungeon runs, different dungeons, levels, Location of the Week finds, guild firsts and Bounty Hunter of the Month. Every 12 points or so is a new level; the titles run from Fresh Face to Most Wanted."])
+        toolbar({
+            { text = L["Copy top 10"], fn = function()
+                local parts = {}
+                for i = 1, math.min(10, #rows) do parts[#parts + 1] = string.format("%d. %s (L%d)", i, rows[i].name, rows[i].level) end
+                copyText(L["Notoriety top 10"], fitLine("Top Notoriety in the guild: ", parts, ". Keep climbing, Outlaws!"), 120)
+            end, disabled = #rows == 0 },
+            { text = L["Copy level-ups"], fn = function()
+                local parts = {}
+                for _, u in ipairs(ups) do parts[#parts + 1] = string.format("%s to level %d", u.name, u.level) end
+                copyText(L["Notoriety level-ups"], fitLine("New Notoriety levels this week: ", parts, ". Nicely done!"), 120)
+            end, disabled = #ups == 0 },
+        })
+
+        head(L["Latest level-ups"], tostring(#ups))
+        if #ups == 0 then
+            line(L["None yet this week. Level-ups are noticed about every ten minutes while someone has OutlawOS open."])
+        else
+            local ucols = { { L["Name"], 160 }, { L["New level"], 80 }, { L["Title"], 130 }, { L["When"], 110 } }
+            tableHead(ucols)
+            for i, u in ipairs(ups) do
+                if i > 12 then break end
+                tableRow(ucols, { u.name, tostring(u.level), u.title, date("%b %d %H:%M", u.ts) })
+            end
+        end
+
+        local cols = { { L["#"], 30 }, { L["Name"], 160 }, { L["Level"], 60 }, { L["Title"], 130 }, { L["Score"], 60 } }
+        local wk = {}
+        for _, r in ipairs(rows) do if r.gain > 0 then wk[#wk + 1] = r end end
+        table.sort(wk, function(a, b) if a.gain ~= b.gain then return a.gain > b.gain end return a.name < b.name end)
+        head(L["This week"], tostring(#wk))
+        if #wk == 0 then
+            line(L["Nobody has gained Notoriety since the week began."])
+        else
+            local wcols = { { L["#"], 30 }, { L["Name"], 160 }, { L["Gained"], 70 }, { L["Level"], 60 }, { L["Title"], 130 } }
+            tableHead(wcols)
+            for i = 1, math.min(10, #wk) do
+                local r = wk[i]
+                tableRow(wcols, { tostring(i), coloured(r.name, r.m.class), "+" .. r.gain, tostring(r.level), r.title })
+            end
+        end
+
+        head(L["Overall"], tostring(#rows))
+        tableHead(cols)
+        for i = 1, math.min(25, #rows) do
+            local r = rows[i]
+            tableRow(cols, { tostring(i), coloured(r.name, r.m.class), tostring(r.level), r.title, tostring(r.score) })
+        end
+    end
+
     -- A quick look at whether this client's pieces are working, plus every built-in self-test, as a checklist.
     local testsState = {}
     local function liveChecks()
@@ -989,7 +1061,7 @@ function GuildOS:CreateToolkitPanel(parent)
     end
 
     local PAINTERS = { promote = paintPromote, inactive = paintInactive, dates = paintDates, lotw = paintLotw,
-        bounty = paintBounty, health = paintHealth, chat = paintChat, tests = paintTests }
+        bounty = paintBounty, health = paintHealth, chat = paintChat, tests = paintTests, levels = paintLevels }
 
     -- The tabs in view: Chat Lookup only for the ranks that may use it.
     local function flowTabs()
