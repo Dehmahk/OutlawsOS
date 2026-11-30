@@ -4063,6 +4063,17 @@ EKO.extraSlash = function(cmd, rest)
         GuildOS:Print("EKO: the Matriarch's entrance sound and kneel " .. (db.noEntrance and "off" or "on") .. ". /eko entrance test tries it now.")
         return true
     end
+    if cmd == "afkscreen" then
+        local arg = strtrim(rest or ""):lower()
+        if arg == "test" then
+            if GuildOS.AFKScreen then GuildOS.AFKScreen:Show(true) end
+            return true
+        end
+        local db = EKO:DB()
+        db.noAFKScreen = not db.noAFKScreen or nil
+        GuildOS:Print("EKO: the OutlawOS AFK screen is " .. (db.noAFKScreen and "off" or "on") .. ". /eko afkscreen test shows it now.")
+        return true
+    end
     if cmd == "raffledraw" then
         local arg = strtrim(rest or ""):lower()
         if arg == "test" then

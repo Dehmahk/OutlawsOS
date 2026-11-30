@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.42.9
+
+### AFK screen
+- New OutlawOS AFK screen. When you go AFK it covers the screen with the guild banner, a clock and how long you have been away, the Bounty Board (time left, your clears), the Sunday raffle (draw time, your entries and chance, winners once drawn), the guild chat you are missing, and guild news (joins and promotions). Click, press a key or move to come back.
+- /eko afkscreen turns it off or on for you. /eko afkscreen test shows it without going AFK.
+
 ## 1.42.8
 
 ### Raffle
