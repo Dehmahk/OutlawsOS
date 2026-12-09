@@ -1,5 +1,7 @@
 ## 1.51.65 — Movie Night over several nights, and I was there
 
+- **Member reports tell the reporter where they went**: the chat line now names the officers the report was sent to, and a second line ("Report received: <officer> has your report.") appears when an officer's client confirms it. If that second line never comes, the report did not land.
+
 - **The alliance core screen now matches the guild core screen.** Tabs: Roster, Requests, Rule and Config.
   - **Roster**: a meter for each role against the format, open slots (click one to write a recruiting line in chat), a Ready bar (our guild's people online and in your group), Bloodlust, Battle res and raid-buff coverage, and **Invite online** and **Whisper roster** buttons.
   - The member table sorts by any column and shows an online dot, class icon, role (a dropdown for editors), spec, Starter / Reserve, item level, attendance, guild, and a "..." menu (Whisper, Invite, Make starter, Remove). Tick people to set their role, move them to the reserve or remove them all at once.

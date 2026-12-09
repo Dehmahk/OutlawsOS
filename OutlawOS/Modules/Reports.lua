@@ -131,8 +131,9 @@ end
 
 local function toOfficers(act, data, limit)
     local list = onlineOfficers()
-    for i = 1, math.min(#list, limit or 8) do whisper(act, data, list[i]) end
-    return #list
+    local sentTo = {}
+    for i = 1, math.min(#list, limit or 8) do whisper(act, data, list[i]); sentTo[#sentTo + 1] = short(list[i]) end
+    return #list, sentTo
 end
 
 local function changed()
@@ -180,9 +181,9 @@ function R:Submit(target, cat, note)
         return true, "Reported. The other officers have it."
     end
     d.pending[rec.id] = rec
-    local n = toOfficers("rep", rec)
+    local n, sentTo = toOfficers("rep", rec)
     if n == 0 then return true, "Reported. No officer is online, so it will go to them as soon as one is." end
-    return true, "Reported. The officers will look at it. Thank you."
+    return true, "Reported. Sent to " .. table.concat(sentTo, ", ") .. "; you will see a line here when an officer confirms they have it. Thank you."
 end
 
 -- The reporter's client sends again what no officer has confirmed.
@@ -328,7 +329,10 @@ local function handle(env, sender)
     if act == "rack" then
         if not isOfficerName(sender) then return end
         local id = type(env.data) == "table" and env.data.id
-        if type(id) == "string" and d.pending[id] then d.pending[id] = nil end
+        if type(id) == "string" and d.pending[id] then
+            d.pending[id] = nil
+            if GuildOS.Print then GuildOS:Print("|cff66dd66Report received:|r " .. short(sender) .. " has your report.") end
+        end
         return
     end
 
