@@ -1,0 +1,22 @@
+----------------------------------------------------------------------
+-- Guild OS - What this release changed (EKO patch: the Now tab's update notice).
+-- Each client sends its version and these notes in its check-in ("ekowho"), so a guildmate on an
+-- older OutlawOS sees "OutlawOS x is out" on the Now tab and can read the changes. The notes go out on
+-- every login, so keep them short (1500 characters at most, cut past that). Update them with each release.
+----------------------------------------------------------------------
+GuildOS.RELEASE_NOTES = {
+    version = "1.51.65",
+    text = [[
+- Movie Night: the dated schedule (Comedy Dec 11-12, Christmas Dec 24-26 with a different movie each night, then Horror, Sci-Fi & Fantasy, Anime, Action, Mystery, Musical). Click "I was there" on Recently Watched if you watched at least half.
+- Winter Veil: new snow globe art for every scene, and its tab sits between Now and Ledger.
+- Scarlet Monastery only counts on the Bounty Board when all 4 wings are cleared.
+- Tip Line tips and Classifieds ads can be up to 600 characters. New looks for the Tip Line, Classifieds, Short Story, Team, Teach List and Mentorship Ladder.
+- Raid sign-ups from people who left the guild drop off the list on their own.
+- Alliance raids: your own guild's alliance sign-ups show on the alliance raid page, so you can add yourself to a core.
+- Join the Team: Mentors is open. Apply takes you to the Mentorship tab.
+- Alliance cores now look and work like guild cores: role meters, open slots, ready bar, coverage, sortable member table with bulk actions, Invite online, Whisper roster, Requests, Rule and Config tabs, Suggested by day and time, and Add by name with suggestions.
+- Manage Cores: filter the suggested raiders by the days and time of day they signed up for.
+- Members on leave, with an officer note, or with an away note are skipped by inactivity cleanup.
+- The guild calendar can show up in Discord through OutlawBot.
+]],
+}
