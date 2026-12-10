@@ -11383,7 +11383,10 @@ function EKO:IsLeadershipName(name)
     if hit ~= nil then return hit end
     local function isLeader(n)
         if self:IsLeader(n) then return true end
-        if GuildOS.AssignedRole and GuildOS:AssignedRole(n) then return true end
+        -- an assigned role makes someone leadership, except Mentor: a Mentor is a volunteer, not an officer, and
+        -- keeps their raffle tickets
+        local role = GuildOS.AssignedRole and GuildOS:AssignedRole(n)
+        if role and role ~= "Mentor" then return true end
         local m = self:Roster()[n]
         return m ~= nil and GuildOS.IsOfficerByName and GuildOS:IsOfficerByName(m.full) and true or false
     end

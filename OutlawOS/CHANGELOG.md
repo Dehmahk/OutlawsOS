@@ -1,5 +1,6 @@
 ## 1.51.65 — Movie Night over several nights, and I was there
 
+- **Raffle: Mentors keep their tickets.** A Mentor was counted as leadership ("no ticket"). Only officers, leaders and the other assigned roles are left out now.
 - **My Toon join date follows your alts.** It shows the earliest date across your main and every alt, and days-in-guild counts from it.
 - **Name boxes suggest as you type, with typo tolerance.** "Vayonna" now offers "Vayonaa". The suggestion list also showed behind the Assign a mentee window; it now sits on top.
 - **Fixes from player reports.**

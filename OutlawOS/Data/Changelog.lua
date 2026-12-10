@@ -14,6 +14,7 @@ GuildOS.RELEASE_NOTES = {
 - Raid sign-ups from people who left the guild drop off the list on their own.
 - Alliance raids: your own guild's alliance sign-ups show on the alliance raid page, so you can add yourself to a core.
 - Join the Team: Mentors is open. Apply takes you to the Mentorship tab.
+- Raffle: Mentors are no longer treated as leadership, so they keep their tickets and prize chance.
 - Member card: the Joined tile names the alt whose date it is.
 - My Toon join date now shows the earliest date across your alts.
 - Name boxes suggest as you type, with typo tolerance, and show above dialogs.
