@@ -736,13 +736,99 @@ function M:BuildTab(panel)
         return cy + rh + 6
     end
 
+    -- Officers: match any guild member with a Mentor, whether or not the member asked (M:Assign).
+    local assignDlg
+    local function setBtnText(b, t) if b.label and b.label.SetText then b.label:SetText(t) elseif b.SetText then b:SetText(t) end end
+    local function openAssign(preMentor, preMentee)
+        if not GuildOS:IsOfficer() then return end
+        local function rosterNames()
+            local out, seen = {}, {}
+            for i = 1, (GetNumGuildMembers and GetNumGuildMembers() or 0) do
+                local full = GetGuildRosterInfo(i)
+                local sh = full and (full:match("^([^-]+)") or full)
+                if sh and not seen[sh:lower()] then seen[sh:lower()] = true; out[#out + 1] = { name = sh, main = sh } end
+            end
+            return out
+        end
+        if not assignDlg then
+            local d = CreateFrame("Frame", "OutlawOSAssignMentee", UIParent, "BackdropTemplate")
+            d:SetSize(460, 262); d:SetPoint("CENTER", 0, 60)
+            d:SetFrameStrata("FULLSCREEN_DIALOG"); d:SetToplevel(true); d:EnableMouse(true); d:SetMovable(true)
+            d:RegisterForDrag("LeftButton"); d:SetScript("OnDragStart", d.StartMoving); d:SetScript("OnDragStop", d.StopMovingOrSizing)
+            d:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+            d:SetBackdropColor(0.03, 0.05, 0.09, 0.98); d:SetBackdropBorderColor(0.72, 0.55, 0.25, 1)
+            tinsert(UISpecialFrames, "OutlawOSAssignMentee")
+            T(d, "Assign a mentee", 18, 14, nil, 22, { 0.98, 0.82, 0.48 }, "serifBold")
+            T(d, "Match any guild member with a Mentor. They do not need to have signed up. Both get a whisper.", 18, 46, 424, 12, SOFT, "italic")
+            T(d, "Member", 18, 82, 80, 13, GOLD, "serif")
+            local e = UI:CreateInput(d, 300, 26, { placeholder = "Type a name", max = 40 })
+            e:SetPoint("TOPLEFT", 100, -78)
+            if GuildOS.EKO and GuildOS.EKO.AttachNameSuggest then pcall(GuildOS.EKO.AttachNameSuggest, e, rosterNames) end
+            d.edit = e
+            d.who = T(d, "", 100, 110, 340, 12, SOFT, "serif"); d.who:SetWordWrap(false)
+            T(d, "Mentor", 18, 146, 80, 13, GOLD, "serif")
+            d.mentorBtn = UI:CreateButton(d, "", 300, 26)
+            d.mentorBtn:SetPoint("TOPLEFT", 100, -142)
+            d.msg = T(d, "", 18, 184, 424, 12, SOFT, "serif"); d.msg:SetWordWrap(true)
+            d.go = UI:CreateButton(d, "Assign", 110, 28); d.go:SetPoint("BOTTOMRIGHT", -18, 16)
+            local cancel = UI:CreateButton(d, "Cancel", 90, 28); cancel:SetPoint("RIGHT", d.go, "LEFT", -8, 0)
+            cancel:SetScript("OnClick", function() d:Hide() end)
+            assignDlg = d
+        end
+        local d = assignDlg
+        d.mentors = M:Mentors()
+        d.pick = 1
+        for i, mt in ipairs(d.mentors) do if preMentor and mt.name:lower() == preMentor:lower() then d.pick = i end end
+        local function mentorLabel()
+            local mt = d.mentors[d.pick]
+            if not mt then return "No approved Mentors yet" end
+            return mt.name .. "  (" .. mt.mentees .. "/" .. M.MAX_MENTEES .. ")" .. (mt.online and "  online" or "  offline")
+        end
+        local function showWho()
+            local txt = strtrim(d.edit:GetText() or "")
+            if txt == "" then d.who:SetText(""); return end
+            local m = M:Member(txt)
+            if not m then d.who:SetText("|cffff7a5aNot on the guild roster|r"); return end
+            local pr = M:ActivePairOf(m.name)
+            d.who:SetText((classText(m.name) or "") .. "  Lv " .. tostring(m.level or "?") .. "  "
+                .. (m.online and "|cff66dd66Online|r" or "|cff9a9a9aOffline|r")
+                .. (pr and ("  |cffff7a5aalready has " .. tostring(pr.mentor) .. "|r") or ""))
+        end
+        d.edit:SetScript("OnTextChanged", function() d.msg:SetText(""); showWho() end)
+        setBtnText(d.mentorBtn, mentorLabel())
+        d.mentorBtn:SetScript("OnClick", function()
+            if #d.mentors == 0 then return end
+            d.pick = d.pick % #d.mentors + 1
+            setBtnText(d.mentorBtn, mentorLabel())
+        end)
+        d.go:SetScript("OnClick", function()
+            local mt = d.mentors[d.pick]
+            local ok, res = M:Assign(d.edit:GetText(), mt and mt.name or "")
+            if ok then
+                GuildOS:Print("Matched " .. tostring(res) .. " with " .. mt.name .. ". Both were whispered.")
+                d:Hide(); refresh()
+            else
+                d.msg:SetText("|cffff7a5a" .. tostring(res) .. "|r")
+            end
+        end)
+        d.edit:SetText(preMentee or ""); d.msg:SetText(""); showWho()
+        d:Show(); d:Raise()
+        if not preMentee then d.edit:SetFocus() end
+    end
+
     -- What the guild knows about someone: level, rank, days in guild, Notoriety, Discord, playtimes.
     local function aboutLine(name)
         local E = GuildOS.EKO
         local m = M:Member(name)
         name = (m and m.name) or name
         local bits = {}
-        if m then bits[#bits + 1] = "Lv " .. tostring(m.level or "?") .. "  " .. tostring(m.rank or "")
+        if m then
+            if m.online then bits[#bits + 1] = "|cff66dd66Online|r"
+            else
+                local h = tonumber(m.hoursOff) or 0
+                bits[#bits + 1] = "|cff9a9a9aOffline " .. (h < 1 and "<1h" or h < 48 and (h .. "h") or (math.floor(h / 24) .. "d")) .. "|r"
+            end
+            bits[#bits + 1] = "Lv " .. tostring(m.level or "?") .. "  " .. tostring(m.rank or "")
         else bits[#bits + 1] = "|cffff7a5aNot on the guild roster|r" end
         if E and E.JoinedAt then
             local ok, t = pcall(E.JoinedAt, E, name)
@@ -833,13 +919,15 @@ function M:BuildTab(panel)
                     mx = mx + bw2 + 4
                 end
             end or nil
-            cy = listRow(f, cy, w, r.mentee, r, r.rev and math.floor(r.rev / 100) or nil, r.note, {
+            local rbtns = {
                 { text = "Whisper", w = 78, fn = function() whisper(r.mentee) end },
                 { text = "Take On", w = 84, disabled = not canTake, fn = function()
                     local ok, why = M:Accept(r.mentee)
                     if not ok then GuildOS:Print(why) end
                     refresh()
-                end } }, info, extra)
+                end } }
+            if GuildOS:IsOfficer() then rbtns[#rbtns + 1] = { text = "Assign", w = 70, fn = function() openAssign(nil, r.mentee) end } end
+            cy = listRow(f, cy, w, r.mentee, r, r.rev and math.floor(r.rev / 100) or nil, r.note, rbtns, info, extra)
         end
         if not canTake and #list > 0 then T(f, "Only Mentors can take a mentee on.", 18, cy, nil, 12, SOFT, "italic"); cy = cy + 22 end
         return done(f, y, cy)
@@ -1557,6 +1645,16 @@ function M:BuildTab(panel)
                 cy = cy + (artOn() and 40 or 34)
             end
         end
+        -- Officers: match any member with a Mentor by hand, signed up or not.
+        if GuildOS:IsOfficer() then
+            local ab = btn(f, "Assign a mentee (they don't need to sign up)", w - 36, 18, cy, function() openAssign() end,
+                false, artOn() and "bar2" or nil, artOn() and 34 or 26)
+            if artOn() then
+                local lb = ab.GetFontString and ab:GetFontString() or ab.label or ab.text
+                if lb then local ic = ab:CreateTexture(nil, "OVERLAY"); ic:SetTexture(MEDIA .. "mni_people"); ic:SetSize(20, 20); ic:SetPoint("RIGHT", lb, "LEFT", -8, 0) end
+            end
+            cy = cy + (artOn() and 40 or 34)
+        end
         return done(f, y, cy)
     end
 
@@ -1576,7 +1674,9 @@ function M:BuildTab(panel)
             local rk = M:RankOf(pts)
             local sub2 = (classText(mt.name) or "") .. "  \194\183  " .. (M.RankIconText and M:RankIconText(rk, 14) .. " " or "") .. rk .. "  \194\183  " .. mt.mentees .. "/" .. M.MAX_MENTEES
                 .. (mt.tags and ("  \194\183  " .. M.ListText(mt.tags, M.TAG_TEXT)) or "")
-            T(f, sub2, 190, cy + 4, w - 190 - 100, 12, SOFT, "serif"):SetWordWrap(false)
+            local isOff = GuildOS:IsOfficer()
+            T(f, sub2, 190, cy + 4, w - 190 - (isOff and 180 or 100), 12, SOFT, "serif"):SetWordWrap(false)
+            if isOff then btn(f, "Assign", 70, -94, cy, function() openAssign(mt.name) end, true, nil, 24) end
             btn(f, "Ask", 70, -18, cy, function()
                 if SendChatMessage then
                     pcall(SendChatMessage, "Hi! Would you be my Mentor? I've asked on the Mentorship tab in OutlawOS.", "WHISPER", nil, mt.name)

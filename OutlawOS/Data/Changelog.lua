@@ -14,6 +14,7 @@ GuildOS.RELEASE_NOTES = {
 - Raid sign-ups from people who left the guild drop off the list on their own.
 - Alliance raids: your own guild's alliance sign-ups show on the alliance raid page, so you can add yourself to a core.
 - Join the Team: Mentors is open. Apply takes you to the Mentorship tab.
+- Mentorship: officers can assign a mentee by hand (Overview bar, Assign on each Mentor and on each request), with or without a sign-up. Applications and requests now show Online or Offline.
 - Member reports now say who they were sent to, and print "Report received" when an officer confirms having it, so a report that did not land is visible.
 - Alliance cores now look and work like guild cores: role meters, open slots, ready bar, coverage, sortable member table with bulk actions, Invite online, Whisper roster, Requests, Rule and Config tabs, Suggested by day and time, and Add by name with suggestions.
 - Manage Cores: filter the suggested raiders by the days and time of day they signed up for.

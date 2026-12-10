@@ -749,6 +749,40 @@ function M:Accept(mentee)
     return true
 end
 
+-- An officer matches any member with a Mentor, whether or not the member asked. The member must be on the
+-- guild roster; the Mentor must be an approved one with room. Both are whispered.
+function M:Assign(mentee, mentor)
+    local d = self:DB()
+    if not d then return false, "Not ready yet." end
+    if not GuildOS:IsOfficer() then return false, "Officers only." end
+    mentee, mentor = strtrim(mentee or ""), strtrim(mentor or "")
+    if mentee == "" then return false, "Type the member's name." end
+    if mentor == "" then return false, "Pick a Mentor." end
+    local m = self:Member(mentee)
+    if not m then return false, mentee .. " is not on the guild roster." end
+    mentee = m.name
+    if not self:IsMentor(mentor) then return false, mentor .. " is not an approved Mentor." end
+    mentor = self:FullName(mentor)
+    if key(mentee) == key(mentor) then return false, "A Mentor cannot mentor themselves." end
+    local cur = self:ActivePairOf(mentee)
+    if cur then return false, mentee .. " already has " .. tostring(cur.mentor) .. " as a Mentor. End that pair first." end
+    if #self:MenteesOf(mentor) >= M.MAX_MENTEES then return false, mentor .. " has " .. M.MAX_MENTEES .. " mentees already." end
+    local rec = { mentee = short(mentee), mentor = short(mentor), startLevel = tonumber(m.level) or 1,
+        at = now(), st = "active", rev = newRev(), by = me() }
+    put(d.pairs, key(mentee), rec)
+    local req = d.reqs[key(mentee)]
+    if req and req.st == "open" then
+        put(d.reqs, key(mentee), { mentee = req.mentee, note = req.note, st = "closed", rev = rec.rev })
+    end
+    publish("pair", rec, "ALERT")
+    changed()
+    if SendChatMessage then
+        pcall(SendChatMessage, "I've matched you with " .. short(mentor) .. " as your Mentor. Open the Mentorship tab in OutlawOS, and say hi!", "WHISPER", nil, short(mentee))
+        pcall(SendChatMessage, "I've matched you with " .. short(mentee) .. " as your mentee. Whisper them, and log sessions on the Mentorship tab in OutlawOS.", "WHISPER", nil, short(mentor))
+    end
+    return true, mentee
+end
+
 -- Ends a pair: `graduated` when it finished well.
 function M:EndPair(mentee, graduated)
     local d = self:DB()
@@ -870,9 +904,12 @@ end
 local function validPair(d, rec, sender)
     local s = key(sender)
     if rec.st == "active" then
-        if key(rec.mentor) ~= s or not M:IsMentor(sender) then return false end
+        -- A Mentor taking a mentee on, or an officer matching a member with a Mentor (M:Assign).
+        local own = key(rec.mentor) == s and M:IsMentor(sender)
+        local assigned = (not own) and isOfficerName(sender) and M:IsMentor(rec.mentor)
+        if not own and not assigned then return false end
         local cur = d.pairs[key(rec.mentee)]
-        if cur and cur.st == "active" and key(cur.mentor) ~= s and (cur.rev or 0) < (rec.rev or 0) then return false end
+        if cur and cur.st == "active" and key(cur.mentor) ~= key(rec.mentor) and (cur.rev or 0) < (rec.rev or 0) then return false end
         return true
     end
     -- An ending: by either side, or an officer.
@@ -901,7 +938,16 @@ local function handle(env, sender)
         if rec.st ~= "active" and rec.st ~= "ended" and rec.st ~= "graduated" then return end
         if not validPair(d, rec, sender) then return end
         ok = put(d.pairs, key(rec.mentee), { mentee = short(rec.mentee), mentor = short(rec.mentor), startLevel = tonumber(rec.startLevel),
-            at = tonumber(rec.at) or now(), st = rec.st, endedAt = tonumber(rec.endedAt), rev = rec.rev })
+            at = tonumber(rec.at) or now(), st = rec.st, endedAt = tonumber(rec.endedAt), rev = rec.rev,
+            by = type(rec.by) == "string" and short(rec.by) or nil })
+        if ok and rec.st == "active" and type(rec.by) == "string" and key(rec.by) == s and GuildOS.Print then
+            -- An officer matched them: the two people hear it here, as well as in the whisper.
+            if key(rec.mentor) == key(me()) then
+                GuildOS:Print(s .. " matched you with " .. short(rec.mentee) .. " as your mentee. Whisper them, and log sessions on the Mentorship tab.")
+            elseif key(rec.mentee) == key(me()) then
+                GuildOS:Print(s .. " matched you with " .. short(rec.mentor) .. " as your Mentor. Open the Mentorship tab.")
+            end
+        end
         if ok and rec.st == "active" then
             local r = d.reqs[key(rec.mentee)]
             if r and r.st == "open" then d.reqs[key(rec.mentee)] = { mentee = r.mentee, note = r.note, st = "closed", rev = rec.rev } end
@@ -980,7 +1026,7 @@ local function applySnapshot(list)
                 if put(d.reqs, key(r.mentee), { mentee = short(r.mentee), note = r.note, st = r.st == "closed" and "closed" or "open", rev = r.rev, class = r.class, level = tonumber(r.level), needs = M.CleanNeeds(r.needs) }) then any = true end
             elseif kind == "pair" and type(r.mentee) == "string" and type(r.mentor) == "string"
                 and (r.st == "active" or r.st == "ended" or r.st == "graduated") then
-                if put(d.pairs, key(r.mentee), { mentee = short(r.mentee), mentor = short(r.mentor), startLevel = tonumber(r.startLevel), at = tonumber(r.at) or now(), st = r.st, endedAt = tonumber(r.endedAt), rev = r.rev }) then any = true end
+                if put(d.pairs, key(r.mentee), { mentee = short(r.mentee), mentor = short(r.mentor), startLevel = tonumber(r.startLevel), at = tonumber(r.at) or now(), st = r.st, endedAt = tonumber(r.endedAt), rev = r.rev, by = type(r.by) == "string" and short(r.by) or nil }) then any = true end
             elseif kind == "log" and type(r.id) == "string" and type(r.mentee) == "string" then
                 if put(d.logs, r.id, { id = r.id, mentor = short(r.mentor), mentee = short(r.mentee), kind = M.KIND_TEXT[r.kind] and r.kind or "other", note = cleanNote(r.note), at = tonumber(r.at) or now(), gone = r.gone and true or nil, rev = r.rev }) then any = true end
             elseif kind == "app" and type(r.name) == "string" and (r.st == "open" or r.st == "approved" or r.st == "declined") then

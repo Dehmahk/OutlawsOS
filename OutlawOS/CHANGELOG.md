@@ -1,5 +1,10 @@
 ## 1.51.65 — Movie Night over several nights, and I was there
 
+- **Mentorship: officers can assign a mentee by hand, and applicants show Online / Offline.**
+  - **Assign a mentee** (officers only): a bar on the Mentorship Overview, an **Assign** button on every Mentor in Our Mentors, and an **Assign** button on each request. Type any guild member's name (it suggests as you type), pick a Mentor (click to step through them), and Assign. The member does not need to have signed up. It checks the member is on the roster, the Mentor is approved and has room, and the member has no Mentor yet. Both are whispered, and each sees a line in chat.
+  - Mentor Applications and Mentor Requests now say **Online** or **Offline 3d** for each person, with their level and rank.
+  - Everyone needs 1.51.65 for an assigned pair to show on their own client.
+
 - **Member reports tell the reporter where they went**: the chat line now names the officers the report was sent to, and a second line ("Report received: <officer> has your report.") appears when an officer's client confirms it. If that second line never comes, the report did not land.
 
 - **The alliance core screen now matches the guild core screen.** Tabs: Roster, Requests, Rule and Config.
