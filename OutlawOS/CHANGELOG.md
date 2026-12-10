@@ -1,7 +1,10 @@
+## 1.52.6 — Keepsake pictures
+
+- **Keepsake tooltips show the keepsake's picture**, framed in its rarity colour: on the shelves, the Showcase, member cards and chat links.
+
 ## 1.52.5 — Votes that reach everyone, and tidier member cards
 
 - **Polls and votes catch up.** A member who was offline gets every open poll and all its votes when they log in, and a vote cast while no officer was online reaches the officers later. Each vote carries its time, so a changed vote is the newest everywhere, and a deleted poll stays deleted. The Movie Night vote counts every vote.
-- **Keepsake tooltips show the keepsake's picture**, framed in its rarity colour: on the shelves, the Showcase, member cards and chat links.
 - **Member cards for Recruits on trial:** Alts and Showcase share the bottom row with short titles and buttons, so nothing overlaps.
 
 ## 1.52.0 — Event Collection, Pairings, and controller support
