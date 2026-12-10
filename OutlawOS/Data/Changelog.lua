@@ -13,6 +13,7 @@ GuildOS.RELEASE_NOTES = {
 - Raffle: Mentors keep their tickets.
 - My Toon and member cards: the join date is the earliest across your alts.
 - Movie Night: the vote has every submitted movie (up to 12) and scrolls.
+- Keepsake tooltips show the keepsake's picture, in chat links too.
 - Polls catch up: log in and you get every poll and vote you missed.
 - Controllers: works with ConsolePort's cursor; new key bindings answer the loot roll popup (Key Bindings > AddOns > OutlawOS). OutlawOS no longer holds a controller's input.
 - Name boxes suggest names as you type, typos included. Chat Lookup is the first button on People.

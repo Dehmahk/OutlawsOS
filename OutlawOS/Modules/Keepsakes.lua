@@ -439,9 +439,36 @@ local function filter(_, _, msg, author, ...)
 end
 
 -- A keepsake's tooltip on GameTooltip (already owned and cleared by the caller).
+-- The keepsake's picture, framed in its rarity colour, beside the tooltip (gone when the tooltip clears or hides).
+local function tipIcon(tt)
+    local f = tt.OutlawOSKeepsakeIcon
+    if not f then
+        f = CreateFrame("Frame", nil, tt)
+        f:SetSize(60, 60)
+        f:SetPoint("TOPRIGHT", tt, "TOPLEFT", -3, 0)
+        f.bg = f:CreateTexture(nil, "BACKGROUND"); f.bg:SetAllPoints(); f.bg:SetColorTexture(0, 0, 0, 0.85)
+        f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetPoint("TOPLEFT", 3, -3); f.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+        f.edge = f:CreateTexture(nil, "OVERLAY"); f.edge:SetTexture(MEDIA .. "ks_frame"); f.edge:SetAllPoints()
+        local function hide() f:Hide() end
+        tt:HookScript("OnHide", hide)
+        if tt:HasScript("OnTooltipCleared") then tt:HookScript("OnTooltipCleared", hide) end
+        tt.OutlawOSKeepsakeIcon = f
+    end
+    return f
+end
+
 function K:FillTooltip(tt, id, rec, owner)
     local c = K.BY_ID[id]
     if not c then return end
+    do
+        local f = tipIcon(tt)
+        local r0 = K.RARITY[self:RarityOf(id, rec)] or K.RARITY.common
+        local locked = rec == nil and owner == nil   -- a locked one keeps its secret
+        f.icon:SetTexture(MEDIA .. (locked and "ks_lock" or c.icon))
+        if locked then f.edge:SetVertexColor(0.4, 0.4, 0.4, 1) end
+        if not locked then f.edge:SetVertexColor(r0[1], r0[2], r0[3], 1) end
+        f:Show()
+    end
     local r = K.RARITY[self:RarityOf(id, rec)] or K.RARITY.common
     tt:AddLine(self:Label(id, rec), r[1], r[2], r[3])
     tt:AddLine("Event Keepsake  \194\183  " .. r[5], 1, 1, 1)
