@@ -12243,6 +12243,8 @@ local outdatedShownFor
 local function outdatedQuiet() return InCombatLockdown() or IsInInstance() end
 function EKO:CheckOutdated()
     if not GuildOS:InEKO() then return end
+    -- The Guild Master hands out the updates, so a newer version heard from a tester is not news to her.
+    if GuildOS.Compat and GuildOS.Compat.IsGuildLeader and GuildOS.Compat.IsGuildLeader() then self.outdatedPending = nil; return end
     local v = self:NewerRelease()
     if not v or outdatedShownFor == v then return end
     if outdatedQuiet() then self.outdatedPending = true; return end
