@@ -25,6 +25,7 @@
 - **Controllers.**
   - With ConsolePort loaded, every OutlawOS window joins its interface cursor, so a controller can move between OutlawOS buttons like the rest of the game.
   - New key bindings (Key Bindings > AddOns > OutlawOS): loot roll first answer, second answer and Pass. Bind them to controller buttons to answer a roll mid-fight in one press. The popup names the bound keys.
+  - `/eko pads`: how many OutlawOS users checked in from a controller in the last 30 days, and who. The check-in now says whether ConsolePort is loaded or the game's gamepad mode is on with a controller connected; nothing else is sent.
   - WoW: Forever's own Gamepad UI already clicks OutlawOS buttons with its virtual cursor.
 - **Fixes from player reports.**
   - **Reports**: guild chat the game hides during combat or an encounter (a "secret string") is skipped, not read. It was raising an error each time a guild line arrived in combat.

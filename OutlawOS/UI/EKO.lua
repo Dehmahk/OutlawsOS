@@ -11590,23 +11590,42 @@ EKO.PATCH_RECENT_DAYS = 14
 EKO.NOTES_MAX = 1500
 EKO.RELEASE_NOTES_TEXT = ((GuildOS.RELEASE_NOTES and GuildOS.RELEASE_NOTES.text) or ""):sub(1, EKO.NOTES_MAX)
 
-local function rememberPatch(name, v, notes)
+-- Is this client played on a controller? "cp" with ConsolePort loaded, "pad" with the game's own gamepad mode on and
+-- a controller connected, nil otherwise. Sent with each check-in (1.51.66) for the quiet count (/eko pads).
+function EKO:PadMode()
+    local CP = _G.ConsolePort
+    if type(CP) == "table" and type(CP.AddInterfaceCursorFrame) == "function" then return "cp" end
+    if C_GamePad and C_GamePad.IsEnabled and C_GamePad.IsEnabled() then
+        local ids = C_GamePad.GetAllDeviceIDs and C_GamePad.GetAllDeviceIDs()
+        if type(ids) ~= "table" or #ids > 0 then return "pad" end
+    end
+    return nil
+end
+
+local function rememberPatch(name, v, notes, pad)
     local db = EKO:DB()
     if not db or not name then return end
     db.patchUsers = db.patchUsers or {}
     local rec = { v = v or "?", at = now() }
     if type(notes) == "string" and notes ~= "" then rec.n = notes:sub(1, EKO.NOTES_MAX) end
+    if pad == "cp" or pad == "pad" then rec.pad = pad end
     db.patchUsers[short(name)] = rec
+    -- who has been seen on a controller, kept apart so a check-in relayed without it never clears it
+    if pad == "cp" or pad == "pad" then
+        db.padUsers = db.padUsers or {}
+        db.padUsers[short(name)] = { mode = pad, at = now() }
+    end
 end
 
 function EKO:SayHello(act)
-    rememberPatch(meName(), self.PATCH_VERSION, self.RELEASE_NOTES_TEXT)
+    local pad = self:PadMode()
+    rememberPatch(meName(), self.PATCH_VERSION, self.RELEASE_NOTES_TEXT, pad)
     -- /eko quiet: testing a new build, so this client does not tell the guild its version (no update pop-ups for them).
     local db = self:DB()
     if db and db.quietHello then return end
     if GuildOS.TEST_BUILD then return end   -- a build being tested (Core/Config.lua): the guild hears nothing
     if GuildOS.SyncService then
-        GuildOS.SyncService:Publish("ekowho", act or "hello", { v = self.PATCH_VERSION, n = self.RELEASE_NOTES_TEXT }, { priority = "BULK" })
+        GuildOS.SyncService:Publish("ekowho", act or "hello", { v = self.PATCH_VERSION, n = self.RELEASE_NOTES_TEXT, pad = pad }, { priority = "BULK" })
     end
 end
 
@@ -11667,7 +11686,7 @@ if GuildOS.SyncService then
         local pdb = EKO:DB()
         local prev = pdb and pdb.patchUsers and pdb.patchUsers[short(sender)]
         local same = prev and prev.v == d.v and (now() - (prev.at or 0)) < 600
-        rememberPatch(sender, d.v, d.n)
+        rememberPatch(sender, d.v, d.n, d.pad)
         if same and env.act ~= "ping" then return end
         GuildOS:SafeCall(function() EKO:CheckOutdated() end)
         -- A check: answer after a short random wait so twenty clients don't answer in the same second.
@@ -12331,6 +12350,24 @@ SlashCmdList["GUILDOSEKO"] = function(msg)
             line = line .. " Type /eko mem again after a while of playing to see the trend."
         end
         GuildOS:Print(line)
+        return
+    end
+    if cmd == "pads" or cmd == "controllers" then
+        -- The quiet count: everyone whose OutlawOS checked in from a controller in the last 30 days.
+        local list, cp, pad = {}, 0, 0
+        local since = now() - 30 * DAY
+        for name, r in pairs(db.padUsers or {}) do
+            if (r.at or 0) >= since then
+                list[#list + 1] = name .. (r.mode == "cp" and " (ConsolePort)" or " (gamepad mode)")
+                if r.mode == "cp" then cp = cp + 1 else pad = pad + 1 end
+            end
+        end
+        table.sort(list)
+        local users = 0
+        for _, r in pairs(db.patchUsers or {}) do if (r.at or 0) >= since then users = users + 1 end end
+        GuildOS:Print(string.format("EKO: %d of %d OutlawOS users checked in from a controller in the last 30 days (%d ConsolePort, %d the game's gamepad mode). Only check-ins this client heard count; it grows as people log in.",
+            #list, users, cp, pad))
+        if #list > 0 then GuildOS:Print(table.concat(list, ", ")) end
         return
     end
     if cmd == "quiet" then
