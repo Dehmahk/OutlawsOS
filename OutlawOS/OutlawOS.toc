@@ -76,6 +76,7 @@ Modules\RecruitEngagement.lua
 Modules\WishlistSystem.lua
 Modules\SoftResSystem.lua
 Modules\CoreManager.lua
+Modules\CoreWelcome.lua
 Modules\RaidTracker.lua
 Modules\LootTracker.lua
 Modules\LootRule.lua
