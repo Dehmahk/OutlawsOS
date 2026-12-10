@@ -4686,7 +4686,9 @@ function EKO.AttachNameSuggest(box, source)
         dd:SetHeight(shown * H + 8)
         dd:Show()
     end
+    box.SuggestUpdate = function(userInput) if userInput and not box.quiet then update() end end
     box:HookScript("OnTextChanged", function(self, userInput) if userInput and not self.quiet then update() end end)
+    box:HookScript("OnChar", function(self) if not self.quiet then update() end end)
     box:HookScript("OnEditFocusGained", update)
     box:HookScript("OnEditFocusLost", function() C_Timer.After(0.15, function() dd:Hide() end) end)
     box:HookScript("OnEnterPressed", function() settle(); dd:Hide() end)

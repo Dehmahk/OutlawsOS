@@ -794,7 +794,11 @@ function M:BuildTab(panel)
                 .. (m.online and "|cff66dd66Online|r" or "|cff9a9a9aOffline|r")
                 .. (pr and ("  |cffff7a5aalready has " .. tostring(pr.mentor) .. "|r") or ""))
         end
-        d.edit:SetScript("OnTextChanged", function() d.msg:SetText(""); showWho() end)
+        d.edit:SetScript("OnTextChanged", function(_, userInput)
+            d.msg:SetText(""); showWho()
+            -- this handler replaces any hooked at build time, so ask the suggestions to update from here
+            if d.edit.SuggestUpdate then d.edit.SuggestUpdate(userInput) end
+        end)
         setBtnText(d.mentorBtn, mentorLabel())
         d.mentorBtn:SetScript("OnClick", function()
             if #d.mentors == 0 then return end
