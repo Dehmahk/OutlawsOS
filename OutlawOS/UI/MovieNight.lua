@@ -924,7 +924,36 @@ function MN.WatchedEditorArt(text, onSave)
     return f
 end
 
-local function makePoll(question, options, days)
+local makePoll
+-- A vote nobody has voted in yet starts over with every submission of the genre (12 at most). True when it did.
+function MN.RestartUnvoted(loud)
+    local cur = MN.Get()
+    local P = GuildOS.Polls
+    local p = cur.votePoll and P and P.GetList and P:GetList()[cur.votePoll]
+    if not (p and not P:IsClosed(p)) then return false end
+    local _, total = MN.Tally(p)
+    local g = trim(cur.genre)
+    local cc = MN.Cands(cur)[g:lower()]
+    if total > 0 then
+        if loud then GuildOS:Print("Movie Night: the vote already has votes, so its list stays as it is.") end
+        return false
+    end
+    if not (cc and #cc.movies >= 2) then
+        if loud then GuildOS:Print("Movie Night: no submissions for " .. (g ~= "" and g or "this genre") .. " to put in the vote.") end
+        return false
+    end
+    local opts = {}
+    for i = 1, math.min(12, #cc.movies) do opts[i] = cc.movies[i] end
+    local nn = MN.Multi(cur) and MN.Nights(cur) or 1
+    local id = makePoll("Movie Night vote: " .. g .. (nn > 1 and (" (top " .. nn .. " win, one a night)") or ""), opts, 7)
+    if not id then return false end
+    pcall(P.Delete, P, p.id)
+    MN.Save(function(m) m.votePoll = id end)
+    GuildOS:Print(string.format("Movie Night: nobody had voted yet, so the vote starts over with all %d %s movies.", #opts, g))
+    return true
+end
+
+function makePoll(question, options, days)
     local P = GuildOS.Polls
     if not (P and P.Create and P.GetList) then return nil end
     local before = {}
@@ -1295,27 +1324,7 @@ function EKO:BuildMoviesSub(panel)
                     local c = MN.ParseCands(t)
                     MN.Save(function(m) m.cands = c end)
                     -- A vote running with nobody voted yet starts over with the new list, so every submission is in it.
-                    local cur = MN.Get()
-                    local P = GuildOS.Polls
-                    local p = cur.votePoll and P and P.GetList and P:GetList()[cur.votePoll]
-                    if p and not P:IsClosed(p) then
-                        local _, total = MN.Tally(p)
-                        local g = trim(cur.genre)
-                        local cc = MN.Cands(cur)[g:lower()]
-                        if total == 0 and cc and #cc.movies >= 2 then
-                            local opts = {}
-                            for i = 1, math.min(12, #cc.movies) do opts[i] = cc.movies[i] end
-                            local nn = MN.Multi(cur) and MN.Nights(cur) or 1
-                            local id = makePoll("Movie Night vote: " .. g .. (nn > 1 and (" (top " .. nn .. " win, one a night)") or ""), opts, 7)
-                            if id then
-                                pcall(P.Delete, P, p.id)
-                                MN.Save(function(m) m.votePoll = id end)
-                                GuildOS:Print(string.format("Movie Night: nobody had voted yet, so the vote starts over with all %d %s movies.", #opts, g))
-                            end
-                        elseif total > 0 then
-                            GuildOS:Print("Movie Night: the vote already has votes, so its list stays as it is.")
-                        end
-                    end
+                    MN.RestartUnvoted(true)
                 end
                 local Art = GuildOS.Art
                 if Art and Art.Active and Art.Active() and Art.Panel and Art.SetSerif then
@@ -1333,7 +1342,11 @@ function EKO:BuildMoviesSub(panel)
                     local p = MN.VotePoll(cur)
                     if not p then return end
                     local _, total, best = MN.Tally(p)
-                    if not best then GuildOS:Print("Movie Night: nobody has voted yet.") return end
+                    if not best then
+                        -- nobody voted: put every submission in instead, so a short list can be fixed
+                        if not MN.RestartUnvoted(true) then GuildOS:Print("Movie Night: nobody has voted yet.") end
+                        return
+                    end
                     local n = MN.Multi(cur) and MN.Nights(cur) or 1
                     if n > 1 then
                         local order, counts = MN.Ranked(p)
