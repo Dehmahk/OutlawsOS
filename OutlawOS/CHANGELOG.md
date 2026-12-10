@@ -1,3 +1,8 @@
+## 1.52.10 — Better Submissions, and tooltip fixes
+
+- **Movie Night Submissions.** A tab for each genre with its count (this week's genre first and open), the movies numbered in two columns sized to fit the titles, and, while the vote runs, each movie's votes in gold with the leader highlighted. Hover a title for the full name. View all opens a read-only list of every genre.
+- **Fixed: tooltip errors.** Sixteen tooltips (the Winter Veil button, member cards, the dashboard, the Movie Night vote, Alliance, Web and others) used a form of SetText that WoW Forever rejects. They show the same text without the error.
+
 ## 1.52.9 — Sync rosters, and Raids moves over
 
 - **Sync rosters button.** Each raid core's header has a Sync rosters button. A raid leader's click sends every roster they hold to everyone online; anyone's click asks the raid leaders online for newer ones. The newest roster of each core wins everywhere. Once every 20 seconds at most.
