@@ -23,7 +23,7 @@ GuildOS.RELEASE_NOTES = {
 - Mentorship: a Mentor approved under a lower-case name now shows with their real name, class colour and online status.
 - Controllers: OutlawOS windows work with the ConsolePort cursor, and the loot roll popup's answers can be bound to keys or controller buttons (Key Bindings > AddOns > OutlawOS).
 - Officers: /eko pads counts who plays OutlawOS on a controller (ConsolePort or the game's gamepad mode), from the usual check-ins.
-- Movie Night: the vote lists every movie (scroll for more than five), with the full title on hover.
+- Movie Night: the vote has every submitted movie of the genre (up to 12, was 6) and scrolls past five. Saving submissions while nobody has voted yet restarts the vote with the new list.
 - Fixes: guild chat hidden in combat no longer raises a Reports error; the Recruitment badge timer no longer triggers an "action blocked" message; the main window and AFK screen no longer capture input on a controller.
 ]],
 }

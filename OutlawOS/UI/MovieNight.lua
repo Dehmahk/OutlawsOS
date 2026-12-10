@@ -1294,6 +1294,28 @@ function EKO:BuildMoviesSub(panel)
                 local function save(t)
                     local c = MN.ParseCands(t)
                     MN.Save(function(m) m.cands = c end)
+                    -- A vote running with nobody voted yet starts over with the new list, so every submission is in it.
+                    local cur = MN.Get()
+                    local P = GuildOS.Polls
+                    local p = cur.votePoll and P and P.GetList and P:GetList()[cur.votePoll]
+                    if p and not P:IsClosed(p) then
+                        local _, total = MN.Tally(p)
+                        local g = trim(cur.genre)
+                        local cc = MN.Cands(cur)[g:lower()]
+                        if total == 0 and cc and #cc.movies >= 2 then
+                            local opts = {}
+                            for i = 1, math.min(12, #cc.movies) do opts[i] = cc.movies[i] end
+                            local nn = MN.Multi(cur) and MN.Nights(cur) or 1
+                            local id = makePoll("Movie Night vote: " .. g .. (nn > 1 and (" (top " .. nn .. " win, one a night)") or ""), opts, 7)
+                            if id then
+                                pcall(P.Delete, P, p.id)
+                                MN.Save(function(m) m.votePoll = id end)
+                                GuildOS:Print(string.format("Movie Night: nobody had voted yet, so the vote starts over with all %d %s movies.", #opts, g))
+                            end
+                        elseif total > 0 then
+                            GuildOS:Print("Movie Night: the vote already has votes, so its list stays as it is.")
+                        end
+                    end
                 end
                 local Art = GuildOS.Art
                 if Art and Art.Active and Art.Active() and Art.Panel and Art.SetSerif then
@@ -1345,7 +1367,7 @@ function EKO:BuildMoviesSub(panel)
                         return
                     end
                     local opts = {}
-                    for i = 1, math.min(6, #c.movies) do opts[i] = c.movies[i] end
+                    for i = 1, math.min(12, #c.movies) do opts[i] = c.movies[i] end   -- every submission (12 at most a genre)
                     local nn = MN.Multi(cur) and MN.Nights(cur) or 1
                     local id = makePoll("Movie Night vote: " .. g .. (nn > 1 and (" (top " .. nn .. " win, one a night)") or ""), opts, 7)
                     if id then
