@@ -6,6 +6,7 @@
   - Filters (All, Seasonal, Contests, Raffle, Milestones), sorting, and locked keepsakes with how to earn them.
   - Shift-click a keepsake to put [Keepsake: Name] in chat. Other OutlawOS users see it as a coloured link they can click.
   - Showcase: right-click to pin up to three. Chat Preview, and Next to Earn.
+  - Member cards show each member's Showcase next to the Outlaw Record title (or their keepsake count when nothing is pinned). Pins travel between OutlawOS clients and are remembered; only keepsakes the member really has are shown.
 - **Mentorship: new Pairings tab.** Who is paired with whom, on its own screen.
   - Stat tiles: active pairs, Mentors with a free slot, pairs quiet for 7+ days, graduated this month. Clicking a tile filters to it.
   - Pairs grouped under each Mentor, with the mentee's level and rank, online status, when they were paired, a Teach List progress bar and the last session.

@@ -14,6 +14,7 @@ GuildOS.RELEASE_NOTES = {
 - Raid sign-ups from people who left the guild drop off the list on their own.
 - Alliance raids: your own guild's alliance sign-ups show on the alliance raid page, so you can add yourself to a core.
 - Join the Team: Mentors is open. Apply takes you to the Mentorship tab.
+- Member cards show the keepsakes that member pinned to their Showcase (hover for details, shift-click to link).
 - My Toon: Event Collection. Keepsakes from guild events on display shelves, with a Showcase (right-click to pin up to three) and chat links (shift-click). Officers can award keepsakes for events OutlawOS cannot see.
 - Mentorship: new Pairings tab. Every pair grouped by Mentor, with online status, days paired, Teach List progress and the last session; filters for Active, Graduated, Ended, by Mentor and "Needs a check-in"; name search; and a Pair Details panel.
 - Mentorship > Our Mentors: each Mentor lists their current mentees (online or offline, and since when).

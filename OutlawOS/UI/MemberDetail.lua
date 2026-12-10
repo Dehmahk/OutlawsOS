@@ -1873,6 +1873,27 @@ local function buildArtDetail()
         stat(f.rec, "Interface\\Icons\\INV_Sword_04", L["Dungeon Clears"]), stat(f.rec, "Interface\\Icons\\INV_Misc_Coin_02", L["Bounty Clears"]),
         stat(f.rec, "Interface\\Icons\\INV_Misc_Spyglass_02", L["LotW Finds"]), stat(f.rec, "Interface\\Icons\\INV_Misc_Eye_01", L["Last Seen"]),
     }
+    -- Showcase: the keepsakes this member pinned (Modules/Keepsakes.lua), at the right of the Outlaw Record title
+    f.show = CreateFrame("Frame", nil, f.rec); f.show:SetSize(230, 34); f.show:SetPoint("TOPRIGHT", -16, -9)
+    f.show.slots = {}
+    for i = 3, 1, -1 do
+        local b = CreateFrame("Button", nil, f.show); b:SetSize(32, 32)
+        b:SetPoint("RIGHT", f.show, "RIGHT", -(3 - i) * 36, 0)
+        b.t = b:CreateTexture(nil, "ARTWORK"); b.t:SetAllPoints()
+        b.edge = b:CreateTexture(nil, "OVERLAY"); b.edge:SetTexture("Interface\\AddOns\\OutlawOS\\Media\\ks_frame"); b.edge:SetPoint("TOPLEFT", -3, 3); b.edge:SetPoint("BOTTOMRIGHT", 3, -3)
+        b:SetScript("OnEnter", function(self)
+            local KS = GuildOS.Keepsakes
+            if not (KS and self.id) then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:ClearLines()
+            KS:FillTooltip(GameTooltip, self.id, self.rec, self.owner)
+            GameTooltip:AddLine("Shift-click to link in chat", 0.25, 1, 0.25)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b:SetScript("OnClick", function(self) local KS = GuildOS.Keepsakes; if KS and self.id and IsShiftKeyDown() then KS:InsertLink(self.id, self.rec) end end)
+        f.show.slots[i] = b
+    end
+    f.show.label = T(f.show, 15, K.GOLD, "italic"); f.show.label:SetPoint("RIGHT", f.show.slots[1], "LEFT", -10, 0)
     f.trial = card(L["Trial Status"], "Interface\\Icons\\INV_Misc_Note_06")
     f.banner = CreateFrame("Frame", nil, f.trial); f.banner:SetSize(300, 54)
     f.bannerBg = f.banner:CreateTexture(nil, "BACKGROUND"); f.bannerBg:SetAllPoints()
@@ -2293,6 +2314,26 @@ local function populateArt(data)
                     if n2 and n2:lower() ~= nm:lower() and E.OwnJoinedAt(n2) == joined then via = n2 break end
                 end
             end
+        end
+    end
+    do   -- the member's Showcase
+        local KS = GuildOS.Keepsakes
+        local okS, list = false, nil
+        if KS and KS.ShowcaseOf then okS, list = pcall(KS.ShowcaseOf, KS, nm) end
+        list = okS and type(list) == "table" and list or {}
+        local okN, have, total = false, 0, 0
+        if KS and KS.Count then okN, have, total = pcall(KS.Count, KS, nm) end
+        f.show:SetShown(#list > 0 or (okN and (have or 0) > 0))
+        f.show.label:SetText(#list > 0 and "Showcase" or ((okN and have and have > 0) and (have .. " / " .. total .. " keepsakes") or ""))
+        for i, b in ipairs(f.show.slots) do
+            local it = list[i]
+            if it then
+                local c = KS.BY_ID[it.id]
+                local r = KS.RARITY[KS:RarityOf(it.id, it.rec)] or KS.RARITY.common
+                b.t:SetTexture("Interface\\AddOns\\OutlawOS\\Media\\" .. c.icon); b.edge:SetVertexColor(r[1], r[2], r[3], 0.95)
+                b.id, b.rec, b.owner = it.id, it.rec, nm
+                b:Show()
+            else b.id = nil; b:Hide() end
         end
     end
     f.recStats[1].v:SetText(joined and (date("%b %d, %Y", joined) .. "\n|cffb9ab8e(" .. daysAgo(joined) .. ")|r" .. (via and ("\n|cffb9ab8eearliest alt: " .. via .. "|r") or "")) or "\226\128\148")

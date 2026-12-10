@@ -316,10 +316,79 @@ function K:Pins()
 end
 function K:TogglePin(id)
     local pins = self:Pins()
-    for i, p in ipairs(pins) do if p == id then table.remove(pins, i); return false end end
-    if #pins >= 3 then table.remove(pins, 1) end
-    pins[#pins + 1] = id
-    return true
+    local on = true
+    for i, p in ipairs(pins) do if p == id then table.remove(pins, i); on = false break end end
+    if on then
+        if #pins >= 3 then table.remove(pins, 1) end
+        pins[#pins + 1] = id
+    end
+    self:PublishPinsSoon()
+    return on
+end
+
+-- Everyone's Showcase, as their clients sent it: { [name lower] = { pins = { id, ... }, at } }. Kept in the saved
+-- data, so a member's pins stay known between sessions. Only keepsakes the member really has are ever shown.
+function K:SeenPins()
+    local db = GuildOS.db
+    if not db then return {} end
+    db.keepsakePinsOf = db.keepsakePinsOf or {}
+    return db.keepsakePinsOf
+end
+-- A member's Showcase: { { id, rec }, ... } up to three, earned ones only. Their character's own pins first,
+-- then any character of their alt family that sent pins.
+function K:ShowcaseOf(name)
+    name = short(name)
+    if not name then return {} end
+    local list
+    if name:lower() == (me() or ""):lower() then list = self:Pins()
+    else
+        local seen = self:SeenPins()
+        local rec = seen[name:lower()]
+        if not rec then
+            for n in pairs(self:Family(name).shorts) do if seen[n] then rec = seen[n] break end end
+        end
+        list = rec and rec.pins or {}
+    end
+    local owned, out = self:Owned(name), {}
+    for _, id in ipairs(list) do
+        if K.BY_ID[id] and owned[id] and #out < 3 then out[#out + 1] = { id = id, rec = owned[id] } end
+    end
+    return out
+end
+
+local SYNC = "keepsake"
+function K:PublishPins()
+    local S = GuildOS.SyncService
+    if not S then return end
+    local pins = {}
+    for _, id in ipairs(self:Pins()) do if K.BY_ID[id] then pins[#pins + 1] = id end end
+    self.lastPub = GetTime and GetTime() or 0
+    S:Publish(SYNC, "pins", { pins = pins }, { priority = "BULK" })
+end
+function K:PublishPinsSoon()
+    if self.pubPending then return end
+    self.pubPending = true
+    C_Timer.After(3, function() self.pubPending = nil; pcall(self.PublishPins, self) end)
+end
+function K:OnSync(env, sender)
+    local who = low(sender)
+    if not who or who == (me() or ""):lower() then return end
+    if env.act == "pull" then
+        -- answer only with something to show, and not twice in a minute
+        if #self:Pins() == 0 then return end
+        if (GetTime() - (self.lastPub or -999)) < 60 then return end
+        C_Timer.After(2 + math.random() * 10, function()
+            if (GetTime() - (self.lastPub or -999)) >= 60 then pcall(self.PublishPins, self) end
+        end)
+        return
+    end
+    if env.act ~= "pins" or type(env.data) ~= "table" or type(env.data.pins) ~= "table" then return end
+    local pins = {}
+    for _, id in ipairs(env.data.pins) do
+        if type(id) == "string" and K.BY_ID[id] and #pins < 3 then pins[#pins + 1] = id end
+    end
+    self:SeenPins()[who] = { pins = pins, at = now() }
+    if K.onPins then pcall(K.onPins, who) end
 end
 
 ----------------------------------------------------------------------
@@ -419,6 +488,16 @@ function K:Initialize()
         pcall(EventRegistry.RegisterCallback, EventRegistry, "SetItemRef", function(_, link) onLinkClick(link) end, K)
     end
     if hooksecurefunc and SetItemRef then pcall(hooksecurefunc, "SetItemRef", function(link) onLinkClick(link) end) end
+    local S = GuildOS.SyncService
+    if S and S.On then
+        if S.GUILD_ONLY_DOMAINS then S.GUILD_ONLY_DOMAINS[SYNC] = true end
+        S:On(SYNC, function(env, sender) pcall(K.OnSync, K, env, sender) end)
+        -- say what I have pinned, and ask who else has a Showcase
+        C_Timer.After(25 + math.random() * 20, function()
+            if #K:Pins() > 0 then pcall(K.PublishPins, K) end
+            pcall(S.Publish, S, SYNC, "pull", {}, { priority = "BULK" })
+        end)
+    end
 end
 
 local boot = CreateFrame("Frame")
