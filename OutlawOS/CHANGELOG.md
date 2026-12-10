@@ -1,3 +1,8 @@
+## 1.52.9 — Sync rosters, and Raids moves over
+
+- **Sync rosters button.** Each raid core's header has a Sync rosters button. A raid leader's click sends every roster they hold to everyone online; anyone's click asks the raid leaders online for newer ones. The newest roster of each core wins everywhere. Once every 20 seconds at most.
+- **Raids tab moved** between Group Up and Marketplace.
+
 ## 1.52.8 — Movie Night can't be wiped by an old copy
 
 - **Movie Night keeps its newest details.** Every part of Movie Night (date, submissions, the running vote, rotation, watched list) now carries the time it last changed. When an officer's OutlawOS saves from an old copy, only what they actually changed goes through, and everything newer stays. An older OutlawOS can add what's missing but can't change or clear what's there, and officers see a line naming whose copy was older.

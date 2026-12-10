@@ -210,6 +210,38 @@ function W:OnAsk(sender, data)
     end
 end
 
+-- The Sync rosters button: a raid leader sends every roster held here, then anyone asks for newer ones.
+-- Once every 20 seconds at most, so a busy button can't flood the guild channel.
+local lastForce = 0
+function W:ForceSync()
+    local S, CM = GuildOS.SyncService, GuildOS.CoreManager
+    if not (S and CM and IsInGuild and IsInGuild()) then return false, "Can't sync: not in a guild." end
+    local t = GetTime and GetTime() or 0
+    if t - lastForce < 20 then
+        return false, string.format("Synced a moment ago. Try again in %d seconds.", math.ceil(20 - (t - lastForce)))
+    end
+    lastForce = t
+    local sent = 0
+    if CM.IsRaidLeader and CM:IsRaidLeader() then
+        local names = {}
+        for name in pairs(GuildOS.db.cores or {}) do names[#names + 1] = name end
+        table.sort(names)
+        for i, name in ipairs(names) do
+            local at = CM.RosterAt and CM:RosterAt(name) or 0
+            if at > 0 then
+                sent = sent + 1
+                W.heardAt[name] = math.max(W.heardAt[name] or 0, at)
+                C_Timer.After((i - 1) * 0.6, function() GuildOS:SafeCall(function() CM:BroadcastRoster(name) end) end)
+            end
+        end
+    end
+    C_Timer.After(1, function() GuildOS:SafeCall(function() W:Ask() end) end)
+    if sent > 0 then
+        return true, string.format("Sent %d roster%s and asked for newer ones. Rosters arrive within about 15 seconds.", sent, sent == 1 and "" or "s")
+    end
+    return true, "Asked the raid leaders online for the newest rosters. They arrive within about 15 seconds."
+end
+
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:SetScript("OnEvent", function()

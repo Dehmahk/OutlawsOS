@@ -576,6 +576,20 @@ function GuildOS:CreateGuildCoresPanel(panel)
                     end, color = { 0.98, 0.52, 0.44 } },
                 })
             end)
+            x = more
+        end
+        -- Sync rosters: a raid leader sends every roster they hold; everyone asks for any newer one.
+        local W = GuildOS.CoreWelcome
+        if W and W.ForceSync then
+            local sync = track(CreateButton(header, "Sync rosters", 104, 20))
+            sync:SetPoint("LEFT", x, "RIGHT", 8, 0)
+            pcall(H.tip, sync, CM:IsRaidLeader()
+                and "Sends every raid core roster you hold to everyone online, and asks for any newer one. Whoever holds the newest roster of a core wins."
+                or "Asks the raid leaders online for the newest roster of every core. They need OutlawOS 1.52.7 or newer to answer.")
+            sync:SetScript("OnClick", function()
+                local ok, msg = W:ForceSync()
+                SetStatus(msg, ok and C.online or C.red)
+            end)
         end
     end
 

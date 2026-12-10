@@ -2,7 +2,7 @@
 
 **OutlawOS** is the Eastern Kingdoms Outlaws edition of GuildOS, a guild manager addon for **World of Warcraft: Forever** and Retail. It runs the whole guild from inside the game: roster, raids, loot, recruitment, mentorship, professions, alliances, events and more.
 
-- **Current version:** 1.52.8 (see [`OutlawOS/CHANGELOG.md`](OutlawOS/CHANGELOG.md))
+- **Current version:** 1.52.9 (see [`OutlawOS/CHANGELOG.md`](OutlawOS/CHANGELOG.md))
 - **Game versions:** TOC interface 20506, 16001 and 120105
 - **Slash commands:** `/outlawos`, `/outlawsos`, `/gos`, `/guildos`
 
