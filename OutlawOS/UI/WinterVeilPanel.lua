@@ -146,7 +146,7 @@ function Panel:Build(panel)
     ui.pvBar:Hide()
 
     ------------------------------------------------------------------ the event panel
-    ui.head = txt(c, 32, "serifBold", GOLD); ui.head:SetWidth(440); at(ui.head, c, 298, 264)
+    ui.head = txt(c, 32, "serifBold", GOLD); ui.head:SetWidth(440); ui.head:SetWordWrap(false); at(ui.head, c, 298, 264)
     ui.desc = txt(c, 16, "serifBold", CREAM); ui.desc:SetSize(446, 50); ui.desc:SetWordWrap(true); at(ui.desc, c, 298, 314)
     ui.vol = CreateFrame("Button", nil, c); ui.vol:SetSize(440, 28); at(ui.vol, c, 296, 380)
     ui.volBoxCover = c:CreateTexture(nil, "ARTWORK"); ui.volBoxCover:SetColorTexture(0.04, 0.04, 0.06, 1); ui.volBoxCover:SetSize(24, 24); at(ui.volBoxCover, c, 298, 381)
@@ -156,6 +156,7 @@ function Panel:Build(panel)
     ui.main = CreateFrame("Button", nil, c); ui.main:SetSize(286, 57); at(ui.main, c, 370, 425)
     ui.mainLbl = txt(ui.main, 27, "serifBold", INK2, "CENTER"); ui.mainLbl:SetPoint("CENTER", 0, -1)
     ui.mainGlow = ui.main:CreateTexture(nil, "HIGHLIGHT"); ui.mainGlow:SetTexture(MEDIA .. "glow"); ui.mainGlow:SetBlendMode("ADD"); ui.mainGlow:SetAllPoints(); ui.mainGlow:SetAlpha(0.35)
+    ui.mainDim = c:CreateTexture(nil, "OVERLAY", nil, 5); ui.mainDim:SetColorTexture(0, 0, 0, 0.45); ui.mainDim:SetSize(272, 46); at(ui.mainDim, c, 377, 430)
     ui.mainCover = c:CreateTexture(nil, "ARTWORK", nil, 5); ui.mainCover:SetSize(300, 66); at(ui.mainCover, c, 364, 420)
     ui.mainCover:SetColorTexture(0.03, 0.03, 0.05, 1)
     ui.count = txt(c, 21, "serifBold", CREAM, "CENTER"); ui.count:SetSize(440, 28); at(ui.count, c, 292, 496)
@@ -273,6 +274,9 @@ function Panel:Build(panel)
             WV:Leave()
         elseif act == "draw" then
             if WV:Draw() then GuildOS:Print("Drew the Winter Veil circle.") end
+        elseif act == "mirror" then
+            local f = ui.big:GetScript("OnClick"); if f then f() end
+            return
         end
         Panel:Refresh()
     end)
@@ -364,7 +368,7 @@ function Panel:_Middle(ph, ch)
         count = n .. " Outlaw" .. (n == 1 and "" or "s") .. " joined"
     elseif ph == "closed" then
         head, desc = "Sign-ups are closed", "The names are in the hat. The first officer online runs the draw, and everyone's addon shows them who they drew."
-        if WV:MayDraw() then main, mainAct = "Run the Draw", "draw" end
+        if WV:MayDraw() then main, mainAct = "Run the Draw", "draw" else main = "Draw soon" end
         count = n .. " Outlaws joined"
     elseif ph == "wrapping" or ph == "wrapped" then
         if inDraw then
@@ -372,30 +376,41 @@ function Panel:_Middle(ph, ch)
             local cls = niceClass(WV:ClassOf(recv))
             if cls ~= "" then head = head .. " |cffd9b46a(" .. cls .. ")|r" end
             if ph == "wrapping" then
+                if WV:MyWrap() then main = "Wrapped" else main, mainAct = "Wrap It", "mirror" end
                 desc = "Pick a scene, write a note, and wrap it before Dec 22. Only you can see this."
                 count = WV:MyWrap() and "|cff7bd67bYour globe is wrapped|r" or ("Wrapping closes in " .. countdown(WV.WRAP_UNTIL - WV:Now()))
             else
+                main = "Opens Dec 25"
                 desc = WV:MyWrap() and "Your globe is wrapped and waiting under the tree." or "Wrapping closed before you wrapped. Tinsel sent them one of his."
                 count = "Opens in " .. countdown(WV.OPEN_AT - WV:Now())
             end
         else
             head, desc = "The workshop is busy", "Sign-ups closed before you joined, but you can still cheer the Chimney on. See you next Winter Veil!"
+            main = ph == "wrapping" and "Wrapping Season" or "Opens Dec 25"
             count = ch.pairs .. " Outlaws in the draw"
         end
     else
         head = "Merry Winter Veil!"
+        if inDraw then main, mainAct = (WV:IsOpened() and "Collection" or "Open Your Globe"), "mirror" else main = "Merry Winter Veil" end
         desc = inDraw and "Open your globe on the right. Opened globes go into your Collection for good." or "The guild is opening their globes. See who gave whom on the Chain of Gifts."
         local opened = 0
         for _ in pairs(WV:Store().opens) do opened = opened + 1 end
         count = string.format("%d of %d globes opened", opened, ch.pairs)
     end
-    ui.head:SetText(head); ui.desc:SetText(desc); ui.count:SetText("—  " .. count .. "  —")
+    ui.head:SetText(head)
+    -- A long name and class would wrap onto the line below: step the size down until it fits one line.
+    for _, sz in ipairs({ 32, 28, 25, 22, 19 }) do
+        font(ui.head, sz, "serifBold"); ui.head:SetText(head)
+        if ui.head:GetStringWidth() <= 436 then break end
+    end
+    ui.desc:SetText(desc); ui.count:SetText("—  " .. count .. "  —")
     ui.vol:SetShown(showVol and true or false); ui.volBoxCover:SetShown(not showVol)
     local ent = WV:Store().entrants[WV.KeyOf(WV.Me())]
     local volOn = (isIn and ent and ent.v) or (not isIn and ui.volWant)
     ui.volTick:SetShown(volOn and true or false)
     ui.mainAct = mainAct
     ui.main:SetShown(main ~= nil); ui.mainCover:SetShown(main == nil)
+    ui.mainDim:SetShown(main ~= nil and mainAct == nil)
     ui.mainLbl:SetText(main or "")
     -- the scenes: pick while you may wrap; before the draw they preview
     ui.locked = not (ph == "joining" or ph == "closed" or (ph == "wrapping" and inDraw))

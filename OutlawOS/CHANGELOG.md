@@ -9,6 +9,7 @@
 - **"Looking to join?" no longer shows to a member whose guild had not loaded yet.** It looks again 7 seconds later, and closes itself if the guild turns up while it is open.
 - **"Looking to join?" no longer shows on a member's guildless alt.** The check for an Outlaws character on the same account was missing from this one prompt.
 - **No "version might be outdated" pop-up for the Guild Master.** It still shows for everyone else.
+- **Winter Veil screens.** A long "You drew" name and class no longer runs into the line below, and the black box where the big button sits after sign-ups is now a real button (Wrap It, Wrapped, Opens Dec 25, Open Your Globe).
 - **Winter Veil preview, Guild Master only.** Click Sign-ups Open, Draw, Wrapping or Opening on the timeline to see that screen with made-up Outlaws. It runs on your client alone and nothing is sent. A red bar at the top right exits it.
 
 ## 1.52.10 — Better Submissions, and tooltip fixes
