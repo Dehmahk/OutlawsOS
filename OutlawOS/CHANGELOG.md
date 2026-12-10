@@ -1,3 +1,27 @@
+## 1.52.0 — Event Collection, Pairings, and controller support
+
+The big one since 1.51.65. Everything in 1.51.66 to 1.51.68 is in this release; their notes follow below.
+
+**New**
+- **Event Collection (My Toon).** Keepsakes earned from guild events, shown on shelves: 13 to collect, most earned on their own (opening your Winter Veil globe, a raffle win, a Bounty Hunter crown, a Location of the Week find, a first dungeon clear, graduating a mentee, 30 days in the guild...), some handed out by officers for events like watch parties and feasts. Shift-click one to show it off in chat; right-click to pin up to three to your Showcase.
+- **Showcase on member cards.** Each member's pinned keepsakes on pedestals, and "View all" for their whole collection.
+- **Mentorship > Pairings.** A screen of its own for who is paired with whom: active pairs, free Mentor slots, pairs gone quiet, progress on the Teach List and the last session. Officers can assign a mentee by hand, even one who never signed up.
+- **Controllers.** OutlawOS works with ConsolePort's cursor, the loot roll popup can be answered with key bindings (Key Bindings > AddOns > OutlawOS), and OutlawOS no longer holds a controller's input.
+
+**Better**
+- Event Templates: a clear picker with Use, and Delete that asks first and can be undone.
+- Movie Night: the vote holds every submitted movie (up to 12) and scrolls.
+- Name boxes suggest names as you type, typos included.
+- Chat Lookup is the first button on People.
+- Join dates count from your earliest alt.
+- Mentors keep their raffle tickets.
+- Reports tell you which officers received them.
+
+**Fixed**
+- A Reports error from guild chat during combat.
+- An "action blocked" message from the Recruitment badge.
+- Controller input locking up after a loot roll window.
+
 ## 1.51.68 — Event Templates and the Movie Night vote
 
 - **Event Templates are easier to use.** The button opens a picker: each template shows its kind, location, reminder and size (hover for the note), with **Use** and **Delete**. Delete asks first, says it only removes your copy, and can be undone until the picker closes.
