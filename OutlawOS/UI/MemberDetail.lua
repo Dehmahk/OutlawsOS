@@ -2109,10 +2109,15 @@ local function buildArtDetail()
         for i, s in ipairs(f.raidStats) do s:ClearAllPoints(); s:SetPoint("TOPLEFT", f.raid, "TOPLEFT", 20 + (i - 1) * tw, -56); s.v:SetWidth(tw - 44) end
         local altW = split and math.floor((colW - G) / 2) or colW
         f.alts:ClearAllPoints(); f.alts:SetPoint("BOTTOMLEFT", PAD, 18); f.alts:SetSize(altW, altH)
+        -- side by side the two cards are narrow: short titles and buttons, so nothing runs into anything
+        f.alts.title:SetText(split and "Alts" or L["Alts & Linked Characters"])
+        f.altLink:SetWidth(split and 34 or 110); f.altLink.label:SetText(split and "+" or ("+  " .. L["Link Alt"]))
+        f.altManage:SetWidth(split and 78 or 90)
+        f.show.compact = split
         if split then
             local sw2 = colW - altW - G
             f.showC:ClearAllPoints(); f.showC:SetPoint("BOTTOMLEFT", PAD + altW + G, 18); f.showC:SetSize(sw2, altH)
-            pedestals(sw2, altH, 62)
+            pedestals(sw2, altH, 50)
         end
         for i, b in ipairs(f.altIcons) do
             b:ClearAllPoints(); b:SetPoint("TOPLEFT", f.alts, "TOPLEFT", 20 + (i - 1) * 62, -54); b:SetSize(52, 52)
@@ -2371,7 +2376,8 @@ local function populateArt(data)
         if KS and KS.Count then okN, have, total = pcall(KS.Count, KS, nm) end
         f.show:SetShown(KS ~= nil)
         f.show.who = nm
-        f.show.label:SetText((okN and have or 0) .. " / " .. ((okN and total) or 13) .. "  \194\183  |cffffd36aView all|r")
+        f.show.label:SetText(f.show.compact and ("|cffffd36a" .. (okN and have or 0) .. "/" .. ((okN and total) or 13) .. "|r")
+            or ((okN and have or 0) .. " / " .. ((okN and total) or 13) .. "  \194\183  |cffffd36aView all|r"))
         local isMe = KS and KS.me and nm:lower() == (KS.me() or ""):lower()
         f.show.none:SetText(#list > 0 and "" or (isMe and "Nothing pinned yet. Right-click a keepsake in My Toon > Event Collection to pin it."
             or ((okN and (have or 0) > 0) and "Nothing pinned yet." or "No keepsakes yet.")))
@@ -2796,6 +2802,11 @@ local function populateArt(data)
     for _, k in ipairs(keys) do if k == myKey then mine = true end end
     local canLink = officer or mine
     f.altLink:SetShown(canLink); f.altManage:SetShown(canLink)
+    if not f.altLink.tipSet then
+        f.altLink.tipSet = true
+        f.altLink:HookScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(L["Link Alt"], 1, 0.82, 0.2); GameTooltip:Show() end)
+        f.altLink:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    end
     f.altLink:SetScript("OnClick", function()
         local Plus = GuildOS.Market and GuildOS.Market.Plus
         if not (Plus and Plus.Prompt) then return end
