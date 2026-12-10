@@ -12,6 +12,7 @@ GuildOS.RELEASE_NOTES = {
 - Member cards: "n / 13 keepsakes · View" opens that Outlaw's whole Event Collection.
 - Member cards show the keepsakes that member pinned to their Showcase (hover for details, shift-click to link).
 - Mentorship: new Pairings tab. Every pair grouped by Mentor, with online status, days paired, Teach List progress and the last session; filters for Active, Graduated, Ended, by Mentor and "Needs a check-in"; name search; and a Pair Details panel.
+- Pairings: the "Mentors with a Free Slot" tile shows every Mentor with room, including those with no mentee yet, each with Assign.
 - Mentorship > Our Mentors: each Mentor lists their current mentees (online or offline, and since when).
 - Raffle: Mentors are no longer treated as leadership, so they keep their tickets and prize chance.
 - My Toon join date now shows the earliest date across your alts.

@@ -1888,10 +1888,11 @@ function M:BuildTab(panel)
         end
         local gap, th = 10, 78
         local tw = math.floor((width - gap * 3) / 4)
-        statTile(8, y, tw, th, "mp_ic_pairs", "Active Pairs", active, false, function() ui.pst = "active"; ui.pquiet = false; refresh() end)
-        statTile(8 + (tw + gap), y, tw, th, "mp_ic_free", "Mentors with a Free Slot", free, false)
-        statTile(8 + (tw + gap) * 2, y, tw, th, "mp_ic_quiet", "Quiet for 7+ Days", quiet, quiet > 0, function() ui.pst = "active"; ui.pquiet = true; refresh() end)
-        statTile(8 + (tw + gap) * 3, y, tw, th, "mp_ic_grad", "Graduated this Month", grads, false, function() ui.pst = "graduated"; ui.pquiet = false; refresh() end)
+        statTile(8, y, tw, th, "mp_ic_pairs", "Active Pairs", active, false, function() ui.pst = "active"; ui.pquiet = false; ui.pfree = false; refresh() end)
+        statTile(8 + (tw + gap), y, tw, th, "mp_ic_free", ui.pfree and "Free Slots (showing)" or "Mentors with a Free Slot", free, false,
+            function() ui.pfree = not ui.pfree; ui.pst = "active"; ui.pquiet = false; ui.psel = nil; refresh() end)
+        statTile(8 + (tw + gap) * 2, y, tw, th, "mp_ic_quiet", "Quiet for 7+ Days", quiet, quiet > 0, function() ui.pst = "active"; ui.pquiet = true; ui.pfree = false; refresh() end)
+        statTile(8 + (tw + gap) * 3, y, tw, th, "mp_ic_grad", "Graduated this Month", grads, false, function() ui.pst = "graduated"; ui.pquiet = false; ui.pfree = false; refresh() end)
         y = y + th + 12
 
         -- filter
@@ -1914,7 +1915,7 @@ function M:BuildTab(panel)
         cy = 16
         local bx = 18
         for _, s in ipairs({ { "active", "Active" }, { "graduated", "Graduated" }, { "ended", "Ended" } }) do
-            btn(f, s[2], 104, bx, cy, function() ui.pst = s[1]; ui.psel = nil; refresh() end, false, ui.pst == s[1] and "gold" or nil, 30)
+            btn(f, s[2], 104, bx, cy, function() ui.pst = s[1]; ui.psel = nil; if s[1] ~= "active" then ui.pfree = false end; refresh() end, false, ui.pst == s[1] and "gold" or nil, 30)
             bx = bx + 108
         end
         bx = bx + 10
@@ -1928,7 +1929,7 @@ function M:BuildTab(panel)
         mb:SetScript("OnMouseUp", function(_, b) if b == "RightButton" then ui.pmentor = nil; refresh() end end)
         mb:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         bx = bx + 200
-        local tg = btn(f, (ui.pquiet and "|cff66dd66On:|r " or "") .. "Needs a check-in", 170, bx, cy, function() ui.pquiet = not ui.pquiet; refresh() end, false, ui.pquiet and "gold" or nil, 30)
+        local tg = btn(f, "Needs a check-in", 170, bx, cy, function() ui.pquiet = not ui.pquiet; refresh() end, false, ui.pquiet and "gold" or nil, 30)
         bx = bx + 180
         local sw = math.max(140, mw - bx - 20)
         local sb = box(f, sw, bx, cy, "Search names...")
@@ -1968,6 +1969,18 @@ function M:BuildTab(panel)
         end
         local mentorInfo = {}
         for _, mt in ipairs(mentors) do mentorInfo[M:MainOf(mt.name):lower()] = mt end
+        -- Free-slot view: every Mentor with room, those with no mentee yet included, and nobody who is full
+        if ui.pfree then
+            local keep = {}
+            for k2, mt in pairs(mentorInfo) do
+                if (mt.mentees or 0) < M.MAX_MENTEES and (not ui.pmentor or k2 == ui.pmentor:lower())
+                    and (q == "" or mt.name:lower():find(q, 1, true)) then
+                    keep[#keep + 1] = k2
+                    if not groups[k2] then groups[k2] = { name = mt.name, list = {} } end
+                end
+            end
+            order = keep
+        end
         table.sort(order, function(a, b)
             local A, B = mentorInfo[a], mentorInfo[b]
             if (A and A.online) ~= (B and B.online) then return (A and A.online) and true or false end
@@ -1977,7 +1990,8 @@ function M:BuildTab(panel)
         local total = #M:Checklist()
         if #order == 0 then
             local sc = f:CreateTexture(nil, "ARTWORK"); sc:SetTexture(MEDIA .. "mp_scroll"); sc:SetSize(110, 110); sc:SetPoint("TOP", 0, -(cy + 10))
-            local msg = (ui.pst == "active" and not ui.pquiet and q == "" and not ui.pmentor) and "No pairings yet - ask a Mentor or assign one."
+            local msg = ui.pfree and "Every Mentor is full right now."
+                or (ui.pst == "active" and not ui.pquiet and q == "" and not ui.pmentor) and "No pairings yet - ask a Mentor or assign one."
                 or "No pairings match these filters."
             local m1 = T(f, msg, 0, 0, mw - 40, 16, GOLD, "italic", "CENTER"); m1:ClearAllPoints(); m1:SetPoint("TOP", sc, "BOTTOM", 0, -8)
             cy = cy + 170
@@ -2005,6 +2019,10 @@ function M:BuildTab(panel)
                 ab:ClearAllPoints(); ab:SetPoint("LEFT", rt, "RIGHT", 20, 0)
             end
             cy = cy + 44
+            if #g.list == 0 then
+                T(f, "No mentees yet." .. ((isOff and info) and "  Use Assign to give them one." or ""), 76, cy + 4, mw - 120, 13, SOFT, "italic")
+                cy = cy + 30
+            end
             for _, r in ipairs(g.list) do
                 local p = r.p
                 local m = M:Member(p.mentee)
