@@ -116,6 +116,35 @@ function Panel:Build(panel)
         ui.steps[i] = { glow = g, check = k }
     end
 
+    ------------------------------------------------------------------ the Guild Master's preview of the later screens
+    -- Click a stage on the timeline to see that screen. It shows made-up Outlaws on this client only; nothing is sent.
+    local STAGE = { "join", "draw", "wrap", "open" }
+    local STAGE_NAME = { "Sign-ups Open", "Draw", "Wrapping", "Opening" }
+    for i, x in ipairs(STEPS) do
+        local b = CreateFrame("Button", nil, c); b:SetSize(170, 100); b:SetPoint("CENTER", c, "TOPLEFT", x, -169)
+        b:SetScript("OnClick", function()
+            if WV:MayPreview() then
+                if WV.demo and ui.previewStage == STAGE[i] then WV:Preview("off"); ui.previewStage = nil
+                else ui.previewStage = STAGE[i]; WV:Preview(STAGE[i]) end
+            end
+        end)
+        b:SetScript("OnEnter", function(self_)
+            if not WV:MayPreview() then return end
+            GameTooltip:SetOwner(self_, "ANCHOR_BOTTOM"); GameTooltip:ClearLines()
+            GameTooltip:AddLine("Preview: " .. STAGE_NAME[i], 1, 0.82, 0.3)
+            GameTooltip:AddLine("Only you see this. Nobody else's screen changes.", 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        ui.steps[i].hit = b
+    end
+    ui.pvBar = CreateFrame("Button", nil, c); ui.pvBar:SetSize(330, 28); at(ui.pvBar, c, 1300, 12); ui.pvBar:SetFrameLevel(c:GetFrameLevel() + 20)
+    ui.pvBar.bg = ui.pvBar:CreateTexture(nil, "BACKGROUND"); ui.pvBar.bg:SetAllPoints(); ui.pvBar.bg:SetColorTexture(0.55, 0.12, 0.12, 0.92)
+    ui.pvBar.lbl = txt(ui.pvBar, 15, "serifBold", CREAM, "CENTER"); ui.pvBar.lbl:SetPoint("CENTER", 0, -1)
+    ui.pvBar.lbl:SetText("PREVIEW, only you see this. Click to exit")
+    ui.pvBar:SetScript("OnClick", function() WV:Preview("off"); ui.previewStage = nil end)
+    ui.pvBar:Hide()
+
     ------------------------------------------------------------------ the event panel
     ui.head = txt(c, 32, "serifBold", GOLD); ui.head:SetWidth(440); at(ui.head, c, 298, 264)
     ui.desc = txt(c, 16, "serifBold", CREAM); ui.desc:SetSize(446, 50); ui.desc:SetWordWrap(true); at(ui.desc, c, 298, 314)
@@ -527,6 +556,10 @@ function Panel:Refresh()
     local ui = self.ui
     if not ui then return end
     local ph, ch = WV:Phase(), WV:Chimney()
+    local may = WV:MayPreview()
+    for _, st in ipairs(ui.steps) do if st.hit then st.hit:SetShown(may) end end
+    if ui.pvBar then ui.pvBar:SetShown(WV.demo ~= nil) end
+    if not WV.demo then ui.previewStage = nil end
     self:_Left(ph, ch)
     self:_Middle(ph, ch)
     self:_About(ph, ch)

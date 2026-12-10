@@ -173,7 +173,7 @@ end
 ----------------------------------------------------------------------
 function WV:Visible()
     local t = self:Now()
-    return self.demo ~= nil or (t >= self.SHOW_FROM and t < self.SHOW_UNTIL) or (GuildOS.TEST_BUILD and self.preview)
+    return self.demo ~= nil or (t >= self.SHOW_FROM and t < self.SHOW_UNTIL) or (self.preview and self:MayPreview())
 end
 
 function WV:Phase()
@@ -553,16 +553,23 @@ end
 ----------------------------------------------------------------------
 local DEMO_NAMES = { "Genevieve Hunt", "Ryzen Moros", "Korgran Ironborne", "Healz Dawnbreaker", "Raistlin Danuz",
     "Wizzly Crusher", "Exadus Arrowstorm", "Donut Glitterblast", "Essanance Serilia", "Cid Elwynn" }
+-- Only the Guild Master (or a test build) may preview. It runs on this client alone.
+function WV:MayPreview()
+    if GuildOS.TEST_BUILD then return true end
+    local ok, gm = pcall(GuildOS.Compat.IsGuildLeader)
+    return ok and gm and true or false
+end
+
 function WV:Preview(phase)
-    if not GuildOS.TEST_BUILD then GuildOS:Print("The Winter Veil preview is for test builds."); return end
+    if not self:MayPreview() then GuildOS:Print("The Winter Veil preview is for the Guild Master."); return end
     if phase == "off" then
         self.demo, self.clockShift, self.preview = nil, 0, nil
-        changed(); GuildOS:Print("Winter Veil preview off."); return
+        changed(); self:Pull(); GuildOS:Print("Winter Veil preview off."); return
     end
     local real = (GetServerTime and GetServerTime()) or time()
-    local at = ({ join = self.JOIN_UNTIL - 86400 * 3, wrap = self.JOIN_UNTIL + 86400 * 2, wrapped = self.JOIN_UNTIL + 86400 * 2,
+    local at = ({ join = self.JOIN_UNTIL - 86400 * 3, draw = self.JOIN_UNTIL + 600, wrap = self.JOIN_UNTIL + 86400 * 2, wrapped = self.JOIN_UNTIL + 86400 * 2,
         full = self.WRAP_UNTIL + 3600, open = self.OPEN_AT + 3600, opened = self.OPEN_AT + 3600 })[phase or ""]
-    if not at then GuildOS:Print("/veil preview join | wrap | wrapped | full | open | opened | off"); return end
+    if not at then GuildOS:Print("/veil preview join | draw | wrap | wrapped | full | open | opened | off"); return end
     self.preview = true
     self.clockShift = at - real
     local mine = me()
@@ -578,7 +585,7 @@ function WV:Preview(phase)
         end
     end
     table.sort(list)
-    if phase ~= "join" then
+    if phase ~= "join" and phase ~= "draw" then
         d.draw = { seed = "demo1234", at = self.JOIN_UNTIL + 600, by = "Korgran Ironborne", list = list }
         local p = WV.Circle("demo1234", list)
         local i = 0
@@ -611,7 +618,7 @@ SlashCmdList.OUTLAWOSVEIL = function(msg)
         local c = WV:Chimney()
         GuildOS:Print(string.format("Winter Veil: %s, %d joined, %s.", WV:Phase(), #WV:Entrants(),
             c.pairs > 0 and string.format("Chimney %d%% (%d of %d)", math.floor((c.share or 0) * 100), c.wrapped, c.pairs) or "not drawn yet"))
-        if GuildOS:IsOfficer() then GuildOS:Print("/veil draw (after sign-ups close), /veil pull" .. (GuildOS.TEST_BUILD and ", /veil preview <phase>" or "")) end
+        if GuildOS:IsOfficer() then GuildOS:Print("/veil draw (after sign-ups close), /veil pull" .. (WV:MayPreview() and ", /veil preview <phase>" or "")) end
     end
 end
 
