@@ -1235,6 +1235,59 @@ local RULES = {
     "Full rules: #movie-night-rules on Discord.",
 }
 
+-- Every submission, read-only: a genre a heading, its movies numbered under it.
+function MN.ShowAllSubs()
+    local f = MN._allSubs
+    if not f then
+        f = CreateFrame("Frame", "OutlawOSMovieSubmissions", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+        f:SetSize(460, 520); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG"); f:SetToplevel(true)
+        f:EnableMouse(true); f:SetMovable(true); f:RegisterForDrag("LeftButton")
+        f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
+        local bg = f:CreateTexture(nil, "BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(0.02, 0.04, 0.07, 0.97)
+        for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+            local t = f:CreateTexture(nil, "BORDER"); t:SetColorTexture(0.85, 0.66, 0.30, 0.8); t:SetPoint(e[1]); t:SetPoint(e[2])
+            if e[3] then t:SetHeight(1) else t:SetWidth(1) end
+        end
+        f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"); f.title:SetPoint("TOPLEFT", 18, -16)
+        f.title:SetText("Movies submitted")
+        local close = CreateFrame("Button", nil, f, "UIPanelCloseButton"); close:SetPoint("TOPRIGHT", -2, -2)
+        local sf = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+        sf:SetPoint("TOPLEFT", 18, -48); sf:SetPoint("BOTTOMRIGHT", -34, 40)
+        local body = CreateFrame("Frame", nil, sf); body:SetSize(400, 10); sf:SetScrollChild(body)
+        f.text = body:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        f.text:SetPoint("TOPLEFT"); f.text:SetWidth(400); f.text:SetJustifyH("LEFT"); f.text:SetSpacing(3)
+        f.body = body
+        f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); f.hint:SetPoint("BOTTOMLEFT", 18, 16)
+        f.hint:SetText("Submit yours in #submit-a-movie on Discord.")
+        tinsert(UISpecialFrames, "OutlawOSMovieSubmissions")
+        MN._allSubs = f
+    end
+    local d = MN.Get()
+    local cands = MN.Cands(d)
+    local list = MN.Rotation(d)
+    local order, used = {}, {}
+    local week = trim(d.genre):lower()
+    if cands[week] then order[#order + 1] = cands[week]; used[week] = true end
+    for _, g in ipairs(list or {}) do
+        local k = g:lower()
+        if cands[k] and not used[k] then order[#order + 1] = cands[k]; used[k] = true end
+    end
+    local rest = {}
+    for k, c in pairs(cands) do if not used[k] then rest[#rest + 1] = c end end
+    table.sort(rest, function(x, y) return x.genre < y.genre end)
+    for _, c in ipairs(rest) do order[#order + 1] = c end
+    local out = {}
+    for _, c in ipairs(order) do
+        out[#out + 1] = string.format("|cffeec680%s|r  |cff9a958a(%d%s)|r", c.genre, #c.movies, c.genre:lower() == week and ", this week" or "")
+        for i, m in ipairs(c.movies) do out[#out + 1] = string.format("   |cff9a958a%d.|r  %s", i, m) end
+        out[#out + 1] = " "
+    end
+    if #out == 0 then out[1] = "No submissions typed in yet." end
+    f.text:SetText(table.concat(out, "\n"))
+    f.body:SetHeight((f.text:GetStringHeight() or 100) + 10)
+    f:Show(); f:Raise()
+end
+
 function EKO:BuildMoviesSub(panel)
     if GuildOS.Art and GuildOS.Art.FooterBannerFor then GuildOS.Art.FooterBannerFor(panel) end
     local H = EKO.UIH
@@ -1851,27 +1904,106 @@ function EKO:BuildMoviesSub(panel)
         local sub = panelAt(S(456), y2, S(560), h2, "SUBMISSIONS", "mv_ic_subs")
         local order = {}
         for _, g in ipairs(list) do if cands[g:lower()] then order[#order + 1] = cands[g:lower()] end end
+        local extra = {}
         for _, c in pairs(cands) do
             local listed = false
             for _, o in ipairs(order) do if o == c then listed = true end end
-            if not listed then order[#order + 1] = c end
+            if not listed then extra[#extra + 1] = c end
         end
-        local sy = S(64)
-        if #order == 0 then
-            local e = T(sub, "No submissions typed in yet. Submit yours in #submit-a-movie on Discord.", S(16), "plex", SOFT)
-            e:SetPoint("TOPLEFT", S(30), -sy); e:SetWidth(S(500)); e:SetWordWrap(true)
-        end
+        table.sort(extra, function(x, y) return x.genre < y.genre end)
+        for _, c in ipairs(extra) do order[#order + 1] = c end
+        local weekG = trim(d.genre):lower()
+        -- This week's genre comes first, so its list is the one open.
         for i, c in ipairs(order) do
-            if i > 7 then break end
-            local gl = T(sub, c.genre .. ":", S(17), "plex", IVORY); gl:SetPoint("TOPLEFT", S(30), -sy)
-            local ml = T(sub, table.concat(c.movies, ", "), S(17), "plex", IVORY); ml:SetPoint("TOPLEFT", S(166), -sy)
-            ml:SetWidth(S(370)); ml:SetWordWrap(false)
-            sy = sy + S(29)
+            if c.genre:lower() == weekG and i > 1 then table.remove(order, i); table.insert(order, 1, c); break end
         end
-        local va = button(sub, "mv_btn_dark", "View All Submissions  >", S(16), IVORY, function()
-            EKO:TextPopup("Movies submitted", "Every movie submitted, a genre a line.", tostring(MN.Get().cands or ""), function() end)
-        end)
-        va:SetSize(S(232), S(34)); va:SetPoint("BOTTOM", sub, "BOTTOM", 0, S(14))
+        local total = 0
+        for _, c in ipairs(order) do total = total + #c.movies end
+        if sub.title then
+            local cnt = T(sub, total > 0 and string.format("%d movie%s", total, total == 1 and "" or "s") or "", S(15), "plex", SOFT, "RIGHT")
+            cnt:SetPoint("TOPRIGHT", -S(22), -S(24))
+        end
+        if #order == 0 then
+            local e = T(sub, "No submissions typed in yet.", S(18), "plex", IVORY)
+            e:SetPoint("TOPLEFT", S(30), -S(70))
+            local e2 = T(sub, "Submit your pick in |cff7aa2f0#submit-a-movie|r on Discord. An officer adds them here, and they become the vote.", S(15), "plex", SOFT)
+            e2:SetPoint("TOPLEFT", e, "BOTTOMLEFT", 0, -S(10)); e2:SetWidth(S(490)); e2:SetWordWrap(true)
+        else
+            -- which genre is open: kept across repaints, this week's genre by default
+            local sel
+            for _, c in ipairs(order) do if MN._subSel and c.genre:lower() == MN._subSel then sel = c end end
+            sel = sel or order[1]
+            -- the votes for this genre, when its vote is running
+            local votesOf, voteTotal, bestIdx = nil, 0, nil
+            if poll and sel.genre:lower() == weekG then
+                local counts, tot, best = MN.Tally(poll)
+                votesOf, voteTotal = {}, tot
+                for i, o in ipairs(poll.options or {}) do votesOf[tostring(o):lower()] = counts[i] or 0 end
+                if best then bestIdx = tostring(poll.options[best]):lower() end
+            end
+            -- genre chips
+            local cx = S(24)
+            for _, c in ipairs(order) do
+                local on = c == sel
+                local label = c.genre .. "  " .. #c.movies
+                local chip = CreateFrame("Button", nil, sub)
+                local fs = T(chip, label, S(15), "plex", on and { 0.10, 0.07, 0.03 } or IVORY, "CENTER")
+                fs:SetPoint("CENTER", 0, 0)
+                local w = math.max(S(70), (fs:GetStringWidth() or 60) + S(26))
+                if cx + w > S(540) then break end
+                chip:SetSize(w, S(28)); chip:SetPoint("TOPLEFT", cx, -S(60))
+                local bg = chip:CreateTexture(nil, "BACKGROUND"); bg:SetTexture(WHITE); bg:SetAllPoints()
+                if on then bg:SetVertexColor(0.93, 0.78, 0.50, 0.95) else bg:SetVertexColor(1, 1, 1, 0.06) end
+                if not on then
+                    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" } }) do
+                        local ln = chip:CreateTexture(nil, "BORDER"); ln:SetTexture(WHITE); ln:SetVertexColor(0.85, 0.66, 0.30, 0.45)
+                        ln:SetPoint(e[1]); ln:SetPoint(e[2]); ln:SetHeight(1)
+                    end
+                    local hl = chip:CreateTexture(nil, "HIGHLIGHT"); hl:SetTexture(WHITE); hl:SetAllPoints(); hl:SetVertexColor(1, 1, 1, 0.08)
+                end
+                chip:SetScript("OnClick", function() MN._subSel = c.genre:lower(); refresh() end)
+                tip(chip, c.genre, { c.genre:lower() == weekG and "This week's genre." or "Submitted for a later Movie Night.",
+                    string.format("%d movie%s submitted.", #c.movies, #c.movies == 1 and "" or "s") })
+                cx = cx + w + S(8)
+            end
+            -- the open genre's movies, numbered, in two columns
+            local top = S(102)
+            local rowH = S(25)
+            local bottomRoom = S(58)
+            local perCol = math.max(1, math.floor((h2 - top - bottomRoom) / rowH))
+            local colW = S(256)
+            local shown = 0
+            for i, m in ipairs(sel.movies) do
+                if i > perCol * 2 then break end
+                local col = (i <= perCol) and 0 or 1
+                local r = (col == 0) and (i - 1) or (i - 1 - perCol)
+                local row = CreateFrame("Frame", nil, sub)
+                row:SetSize(colW - S(8), rowH); row:SetPoint("TOPLEFT", S(26) + col * colW, -(top + r * rowH))
+                local lead = bestIdx and m:lower() == bestIdx
+                local num = T(row, tostring(i) .. ".", S(14), "plex", lead and GOLD or SOFT, "RIGHT")
+                num:SetPoint("LEFT", 0, 0); num:SetWidth(S(24))
+                local vn = votesOf and votesOf[m:lower()]
+                local vt
+                if vn and vn > 0 then
+                    vt = T(row, tostring(vn), S(14), "plex", GOLD, "RIGHT"); vt:SetPoint("RIGHT", -S(4), 0)
+                end
+                local nm = T(row, m, S(16), "plex", lead and CREAM or IVORY)
+                nm:SetPoint("LEFT", num, "RIGHT", S(8), 0)
+                nm:SetPoint("RIGHT", vt or row, vt and "LEFT" or "RIGHT", -S(6), 0)
+                nm:SetWordWrap(false)
+                row:EnableMouse(true)
+                local lines = { sel.genre .. " submission" }
+                if vn then lines[#lines + 1] = string.format("%d of %d vote%s so far.", vn, voteTotal, voteTotal == 1 and "" or "s") end
+                if lead then lines[#lines + 1] = "Leading the vote." end
+                tip(row, m, lines)
+                shown = i
+            end
+            local foot = (shown < #sel.movies) and string.format("+%d more in View all", #sel.movies - shown)
+                or (votesOf and "Gold numbers are votes so far." or (sel.genre:lower() == weekG and "These become this week's vote." or "Waiting for its turn in the rotation."))
+            local ft = T(sub, foot, S(14), "plex", SOFT); ft:SetPoint("BOTTOMLEFT", S(26), S(24))
+        end
+        local va = button(sub, "mv_btn_dark", "View all  >", S(15), IVORY, function() MN.ShowAllSubs() end)
+        va:SetSize(S(130), S(30)); va:SetPoint("BOTTOMRIGHT", sub, "BOTTOMRIGHT", -S(18), S(14))
 
         local rules = panelAt(S(1032), y2, W - S(1032), V(146), "MOVIE NIGHT RULES", "mv_ic_rules")
         local ry = S(58)
