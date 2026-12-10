@@ -281,7 +281,7 @@ function Founding:_Founders()
             local manual = f.manual and f.manual[key]
             local left = GuildOS.db.foundingLeft and GuildOS.db.foundingLeft[key]
             if rankIndex == 0 or manual or (not left and joinedAt and joinedAt <= last) then
-                out[key] = { joinedAt = joinedAt or f.foundedAt, src = src or "firstSeen" }
+                out[key] = { joinedAt = joinedAt or f.foundedAt, src = src or "firstSeen", gm = (rankIndex == 0) or nil }
             end
         end
     end

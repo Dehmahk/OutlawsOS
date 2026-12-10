@@ -173,8 +173,25 @@ AUTO[#AUTO + 1] = function(fam, out)   -- the founding
     if not (F and F.Founders) then return end
     local ok, fs = pcall(F.Founders, F)
     if not ok or type(fs) ~= "table" then return end
+    -- Earned the day the member joined, never before the founding. The Guild Master raised the feather, so theirs
+    -- is the founding day. A first sighting is only "seen by": the guild log's join date is better when it has one.
+    local f = F.Get and F:Get()
+    local founded = f and tonumber(f.foundedAt)
+    local E = GuildOS.EKO
     for k, v in pairs(fs) do
-        if fam.shorts[low(k)] then take(out, "badge", type(v) == "table" and tonumber(v.joinedAt) or nil); if not out.badge then out.badge = {} end end
+        local sk = low(k)
+        if fam.shorts[sk] then
+            local at = type(v) == "table" and tonumber(v.joinedAt) or nil
+            if E and E.JoinedAt then
+                local okJ, t = pcall(E.JoinedAt, E, tostring(k):match("^([^-]+)") or tostring(k))
+                t = okJ and tonumber(t)
+                if t and t > 0 and (not at or t < at) then at = t end
+            end
+            -- the founding day is a UTC day: noon of it reads as that same date in every guildmate's time zone
+            if founded and (type(v) == "table" and v.gm or (at and at < founded + 12 * 3600)) then at = founded + 12 * 3600 end
+            take(out, "badge", at)
+            if not out.badge then out.badge = {} end
+        end
     end
 end
 AUTO[#AUTO + 1] = function(fam, out)   -- a first dungeon clear, from the journal
