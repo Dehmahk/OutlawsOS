@@ -6,6 +6,7 @@
 - **New art needs a full game restart** (not just /reload) to show.
 - **Awards reach everyone, including anyone who was offline.** At login every client now asks for the newest keepsake awards, as it does for the raffle and the Bounty Board, so an award handed out while you were away is on every screen once an officer is online.
 - **Founding Outlaw Badge date.** The Guild Master's badge shows the founding day; other founders show their guild-log join date.
+- **"Looking to join?" no longer shows on a member's guildless alt.** The check for an Outlaws character on the same account was missing from this one prompt.
 - **No "version might be outdated" pop-up for the Guild Master.** It still shows for everyone else.
 - **Winter Veil preview, Guild Master only.** Click Sign-ups Open, Draw, Wrapping or Opening on the timeline to see that screen with made-up Outlaws. It runs on your client alone and nothing is sent. A red bar at the top right exits it.
 

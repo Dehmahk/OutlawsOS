@@ -557,6 +557,8 @@ end
 
 function GuildOS:MaybeShowGuildlessChoice()
     if IsInGuild() or GS:Chosen() or GS.hiddenThisSession then return end
+    -- A member's guildless alt is not a recruit (the alliance prompts below already skip it).
+    if GS:AccountInOutlaws() then return end
     local obs = GuildOS.AllianceObserver
     if obs and obs:IsObserving() then return end
     GS:ShowChoice()
