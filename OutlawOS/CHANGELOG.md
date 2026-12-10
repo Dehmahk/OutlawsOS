@@ -18,6 +18,7 @@ The big one since 1.51.65. Everything in 1.51.66 to 1.51.68 is in this release; 
 - Reports tell you which officers received them.
 
 **Fixed**
+- Polls and votes now catch up: a member who was offline gets the poll and everyone's votes when they log in, and a vote cast while no officer was online reaches the officers later. The Movie Night vote counts every vote.
 - A Reports error from guild chat during combat.
 - An "action blocked" message from the Recruitment badge.
 - Controller input locking up after a loot roll window.
