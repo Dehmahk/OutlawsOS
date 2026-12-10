@@ -223,7 +223,7 @@ local function chip(i)
     b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
     b.fs = UI:CreateText(b, "", 11, C.text.r, C.text.g, C.text.b); b.fs:SetPoint("CENTER")
     b:SetScript("OnEnter", function(self)
-        if self.tip and GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(self.tip, 1, 1, 1, 1, true); GameTooltip:Show() end
+        if self.tip and GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:ClearLines(); GameTooltip:AddLine(self.tip, 1, 1, 1, true); GameTooltip:Show() end
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     chips[i] = b

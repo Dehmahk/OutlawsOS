@@ -522,7 +522,7 @@ function WE.Build(panel, parent)
         btn:HookScript("OnEnter", function(self)
             if not self.hintText or self.hintText == "" then return end
             GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-            GameTooltip:SetText(self.hintText, 1, 1, 1, 1, true)
+            GameTooltip:ClearLines(); GameTooltip:AddLine(self.hintText, 1, 1, 1, true)
             GameTooltip:Show()
         end)
         btn:HookScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1109,7 +1109,7 @@ local function buildWebArt(parent, win)
         f:HookScript("OnEnter", function(self)
             local t = type(text) == "function" and text() or text
             if not t or t == "" then return end
-            GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(t, 1, 1, 1, 1, true); GameTooltip:Show()
+            GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:ClearLines(); GameTooltip:AddLine(t, 1, 1, 1, true); GameTooltip:Show()
         end)
         f:HookScript("OnLeave", function() GameTooltip:Hide() end)
     end

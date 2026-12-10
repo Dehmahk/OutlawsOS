@@ -295,7 +295,7 @@ function GuildOS:CreateWebPanel(parent, _win)
         btn:HookScript("OnEnter", function(self)
             if not self.hintText or self.hintText == "" then return end
             GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-            GameTooltip:SetText(self.hintText, 1, 1, 1, 1, true)
+            GameTooltip:ClearLines(); GameTooltip:AddLine(self.hintText, 1, 1, 1, true)
             GameTooltip:Show()
         end)
         btn:HookScript("OnLeave", function() GameTooltip:Hide() end)

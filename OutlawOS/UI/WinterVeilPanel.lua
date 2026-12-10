@@ -225,7 +225,7 @@ function Panel:Build(panel)
     local bg = ui.big:CreateTexture(nil, "HIGHLIGHT"); bg:SetTexture(MEDIA .. "glow"); bg:SetBlendMode("ADD"); bg:SetAllPoints(); bg:SetAlpha(0.35)
     ui.bigDim = c:CreateTexture(nil, "OVERLAY", nil, 5); ui.bigDim:SetColorTexture(0, 0, 0, 0.45); ui.bigDim:SetSize(280, 58); at(ui.bigDim, c, 1340, 718)
     ui.big:SetScript("OnEnter", function(self_)
-        if self_.tip then GameTooltip:SetOwner(self_, "ANCHOR_TOP"); GameTooltip:SetText(self_.tip, 1, 1, 1, 1, true); GameTooltip:Show() end
+        if self_.tip then GameTooltip:SetOwner(self_, "ANCHOR_TOP"); GameTooltip:ClearLines(); GameTooltip:AddLine(self_.tip, 1, 1, 1, true); GameTooltip:Show() end
     end)
     ui.big:SetScript("OnLeave", function() GameTooltip:Hide() end)
 

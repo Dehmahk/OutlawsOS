@@ -1828,7 +1828,7 @@ local function buildArtDetail()
         b:EnableMouse(true)
         b:SetScript("OnEnter", function(self)
             if self.link then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); pcall(GameTooltip.SetHyperlink, GameTooltip, type(self.link) == "number" and ("item:" .. self.link) or self.link); GameTooltip:Show()
-            elseif self.tipText then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(self.tipText, 1, 1, 1, 1, true); GameTooltip:Show() end
+            elseif self.tipText then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:ClearLines(); GameTooltip:AddLine(self.tipText, 1, 1, 1, true); GameTooltip:Show() end
         end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         return b
@@ -2837,7 +2837,7 @@ local function populateArt(data)
     f.altManage:SetScript("OnClick", function() GuildOS:ShowAltManager(data) end)
     if f.altManage.tipSet == nil then
         f.altManage.tipSet = true
-        f.altManage:HookScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(L["Set the main, unlink, or link alts for this character, in front of this card."], 1, 1, 1, 1, true); GameTooltip:Show() end)
+        f.altManage:HookScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:ClearLines(); GameTooltip:AddLine(L["Set the main, unlink, or link alts for this character, in front of this card."], 1, 1, 1, true); GameTooltip:Show() end)
         f.altManage:HookScript("OnLeave", function() GameTooltip:Hide() end)
     end
     MD.layout(hasTrial, officer)

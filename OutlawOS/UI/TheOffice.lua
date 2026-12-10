@@ -928,7 +928,7 @@ function Office:BuildSub(panel)
         b:SetScript("OnClick", onClick)
         if tip then
             b:HookScript("OnEnter", function(self)
-                GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(tip, 1, 1, 1, 1, true); GameTooltip:Show()
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:ClearLines(); GameTooltip:AddLine(tip, 1, 1, 1, true); GameTooltip:Show()
             end)
             b:HookScript("OnLeave", function() GameTooltip:Hide() end)
         end

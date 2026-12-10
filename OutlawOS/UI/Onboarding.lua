@@ -292,7 +292,7 @@ local function BuildFrame()
         card:SetScript("OnEnter", function(self)
             if self.locked and GameTooltip then
                 GameTooltip:SetOwner(self, "ANCHOR_TOP")
-                GameTooltip:SetText(L["Themes are locked to the Outlaw theme for now."], 1, 0.82, 0.4, 1, true)
+                GameTooltip:ClearLines(); GameTooltip:AddLine(L["Themes are locked to the Outlaw theme for now."], 1, 0.82, 0.4, true)
                 GameTooltip:Show()
             end
         end)

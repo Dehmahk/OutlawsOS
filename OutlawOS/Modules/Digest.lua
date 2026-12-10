@@ -812,7 +812,7 @@ function Digest:ShowArt(lines)
                 row:SetScript("OnEnter", function(self2)
                     hl:SetAlpha(1)
                     GameTooltip:SetOwner(self2, "ANCHOR_RIGHT")
-                    GameTooltip:SetText(plainText(it.text), 1, 1, 1, 1, true)
+                    GameTooltip:ClearLines(); GameTooltip:AddLine(plainText(it.text), 1, 1, 1, true)
                     for _, nm in ipairs(m.names or {}) do GameTooltip:AddLine(nm, 0.8, 0.8, 0.8) end
                     if m.tab then GameTooltip:AddLine(L["Click to open"], 1, 0.82, 0.2) end
                     GameTooltip:Show()
@@ -1029,7 +1029,7 @@ function Digest:Show(lines)
                 if not m.tab and not (m.names and #m.names > 0) then return end
                 hl:SetAlpha(1)
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:SetText(plainText(line), 1, 1, 1, 1, true)
+                GameTooltip:ClearLines(); GameTooltip:AddLine(plainText(line), 1, 1, 1, true)
                 if m.names then
                     for _, nm in ipairs(m.names) do GameTooltip:AddLine(nm, 0.8, 0.8, 0.8) end
                 end

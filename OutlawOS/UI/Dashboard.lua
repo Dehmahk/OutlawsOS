@@ -2027,7 +2027,7 @@ function GuildOS:CreateDashboardPanel(panel)
                     title:SetTextColor(1, 0.95, 0.80)
                     if self.tip and GameTooltip then
                         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-                        GameTooltip:SetText(self.tip, 1, 1, 1, 1, true)
+                        GameTooltip:ClearLines(); GameTooltip:AddLine(self.tip, 1, 1, 1, true)
                         GameTooltip:Show()
                     end
                 end)
@@ -2390,7 +2390,7 @@ function GuildOS:CreateDashboardPanel(panel)
                 end
                 local hit = CreateFrame("Frame", nil, body); hit:SetPoint("TOPLEFT", body, "TOPLEFT", BX, -y); hit:SetSize(textW + 16, 20); hit:EnableMouse(true)
                 local full = bullets[i]
-                hit:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(full, 1, 1, 1, 1, true); GameTooltip:Show() end)
+                hit:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:ClearLines(); GameTooltip:AddLine(full, 1, 1, 1, true); GameTooltip:Show() end)
                 hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
             end
             y = y + 23

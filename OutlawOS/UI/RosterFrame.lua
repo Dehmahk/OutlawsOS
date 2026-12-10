@@ -5715,7 +5715,7 @@ function GuildOS:CreateRecruitmentPanel(parent, _mainFrame)
             f:HookScript("OnEnter", function(self)
                 local t = type(text) == "function" and text() or text
                 if not t or t == "" then return end
-                GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(t, 1, 1, 1, 1, true); GameTooltip:Show()
+                GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:ClearLines(); GameTooltip:AddLine(t, 1, 1, 1, true); GameTooltip:Show()
             end)
             f:HookScript("OnLeave", function() GameTooltip:Hide() end)
         end
