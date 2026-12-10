@@ -4424,7 +4424,7 @@ end)
 -- the Week, raffle list and verified clears, saying which revision of each it holds. An officer that holds a
 -- newer one answers, after a short random wait so the officers don't all answer at once. Only an officer's
 -- answer is accepted, as with every shared record, and a client keeps whichever revision is newest.
-EKO.ASK_KINDS = { "lotw", "bountyclears", "bountyclearsform", "raffle", "movie", "bankgoal", "recruitrules" }
+EKO.ASK_KINDS = { "lotw", "bountyclears", "bountyclearsform", "raffle", "movie", "bankgoal", "recruitrules", "keepsakes" }
 local askedAt = {}
 if GuildOS.SyncService then
     GuildOS.SyncService.GUILD_ONLY_DOMAINS.ekoask = true

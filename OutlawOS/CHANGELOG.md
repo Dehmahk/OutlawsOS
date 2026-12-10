@@ -4,6 +4,7 @@
 - **Earned by themselves:** Golden Spyglass (three Locations of the Week), Movie Critic's Monocle (five films rated), Lucky Horseshoe (5 raffles), Gambler's Dice (15), Golden Ticket Stub (2 wins), Near Miss Clover (10 raffles, no win), Veteran's Medal (90 days), Outlaw for a Year Banner (365 days), Mentee's Compass (finished a mentorship as the mentee) and Dungeon Crawler's Map (10 dungeon clears). Raffle weeks are counted from this week on, plus every week a member won.
 - **Handed out by an officer or an Event Organizer:** the five seasonal ones, Fishing Derby Trophy Fish, Transmog Runway Sash, Trivia Quill, Generous Purse and Raid Core Pin. The Award dialog lists these first; click for the next one, right-click for the one before. An Event Organizer's award goes to the officers online, whose OutlawOS writes it (sent again every five minutes for a week if none is on), and shows on the organizer's own screen meanwhile. Both sides need 1.52.15. Organizers can't take one back.
 - **New art needs a full game restart** (not just /reload) to show.
+- **Awards reach everyone, including anyone who was offline.** At login every client now asks for the newest keepsake awards, as it does for the raffle and the Bounty Board, so an award handed out while you were away is on every screen once an officer is online.
 - **Founding Outlaw Badge date.** The Guild Master's badge shows the founding day; other founders show their guild-log join date.
 
 ## 1.52.10 — Better Submissions, and tooltip fixes
