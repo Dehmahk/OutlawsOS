@@ -1,5 +1,5 @@
 ----------------------------------------------------------------------
--- OutlawOS - Event Collection: keepsakes earned from guild events (1.51.65)
+-- OutlawOS - Event Collection: keepsakes earned from guild events (1.51.66)
 --
 -- A keepsake is earned two ways:
 --   auto     worked out from what the guild already records: an opened Winter Veil globe, a wrapped globe, a raffle

@@ -1,4 +1,4 @@
-## 1.51.65 — Movie Night over several nights, and I was there
+## 1.51.66 — Event Collection, Pairings, and player-report fixes
 
 - **My Toon: Event Collection.** The "Event Collection" button on My Toon swaps the page for your keepsake shelves.
   - 13 keepsakes. Earned on their own: Winter Veil Snow Globe (open your globe), Secret Santa Gift Ribbon (wrap one), Raffle Winner's Coin, Bounty Hunter of the Month Crown, Explorer's Spyglass (a Location of the Week find), Founding Outlaw Badge, First Dungeon Clear Banner, Mentor's Laurel (graduate a mentee), Rookie's Cloak (out of Recruit) and The Outlaw Code Seal (30 days). Handed out by officers: Game Awards Watch Party Ticket, Hallow's End Lantern and Guild Feast Mug (or any other, with Award keepsake).
@@ -24,6 +24,8 @@
   - **Reports**: guild chat the game hides during combat or an encounter (a "secret string") is skipped, not read. It was raising an error each time a guild line arrived in combat.
   - **"Action blocked" for OutlawOS**: the Recruitment badge timer no longer builds the main window; it only paints a window that is already open or built. Built in combat, the game blocked the keyboard setup and printed the error.
   - **Controllers**: the main window and the AFK screen no longer capture keyboard or mouse input on a controller. A player on a controller reported the pad locking out when a loot roll window came up and staying locked after it closed, until OutlawOS was disabled. If it still happens, tell us which loot window it was.
+
+## 1.51.65 — Movie Night over several nights, and I was there
 
 - **Mentorship: officers can assign a mentee by hand, and applicants show Online / Offline.**
   - **Assign a mentee** (officers only): a bar on the Mentorship Overview, an **Assign** button on every Mentor in Our Mentors, and an **Assign** button on each request. Type any guild member's name (it suggests as you type), pick a Mentor (click to step through them), and Assign. The member does not need to have signed up. It checks the member is on the roster, the Mentor is approved and has room, and the member has no Mentor yet. Both are whispered, and each sees a line in chat.
