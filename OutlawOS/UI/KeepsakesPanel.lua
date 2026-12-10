@@ -353,7 +353,7 @@ function K:OpenAward()
         d:SetBackdropColor(0.03, 0.05, 0.09, 0.98); d:SetBackdropBorderColor(0.72, 0.55, 0.25, 1)
         tinsert(UISpecialFrames, "OutlawOSAwardKeepsake")
         local t = T(d, 22, HEAD, "serifBold"); t:SetPoint("TOPLEFT", 18, -14); t:SetText("Award a keepsake")
-        local s = T(d, 12, SOFT, "italic"); s:SetPoint("TOPLEFT", 18, -44); s:SetText("For events OutlawOS can't see by itself: watch parties, feasts, contests.")
+        local s = T(d, 12, SOFT, "italic"); s:SetPoint("TOPLEFT", 18, -44); s:SetText("For events OutlawOS can't see by itself: festivals, feasts, contests. Click the name to see the next one, right-click for the one before.")
         local function label(txt, y) local l = T(d, 14, GOLD, "serif"); l:SetPoint("TOPLEFT", 18, -y); l:SetText(txt) end
         label("Member", 82); label("Keepsake", 136); label("Note", 190)
         d.name = UI:CreateInput(d, 320, 26, { placeholder = "Type a name", max = 40 }); d.name:SetPoint("TOPLEFT", 120, -76)
@@ -371,30 +371,40 @@ function K:OpenAward()
         d.icon = d:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(36, 36); d.icon:SetPoint("TOPLEFT", 120, -126)
         d.pick = UI:CreateButton(d, "", 276, 26); d.pick:SetPoint("LEFT", d.icon, "RIGHT", 8, 0)
         d.note = UI:CreateInput(d, 320, 26, { placeholder = "Optional, shows on the keepsake", max = 80 }); d.note:SetPoint("TOPLEFT", 120, -184)
+        d.hint = T(d, 12, SOFT, "italic"); d.hint:SetPoint("TOPLEFT", 120, -158)
         d.msg = T(d, 12, { 1, 0.48, 0.35 }, "serif"); d.msg:SetPoint("TOPLEFT", 18, -222); d.msg:SetWidth(440); d.msg:SetWordWrap(true)
         d.go = UI:CreateButton(d, "Award", 110, 28); d.go:SetPoint("BOTTOMRIGHT", -18, 14)
         d.back = UI:CreateButton(d, "Take back", 110, 28); d.back:SetPoint("RIGHT", d.go, "LEFT", -8, 0)
         local cancel = UI:CreateButton(d, "Cancel", 90, 28); cancel:SetPoint("RIGHT", d.back, "LEFT", -8, 0)
         cancel:SetScript("OnClick", function() d:Hide() end)
+        -- The ones an officer hands out come first, then the rest; click for the next, right-click for the one before.
+        d.list = {}
+        for _, c in ipairs(K.CATALOG) do if c.give then d.list[#d.list + 1] = c end end
+        for _, c in ipairs(K.CATALOG) do if not c.give then d.list[#d.list + 1] = c end end
         d.idx = 1
         local function setText(b, txt) if b.label and b.label.SetText then b.label:SetText(txt) elseif b.SetText then b:SetText(txt) end end
         local function show()
-            local c = K.CATALOG[d.idx]
+            local c = d.list[d.idx]
             local r = K.RARITY[c.rarity]
             d.icon:SetTexture(MEDIA .. c.icon)
             setText(d.pick, "|cff" .. r[4] .. c.name .. "|r")
+            d.hint:SetText(c.give and "Handed out by an officer." or "OutlawOS awards this one by itself; hand it out only to fix a miss.")
         end
-        d.pick:SetScript("OnClick", function() d.idx = d.idx % #K.CATALOG + 1; show(); d.msg:SetText("") end)
+        d.pick:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        d.pick:SetScript("OnClick", function(_, btn)
+            if btn == "RightButton" then d.idx = (d.idx - 2) % #d.list + 1 else d.idx = d.idx % #d.list + 1 end
+            show(); d.msg:SetText("")
+        end)
         d.go:SetScript("OnClick", function()
-            local ok, res = K:Award(strtrim(d.name:GetText() or ""), K.CATALOG[d.idx].id, d.note:GetText())
-            if ok then GuildOS:Print("Keepsake awarded to " .. tostring(res) .. ": " .. K.CATALOG[d.idx].name .. ". They were whispered."); d:Hide()
+            local ok, res = K:Award(strtrim(d.name:GetText() or ""), d.list[d.idx].id, d.note:GetText())
+            if ok then GuildOS:Print("Keepsake awarded to " .. tostring(res) .. ": " .. d.list[d.idx].name .. ". They were whispered."); d:Hide()
                 if K.view and K.view.root:IsVisible() then K.view.paint() end
             else d.msg:SetText(tostring(res)) end
         end)
         d.back:SetScript("OnClick", function()
             local M = GuildOS.Mentorship
             local m = M and M.Member and M:Member(strtrim(d.name:GetText() or ""))
-            local ok, res = K:TakeBack(m and m.name or strtrim(d.name:GetText() or ""), K.CATALOG[d.idx].id)
+            local ok, res = K:TakeBack(m and m.name or strtrim(d.name:GetText() or ""), d.list[d.idx].id)
             if ok then GuildOS:Print("Keepsake taken back."); d:Hide(); if K.view and K.view.root:IsVisible() then K.view.paint() end
             else d.msg:SetText(tostring(res)) end
         end)

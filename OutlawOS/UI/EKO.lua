@@ -5400,6 +5400,23 @@ function EKO:NotorietyCheck()
             end
         end
     end
+    -- And who is in this week's raffle (one entry week per Outlaw, credited to the main), for the raffle keepsakes.
+    do
+        local okT, tix = pcall(self.WeekTickets, self)
+        if okT and type(tix) == "table" then
+            db.raffleEntered = db.raffleEntered or {}
+            local wk = tostring(self:WeekStart())
+            for nm, t in pairs(tix) do
+                if type(t) == "table" and (tonumber(t.n) or 0) > 0 then
+                    local main = self:MainOf(short(nm) or nm)
+                    if main then
+                        db.raffleEntered[main] = db.raffleEntered[main] or {}
+                        db.raffleEntered[main][wk] = true
+                    end
+                end
+            end
+        end
+    end
     for name, m in pairs(roster) do
         local score = self:Notoriety(name, m.level)
         local lvl = self:NotorietyLevel(score)

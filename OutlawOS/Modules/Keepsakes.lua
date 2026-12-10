@@ -43,9 +43,9 @@ K.CATALOG = {
       flavor = "Heavy is the head that clears the board.", how = "Be crowned Bounty Hunter of the Month." },
     { id = "spyglass", name = "Location of the Week Explorer's Spyglass", cat = "contests", rarity = "rare", icon = "ks_spyglass", src = "Exploration",
       flavor = "For the eyes that found what the riddle hid.", how = "Find a Location of the Week spot." },
-    { id = "ticket", name = "Game Awards Watch Party Ticket", cat = "seasonal", rarity = "rare", icon = "ks_ticket", src = "Event",
+    { id = "ticket", give = true, name = "Game Awards Watch Party Ticket", cat = "seasonal", rarity = "rare", icon = "ks_ticket", src = "Event",
       flavor = "Admit one Outlaw. Snacks not included.", how = "Join a guild watch party. An officer hands these out." },
-    { id = "lantern", name = "Hallow's End Lantern", cat = "seasonal", rarity = "rare", icon = "ks_lantern", src = "Hallow's End",
+    { id = "lantern", give = true, name = "Hallow's End Lantern", cat = "seasonal", rarity = "rare", icon = "ks_lantern", src = "Hallow's End",
       flavor = "Still flickers when nobody is looking.", how = "Join the guild's Hallow's End event. An officer hands these out." },
     { id = "badge", name = "Founding Outlaw Badge", cat = "milestones", rarity = "legendary", icon = "ks_badge", src = "Guild",
       flavor = "There at the start, when the feather was first raised.", how = "Be one of the guild's founders." },
@@ -55,10 +55,50 @@ K.CATALOG = {
       flavor = "For teaching an Outlaw the road.", how = "Graduate a mentee as their Mentor." },
     { id = "cloak", name = "Rookie's Cloak", cat = "milestones", rarity = "uncommon", icon = "ks_cloak", src = "New Blood",
       flavor = "Worn the day the trial ended and the Outlaw began.", how = "Finish your trial and be promoted out of Recruit." },
-    { id = "mug", name = "Guild Feast Mug", cat = "seasonal", rarity = "uncommon", icon = "ks_mug", src = "Feast",
+    { id = "mug", give = true, name = "Guild Feast Mug", cat = "seasonal", rarity = "uncommon", icon = "ks_mug", src = "Feast",
       flavor = "Never quite empty. Never quite clean.", how = "Come to a guild feast. An officer hands these out." },
     { id = "seal", name = "The Outlaw Code Seal", cat = "milestones", rarity = "rare", icon = "ks_seal", src = "Lore",
-      flavor = "Pressed in red wax: free by choice, bound by bond.", how = "Spend 30 days in the guild." },
+      flavor = "Pressed in red wax: free by choice, bound by bond.", how = "Spend 30 days in the guild." },    -- 1.52.11: twenty more. `give = true` means an officer hands it out by hand (OutlawOS can't see the event).
+    { id = "cornucopia", name = "Pilgrim's Bounty Cornucopia", cat = "seasonal", rarity = "uncommon", icon = "ks_cornucopia", src = "Pilgrim's Bounty", give = true,
+      flavor = "Overflowing, as a guild table should be.", how = "Come to the guild's Pilgrim's Bounty feast. An officer hands these out." },
+    { id = "firecracker", name = "Lunar Festival Firecracker", cat = "seasonal", rarity = "uncommon", icon = "ks_firecracker", src = "Lunar Festival", give = true,
+      flavor = "Lit for the elders. Stand back.", how = "Join the guild's Lunar Festival night. An officer hands these out." },
+    { id = "locket", name = "Love Is in the Air Locket", cat = "seasonal", rarity = "rare", icon = "ks_locket", src = "Love Is in the Air", give = true,
+      flavor = "One rose petal, kept all year.", how = "Join the guild's Love Is in the Air event. An officer hands these out." },
+    { id = "flameshard", name = "Midsummer Flame Shard", cat = "seasonal", rarity = "uncommon", icon = "ks_flameshard", src = "Midsummer", give = true,
+      flavor = "Still warm from the bonfire.", how = "Join the guild's Midsummer bonfire night. An officer hands these out." },
+    { id = "ramshoe", name = "Brewfest Ram Horseshoe", cat = "seasonal", rarity = "epic", icon = "ks_ramshoe", src = "Brewfest", give = true,
+      flavor = "Won on a ram, lost on the way home.", how = "Join three Brewfest events in one season. An officer hands these out." },
+    { id = "goldspyglass", name = "Golden Spyglass", cat = "contests", rarity = "legendary", icon = "ks_goldspyglass", src = "Exploration",
+      flavor = "Three finds, and the riddles stopped hiding.", how = "Find three Location of the Week spots." },
+    { id = "fishtrophy", name = "Fishing Derby Trophy Fish", cat = "contests", rarity = "epic", icon = "ks_fishtrophy", src = "Fishing Derby", give = true,
+      flavor = "It was this big. The trophy says so.", how = "Land the biggest catch in a guild fishing contest. An officer hands these out." },
+    { id = "sash", name = "Transmog Runway Sash", cat = "contests", rarity = "rare", icon = "ks_sash", src = "Transmog", give = true,
+      flavor = "Dressed to the nines, and it shows.", how = "Win or place in a guild transmog contest. An officer hands these out." },
+    { id = "quill", name = "Trivia Quill", cat = "contests", rarity = "uncommon", icon = "ks_quill", src = "Trivia", give = true,
+      flavor = "Answered before the question finished.", how = "Win a guild trivia night. An officer hands these out." },
+    { id = "monocle", name = "Movie Critic's Monocle", cat = "contests", rarity = "uncommon", icon = "ks_monocle", src = "Movie Night",
+      flavor = "Seen it all, rated it all.", how = "Rate five Movie Night films in the 1 to 5 polls." },
+    { id = "horseshoe", name = "Lucky Horseshoe", cat = "raffle", rarity = "uncommon", icon = "ks_horseshoe", src = "Raffle",
+      flavor = "Hung the right way up, for once.", how = "Be in the weekly raffle five times." },
+    { id = "dice", name = "Gambler's Dice", cat = "raffle", rarity = "rare", icon = "ks_dice", src = "Raffle",
+      flavor = "They never roll the same twice.", how = "Be in the weekly raffle fifteen times." },
+    { id = "stub", name = "Golden Ticket Stub", cat = "raffle", rarity = "legendary", icon = "ks_stub", src = "Raffle",
+      flavor = "Twice the luck, twice the bragging.", how = "Win the weekly raffle twice." },
+    { id = "purse", name = "Generous Purse", cat = "raffle", rarity = "epic", icon = "ks_purse", src = "Raffle", give = true,
+      flavor = "Lighter now, and all the richer for it.", how = "Give a prize to the raffle. An officer hands these out." },
+    { id = "clover", name = "Near Miss Clover", cat = "raffle", rarity = "uncommon", icon = "ks_clover", src = "Raffle",
+      flavor = "One leaf short of a win. Next week, maybe.", how = "Be in ten raffles without winning one." },
+    { id = "medal", name = "Veteran's Medal", cat = "milestones", rarity = "epic", icon = "ks_medal", src = "Guild",
+      flavor = "Ninety days of the Outlaws' road.", how = "Spend 90 days in the guild." },
+    { id = "yearbanner", name = "Outlaw for a Year Banner", cat = "milestones", rarity = "legendary", icon = "ks_yearbanner", src = "Guild",
+      flavor = "A whole year under the feather.", how = "Spend a year in the guild." },
+    { id = "compass", name = "Mentee's Compass", cat = "milestones", rarity = "rare", icon = "ks_compass", src = "Mentorship",
+      flavor = "Pointed true until you could find your own way.", how = "Finish a mentorship as the mentee." },
+    { id = "map", name = "Dungeon Crawler's Map", cat = "milestones", rarity = "rare", icon = "ks_map", src = "Dungeon",
+      flavor = "Every corridor marked, most of them twice.", how = "Clear ten dungeons with OutlawOS running." },
+    { id = "pin", name = "Raid Core Pin", cat = "milestones", rarity = "epic", icon = "ks_pin", src = "Raids", give = true,
+      flavor = "Worn over the heart, on the first kill.", how = "Take a first boss kill with a raid core. An officer hands these out." },
 }
 K.BY_ID, K.BY_NAME = {}, {}
 for i, c in ipairs(K.CATALOG) do c.order = i; K.BY_ID[c.id] = c; K.BY_NAME[c.name:lower()] = c end
@@ -226,14 +266,105 @@ AUTO[#AUTO + 1] = function(fam, out)   -- out of Recruit
         if m and m.rank and m.rank ~= "" and not tostring(m.rank):find("Recruit") then out.cloak = {} end
     end
 end
-AUTO[#AUTO + 1] = function(fam, out)   -- 30 days in the guild
+AUTO[#AUTO + 1] = function(fam, out)   -- 30 days, 90 days and a year in the guild
     local joined
     if fam.shorts[(me() or ""):lower()] and GuildOS.MyEarliestJoin then
         local ok, t = pcall(GuildOS.MyEarliestJoin, GuildOS); joined = ok and t or nil
     end
     local e = E()
     if not joined and e and e.JoinedAt then local ok, t = pcall(e.JoinedAt, e, fam.main); joined = ok and t or nil end
-    if joined and now() - joined >= 30 * DAY then take(out, "seal", joined + 30 * DAY) end
+    if not joined then return end
+    for _, r in ipairs({ { "seal", 30 }, { "medal", 90 }, { "yearbanner", 365 } }) do
+        if now() - joined >= r[2] * DAY then take(out, r[1], joined + r[2] * DAY) end
+    end
+end
+
+-- Raffle weeks: the weeks a member was in the raffle (written down from this week's tickets as they are seen, and
+-- every week they won), and the weeks they won. Sorted oldest first.
+local function raffleWeeks(fam)
+    local e = E(); local db = e and e.DB and e:DB()
+    local entered, won = {}, {}
+    if not db then return {}, {} end
+    for n, weeks in pairs(db.raffleEntered or {}) do
+        if fam.shorts[low(n)] and type(weeks) == "table" then for wk in pairs(weeks) do entered[tostring(wk)] = true end end
+    end
+    for n, weeks in pairs(db.raffleWins or {}) do
+        if fam.shorts[low(n)] and type(weeks) == "table" then for wk in pairs(weeks) do won[tostring(wk)] = true; entered[tostring(wk)] = true end end
+    end
+    local function sorted(t)
+        local l = {}
+        for wk in pairs(t) do l[#l + 1] = wk end
+        table.sort(l, function(a, b) return (tonumber(a) or 0) < (tonumber(b) or 0) end)
+        return l
+    end
+    return sorted(entered), sorted(won)
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- how many raffles: in them five, in them fifteen, two wins, ten without a win
+    local entered, won = raffleWeeks(fam)
+    local function at(list, n) local t = tonumber(list[n]); return t and t > 1e9 and t or nil end
+    if #entered >= 5 then take(out, "horseshoe", at(entered, 5)); if not out.horseshoe then out.horseshoe = {} end end
+    if #entered >= 15 then take(out, "dice", at(entered, 15)); if not out.dice then out.dice = {} end end
+    if #won >= 2 then take(out, "stub", at(won, 2)); if not out.stub then out.stub = {} end end
+    if #entered >= 10 and #won == 0 then take(out, "clover", at(entered, 10)); if not out.clover then out.clover = {} end end
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- three Locations of the Week found
+    local e = E(); if not (e and e.LotwFinds) then return end
+    local best = 0
+    for n in pairs(fam.shorts) do
+        local proper = (GuildOS.Mentorship and GuildOS.Mentorship.FullName and GuildOS.Mentorship:FullName(n)) or n
+        local ok, c = pcall(e.LotwFinds, e, proper)
+        if ok and (tonumber(c) or 0) > best then best = tonumber(c) end
+    end
+    if best >= 3 then out.goldspyglass = {} end
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- finished a mentorship as the mentee
+    local M = GuildOS.Mentorship
+    local d = M and M.DB and M:DB()
+    for _, p in pairs((d and d.pairs) or {}) do
+        if type(p) == "table" and p.st == "graduated" and p.mentee and fam.shorts[low(p.mentee)] then
+            take(out, "compass", tonumber(p.endedAt), { note = p.mentor and ("Mentor: " .. short(p.mentor)) or nil })
+        end
+    end
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- ten dungeon clears from the journal
+    local j = GuildOS.db and GuildOS.db.journal
+    local times = {}
+    for _, e in pairs((j and j.entries) or {}) do
+        if type(e) == "table" and e.type == "dungeon.clear" and fam.shorts[low(e.subjectKey)] then times[#times + 1] = tonumber(e.at) or 0 end
+    end
+    if #times >= 10 then
+        table.sort(times)
+        take(out, "map", times[10] > 0 and times[10] or nil)
+        if not out.map then out.map = {} end
+    end
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- five Movie Night films rated (the rating polls, kept as they are seen)
+    local e = E()
+    local MN, P = e and e.Movie, GuildOS.Polls
+    local db = e and e.DB and e:DB()
+    if not (MN and MN.Get and P and P.GetList and db) then return end
+    db.keepsakeRated = db.keepsakeRated or {}
+    local list = P:GetList() or {}
+    for _, h in ipairs(MN.Get().history or {}) do
+        local p = h.rate and list[h.rate]
+        if p and type(p.votes) == "table" then
+            for key in pairs(p.votes) do
+                local n = low(key)
+                if n then db.keepsakeRated[n] = db.keepsakeRated[n] or {}; db.keepsakeRated[n][h.rate] = tonumber(h.at) or true end
+            end
+        end
+    end
+    local seen, times = {}, {}
+    for n in pairs(fam.shorts) do
+        for id, at in pairs(db.keepsakeRated[n] or {}) do
+            if not seen[id] then seen[id] = true; times[#times + 1] = type(at) == "number" and at or 0 end
+        end
+    end
+    if #times >= 5 then
+        table.sort(times)
+        take(out, "monocle", times[5] > 0 and times[5] or nil)
+        if not out.monocle then out.monocle = {} end
+    end
 end
 
 function K:Awards()
