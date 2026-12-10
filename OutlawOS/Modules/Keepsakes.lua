@@ -1,0 +1,426 @@
+----------------------------------------------------------------------
+-- OutlawOS - Event Collection: keepsakes earned from guild events (1.51.65)
+--
+-- A keepsake is earned two ways:
+--   auto     worked out from what the guild already records: an opened Winter Veil globe, a wrapped globe, a raffle
+--            win, a Bounty Hunter crown, a Location of the Week find, the founding, a first dungeon clear, a
+--            graduated mentee, a promotion out of Recruit and 30 days in the guild. Nothing is sent for these:
+--            every client reads the same records, so a member's collection is the same on every screen.
+--   awarded  an officer gives one by hand (watch parties, feasts, contests), in the shared record "keepsakes":
+--            { [name lower] = { [id] = { at, by, note } } }. It syncs like the other shared records.
+-- A whole alt family shares one collection (the main and every linked alt).
+--
+-- Links: shift-click a keepsake to put "[Keepsake: Name]" in chat. Plain text, so it is safe to send; any OutlawOS
+-- that shows the line turns it into a coloured link that shows the keepsake when clicked.
+-- Showcase: up to three keepsakes pinned per character (right-click a keepsake), kept in this guild's saved data.
+----------------------------------------------------------------------
+local K = {}
+GuildOS.Keepsakes = K
+
+local MEDIA = "Interface\\AddOns\\OutlawOS\\Media\\"
+local WHITE = "Interface\\Buttons\\WHITE8x8"
+local DAY = 86400
+
+K.RARITY = {
+    common    = { 1.00, 1.00, 1.00, "ffffff", "Common" },
+    uncommon  = { 0.12, 1.00, 0.00, "1eff00", "Uncommon" },
+    rare      = { 0.00, 0.44, 0.87, "0070dd", "Rare" },
+    epic      = { 0.64, 0.21, 0.93, "a335ee", "Epic" },
+    legendary = { 1.00, 0.50, 0.00, "ff8000", "Legendary" },
+}
+K.RARITY_ORDER = { common = 1, uncommon = 2, rare = 3, epic = 4, legendary = 5 }
+K.CATS = { { "all", "All" }, { "seasonal", "Seasonal" }, { "contests", "Contests" }, { "raffle", "Raffle" }, { "milestones", "Milestones" } }
+
+-- The catalog. `src` is the short label under the name; `how` shows on a locked one.
+K.CATALOG = {
+    { id = "globe", name = "Winter Veil Snow Globe", cat = "seasonal", rarity = "epic", icon = "ks_globe", src = "Winter Veil",
+      flavor = "A tiny Outlaws tavern, forever snowed in.", how = "Open your globe at the Winter Veil Secret Santa (Dec 25)." },
+    { id = "gift", name = "Secret Santa Gift Ribbon", cat = "seasonal", rarity = "uncommon", icon = "ks_gift", src = "Winter Veil",
+      flavor = "Tied with care for someone else's Winter Veil.", how = "Wrap a snow globe for your Secret Santa match." },
+    { id = "coin", name = "Raffle Winner's Coin", cat = "raffle", rarity = "rare", icon = "ks_coin", src = "Raffle",
+      flavor = "Struck with the Outlaws' feather. Lucky, and it knows it.", how = "Win a place in the Sunday raffle." },
+    { id = "crown", name = "Bounty Hunter of the Month Crown", cat = "contests", rarity = "legendary", icon = "ks_crown", src = "Bounty",
+      flavor = "Heavy is the head that clears the board.", how = "Be crowned Bounty Hunter of the Month." },
+    { id = "spyglass", name = "Location of the Week Explorer's Spyglass", cat = "contests", rarity = "rare", icon = "ks_spyglass", src = "Exploration",
+      flavor = "For the eyes that found what the riddle hid.", how = "Find a Location of the Week spot." },
+    { id = "ticket", name = "Game Awards Watch Party Ticket", cat = "seasonal", rarity = "rare", icon = "ks_ticket", src = "Event",
+      flavor = "Admit one Outlaw. Snacks not included.", how = "Join a guild watch party. An officer hands these out." },
+    { id = "lantern", name = "Hallow's End Lantern", cat = "seasonal", rarity = "rare", icon = "ks_lantern", src = "Hallow's End",
+      flavor = "Still flickers when nobody is looking.", how = "Join the guild's Hallow's End event. An officer hands these out." },
+    { id = "badge", name = "Founding Outlaw Badge", cat = "milestones", rarity = "legendary", icon = "ks_badge", src = "Guild",
+      flavor = "There at the start, when the feather was first raised.", how = "Be one of the guild's founders." },
+    { id = "banner", name = "First Dungeon Clear Banner", cat = "milestones", rarity = "uncommon", icon = "ks_banner", src = "Dungeon",
+      flavor = "The first of many. Probably.", how = "Clear a dungeon with OutlawOS running." },
+    { id = "laurel", name = "Mentor's Laurel", cat = "milestones", rarity = "epic", icon = "ks_laurel", src = "Mentorship",
+      flavor = "For teaching an Outlaw the road.", how = "Graduate a mentee as their Mentor." },
+    { id = "cloak", name = "Rookie's Cloak", cat = "milestones", rarity = "uncommon", icon = "ks_cloak", src = "New Blood",
+      flavor = "Worn the day the trial ended and the Outlaw began.", how = "Finish your trial and be promoted out of Recruit." },
+    { id = "mug", name = "Guild Feast Mug", cat = "seasonal", rarity = "uncommon", icon = "ks_mug", src = "Feast",
+      flavor = "Never quite empty. Never quite clean.", how = "Come to a guild feast. An officer hands these out." },
+    { id = "seal", name = "The Outlaw Code Seal", cat = "milestones", rarity = "rare", icon = "ks_seal", src = "Lore",
+      flavor = "Pressed in red wax: free by choice, bound by bond.", how = "Spend 30 days in the guild." },
+}
+K.BY_ID, K.BY_NAME = {}, {}
+for i, c in ipairs(K.CATALOG) do c.order = i; K.BY_ID[c.id] = c; K.BY_NAME[c.name:lower()] = c end
+
+----------------------------------------------------------------------
+-- Names and families
+----------------------------------------------------------------------
+local function short(n) return type(n) == "string" and (n:match("^([^-]+)") or n) or nil end
+local function low(n) local s = short(n); return s and s:lower() or nil end
+local function me() return short(GuildOS.Compat and GuildOS.Compat.PlayerName and GuildOS.Compat.PlayerName() or UnitName("player")) end
+local function E() return GuildOS.EKO end
+local function now() return (GetServerTime and GetServerTime()) or time() end
+K.short, K.me = short, me
+
+-- { main, keys = { full keys }, shorts = { [lower] = true } } for a character's whole alt family.
+function K:Family(name)
+    name = short(name) or me()
+    local fam = { keys = {}, shorts = {} }
+    local okK, key = pcall(GuildOS.GetPlayerKey, GuildOS, name)
+    local keys = { okK and key or name }
+    local okL, list = pcall(GuildOS.GetLinkedChars, GuildOS, okK and key or name)
+    if okL and type(list) == "table" then keys = list end
+    for _, k in ipairs(keys) do fam.keys[#fam.keys + 1] = k; fam.shorts[low(k)] = true end
+    fam.shorts[name:lower()] = true
+    local e = E()
+    local okM, main = false, nil
+    if e and e.MainOf then okM, main = pcall(e.MainOf, e, name) end
+    fam.main = (okM and type(main) == "string" and main ~= "") and main or short(keys[1]) or name
+    fam.shorts[fam.main:lower()] = true
+    return fam
+end
+
+----------------------------------------------------------------------
+-- What a family has earned: { [id] = { at, from, note, rarity, label, how } }
+----------------------------------------------------------------------
+local function take(out, id, at, extra)
+    local cur = out[id]
+    if cur and cur.at and at and cur.at <= at then return end
+    if cur and not at then return end
+    local rec = extra or {}
+    rec.at = at
+    out[id] = rec
+end
+
+local AUTO = {}
+AUTO[#AUTO + 1] = function(fam, out)   -- Winter Veil: an opened globe, and a wrapped one
+    local WV = GuildOS.WinterVeil
+    if not WV or not WV.Store then return end
+    local okS, s = pcall(WV.Store, WV)
+    if not okS or type(s) ~= "table" then return end
+    for k in pairs(fam.shorts) do
+        local o = s.opens and s.opens[k]
+        if o then
+            local okR, g = pcall(WV.Received, WV, k)
+            g = okR and g or {}
+            local rar = (g.rarity == "common" and "rare") or g.rarity or "epic"
+            take(out, "globe", tonumber(o.at), { from = g.from, note = g.note, rarity = rar, label = "Winter Veil Snow Globe (" .. tostring(WV.YEAR) .. ")" })
+        end
+        local w = s.wraps and s.wraps[k]
+        if w and (tonumber(w.at) or 0) <= (WV.WRAP_UNTIL or math.huge) then take(out, "gift", tonumber(w.at)) end
+    end
+    -- this account's own opened globes (any year), when the event's year has moved on
+    if fam.shorts[(me() or ""):lower()] and WV.Collection then
+        local okC, col = pcall(WV.Collection, WV)
+        for _, c in ipairs(okC and col or {}) do
+            if type(c) == "table" and c.char and fam.shorts[low(c.char)] then
+                take(out, "globe", tonumber(c.at), { from = c.from, note = c.note, rarity = (c.rarity == "common" and "rare") or c.rarity or "epic",
+                    label = "Winter Veil Snow Globe (" .. tostring(c.year or "") .. ")" })
+            end
+        end
+    end
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- raffle wins
+    local e = E(); local db = e and e.DB and e:DB()
+    local w = db and db.raffleWins
+    if type(w) ~= "table" then return end
+    for n, weeks in pairs(w) do
+        if fam.shorts[low(n)] and type(weeks) == "table" then
+            local first
+            for wk in pairs(weeks) do local t = tonumber(wk); if t and t > 1e9 and (not first or t < first) then first = t end end
+            take(out, "coin", first)
+            if not out.coin then out.coin = {} end
+        end
+    end
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- Bounty Hunter of the Month
+    local e = E(); if not (e and e.Hunter) then return end
+    local okH, h = pcall(e.Hunter, e)
+    if not okH or type(h) ~= "table" then return end
+    local list = {}
+    for _, r in ipairs(h.history or {}) do list[#list + 1] = r end
+    if h.name then list[#list + 1] = { name = h.name, month = h.month } end
+    for _, r in ipairs(list) do
+        if type(r) == "table" and r.name and fam.shorts[low(r.name)] then
+            local y, m = tostring(r.month or ""):match("^(%d+)%-(%d+)")
+            local at = y and time({ year = tonumber(y), month = tonumber(m), day = 1, hour = 12 }) or nil
+            take(out, "crown", at)
+            if not out.crown then out.crown = {} end
+        end
+    end
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- Location of the Week
+    local e = E(); if not (e and e.LotwFinds) then return end
+    for n in pairs(fam.shorts) do
+        local proper = (GuildOS.Mentorship and GuildOS.Mentorship.FullName and GuildOS.Mentorship:FullName(n)) or n
+        local ok, c = pcall(e.LotwFinds, e, proper)
+        if ok and (tonumber(c) or 0) > 0 then if not out.spyglass then out.spyglass = {} end end
+    end
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- the founding
+    local F = GuildOS.Founding
+    if not (F and F.Founders) then return end
+    local ok, fs = pcall(F.Founders, F)
+    if not ok or type(fs) ~= "table" then return end
+    for k, v in pairs(fs) do
+        if fam.shorts[low(k)] then take(out, "badge", type(v) == "table" and tonumber(v.joinedAt) or nil); if not out.badge then out.badge = {} end end
+    end
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- a first dungeon clear, from the journal
+    local j = GuildOS.db and GuildOS.db.journal
+    for _, e in pairs((j and j.entries) or {}) do
+        if type(e) == "table" and e.type == "dungeon.clear" and fam.shorts[low(e.subjectKey)] then
+            local d = type(e.data) == "table" and e.data or {}
+            take(out, "banner", tonumber(e.at), { note = d.dungeonName and ("First clear: " .. d.dungeonName) or nil })
+        end
+    end
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- a graduated mentee
+    local M = GuildOS.Mentorship
+    local d = M and M.DB and M:DB()
+    for _, p in pairs((d and d.pairs) or {}) do
+        if type(p) == "table" and p.st == "graduated" and p.mentor and fam.shorts[low(p.mentor)] then
+            take(out, "laurel", tonumber(p.endedAt), { note = p.mentee and ("Graduated " .. short(p.mentee)) or nil })
+        end
+    end
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- out of Recruit
+    local ev = GuildOS.db and GuildOS.db.rosterLog and GuildOS.db.rosterLog.events
+    for _, e in pairs(ev or {}) do
+        if type(e) == "table" and e.action == "promote" and fam.shorts[low(e.target)] then
+            local dt = tostring(e.detail or "")
+            if dt ~= "" and not dt:find("Recruit") and not dt:find("Alter Ego") then take(out, "cloak", tonumber(e.timestamp)) end
+        end
+    end
+    if not out.cloak then
+        local e = E(); local roster = e and e.Roster and e:Roster()
+        local m = roster and roster[fam.main]
+        if m and m.rank and m.rank ~= "" and not tostring(m.rank):find("Recruit") then out.cloak = {} end
+    end
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- 30 days in the guild
+    local joined
+    if fam.shorts[(me() or ""):lower()] and GuildOS.MyEarliestJoin then
+        local ok, t = pcall(GuildOS.MyEarliestJoin, GuildOS); joined = ok and t or nil
+    end
+    local e = E()
+    if not joined and e and e.JoinedAt then local ok, t = pcall(e.JoinedAt, e, fam.main); joined = ok and t or nil end
+    if joined and now() - joined >= 30 * DAY then take(out, "seal", joined + 30 * DAY) end
+end
+
+function K:Awards()
+    local e = E()
+    local rec = e and e.GetShared and e:GetShared("keepsakes")
+    return type(rec) == "table" and rec or {}
+end
+
+local memo, memoAt = {}, 0
+function K:Owned(name)
+    name = short(name) or me()
+    local t = GetTime and GetTime() or 0
+    if t - memoAt > 3 then memo, memoAt = {}, t end
+    if memo[name:lower()] then return memo[name:lower()] end
+    local fam = self:Family(name)
+    local out = {}
+    for _, fn in ipairs(AUTO) do pcall(fn, fam, out) end
+    for n, list in pairs(self:Awards()) do
+        if fam.shorts[tostring(n):lower()] and type(list) == "table" then
+            for id, a in pairs(list) do
+                if K.BY_ID[id] and type(a) == "table" then
+                    take(out, id, tonumber(a.at), { from = a.by, note = a.note, awarded = true })
+                    if not out[id] then out[id] = { from = a.by, note = a.note, awarded = true } end
+                end
+            end
+        end
+    end
+    memo[name:lower()] = out
+    return out
+end
+function K:Forget() memo = {} end
+
+function K:Count(name)
+    local n = 0
+    for id in pairs(self:Owned(name)) do if K.BY_ID[id] then n = n + 1 end end
+    return n, #K.CATALOG
+end
+
+function K:Label(id, rec)
+    local c = K.BY_ID[id]
+    return (rec and rec.label) or (c and c.name) or id
+end
+function K:RarityOf(id, rec) return (rec and rec.rarity) or (K.BY_ID[id] and K.BY_ID[id].rarity) or "common" end
+
+----------------------------------------------------------------------
+-- Officers award and take back
+----------------------------------------------------------------------
+function K:Award(name, id, note)
+    if not GuildOS:IsOfficer() then return false, "Only officers can hand out keepsakes." end
+    local c = K.BY_ID[id]
+    if not c then return false, "Pick a keepsake." end
+    local M = GuildOS.Mentorship
+    local m = M and M.Member and M:Member(name)
+    if not m then return false, "Not on the guild roster." end
+    local proper = m.name
+    local data = {}
+    for k, v in pairs(self:Awards()) do
+        if type(v) == "table" then local copy = {}; for a, b in pairs(v) do copy[a] = b end; data[k] = copy end
+    end
+    local key = proper:lower()
+    data[key] = data[key] or {}
+    if data[key][id] then return false, proper .. " already has that one from an officer." end
+    note = note and strtrim(tostring(note):gsub("[|%c]", "")):sub(1, 80) or nil
+    data[key][id] = { at = now(), by = me(), note = (note ~= "" and note) or nil }
+    if not E():SetShared("keepsakes", data) then return false, "Could not save." end
+    self:Forget()
+    pcall(SendChatMessage, "You earned an Outlaws keepsake: [Keepsake: " .. c.name .. "]! See My Toon > Event Collection in OutlawOS.", "WHISPER", nil, proper)
+    return true, proper
+end
+
+function K:TakeBack(name, id)
+    if not GuildOS:IsOfficer() then return false, "Only officers can do that." end
+    local data, found = {}, false
+    for k, v in pairs(self:Awards()) do
+        if type(v) == "table" then
+            local copy = {}
+            for a, b in pairs(v) do if not (k == tostring(name):lower() and a == id) then copy[a] = b else found = true end end
+            data[k] = copy
+        end
+    end
+    if not found then return false, "That one was not handed out by an officer." end
+    E():SetShared("keepsakes", data)
+    self:Forget()
+    return true
+end
+
+----------------------------------------------------------------------
+-- Showcase pins (three per character)
+----------------------------------------------------------------------
+function K:Pins()
+    local db = GuildOS.db
+    if not db then return {} end
+    db.keepsakePins = db.keepsakePins or {}
+    local k = (me() or "?"):lower()
+    db.keepsakePins[k] = db.keepsakePins[k] or {}
+    return db.keepsakePins[k]
+end
+function K:TogglePin(id)
+    local pins = self:Pins()
+    for i, p in ipairs(pins) do if p == id then table.remove(pins, i); return false end end
+    if #pins >= 3 then table.remove(pins, 1) end
+    pins[#pins + 1] = id
+    return true
+end
+
+----------------------------------------------------------------------
+-- Chat links
+----------------------------------------------------------------------
+function K:LinkText(id, rec)
+    return "[Keepsake: " .. self:Label(id, rec) .. "]"
+end
+
+-- Puts the link in the open chat box, or opens one with it.
+function K:InsertLink(id, rec)
+    local text = self:LinkText(id, rec)
+    local inserted = false
+    if ChatFrameUtil and ChatFrameUtil.InsertLink then inserted = ChatFrameUtil.InsertLink(text) and true or false
+    elseif ChatEdit_InsertLink then inserted = ChatEdit_InsertLink(text) and true or false end
+    if not inserted and ChatFrame_OpenChat then ChatFrame_OpenChat(text) end
+    K.lastLink = { id = id, rec = rec }
+    if K.onLink then pcall(K.onLink) end
+end
+
+local function idOfLabel(label)
+    local c = K.BY_NAME[label:lower()]
+    if c then return c.id end
+    local base = label:match("^(.-)%s*%(%d+%)$")
+    c = base and K.BY_NAME[base:lower()]
+    return c and c.id or nil
+end
+
+local function linkify(msg, author)
+    if type(msg) ~= "string" or not msg:find("[Keepsake:", 1, true) then return nil end
+    local changed = false
+    local out = msg:gsub("%[Keepsake: ([^%]|]+)%]", function(label)
+        local id = idOfLabel(label)
+        if not id then return nil end
+        changed = true
+        local hex = K.RARITY[K.BY_ID[id].rarity][4]
+        return "|cff" .. hex .. "|Haddon:outlawos:ks:" .. id .. ":" .. (short(author) or "") .. "|h[" .. label .. "]|h|r"
+    end)
+    return changed and out or nil
+end
+K._linkify = linkify
+
+local function filter(_, _, msg, author, ...)
+    if GuildOS.Compat and GuildOS.Compat.IsSecret and GuildOS.Compat.IsSecret(msg, author) then return false end
+    local ok, new = pcall(linkify, msg, author)
+    if ok and new then return false, new, author, ... end
+    return false
+end
+
+-- A keepsake's tooltip on GameTooltip (already owned and cleared by the caller).
+function K:FillTooltip(tt, id, rec, owner)
+    local c = K.BY_ID[id]
+    if not c then return end
+    local r = K.RARITY[self:RarityOf(id, rec)] or K.RARITY.common
+    tt:AddLine(self:Label(id, rec), r[1], r[2], r[3])
+    tt:AddLine("Event Keepsake  \194\183  " .. r[5], 1, 1, 1)
+    tt:AddLine(c.flavor, 1, 0.82, 0.3, true)
+    if rec then
+        local bits = {}
+        if rec.at then bits[#bits + 1] = "Earned: " .. date("%b %d, %Y", rec.at) end
+        if rec.from then bits[#bits + 1] = "From: " .. tostring(rec.from) end
+        if #bits > 0 then tt:AddLine(table.concat(bits, "  \194\183  "), 0.8, 0.8, 0.8) end
+        if rec.note and rec.note ~= "" then tt:AddLine("\"" .. rec.note .. "\"", 0.9, 0.85, 0.7, true) end
+    else
+        tt:AddLine("How to earn: " .. c.how, 0.7, 0.7, 0.7, true)
+    end
+    if owner then tt:AddLine("Shown by " .. owner, 0.6, 0.8, 1) end
+end
+
+local lastClick, lastAt = nil, 0
+local function onLinkClick(link)
+    if type(link) ~= "string" then return end
+    local t = GetTime and GetTime() or 0
+    if link == lastClick and t - lastAt < 0.2 then return end   -- both hooks fired for one click
+    lastClick, lastAt = link, t
+    local id, who = link:match("^addon:outlawos:ks:([%w_]+):?(.*)$")
+    if not id or not K.BY_ID[id] then return end
+    if ItemRefTooltip and ItemRefTooltip:IsShown() then ItemRefTooltip:Hide() end
+    local rec = (who and who ~= "") and K:Owned(who)[id] or nil
+    GameTooltip:SetOwner(UIParent, "ANCHOR_CURSOR")
+    GameTooltip:ClearLines()
+    K:FillTooltip(GameTooltip, id, rec, (who and who ~= "") and who or nil)
+    GameTooltip:Show()
+end
+
+function K:Initialize()
+    if self._init then return end
+    self._init = true
+    if ChatFrame_AddMessageEventFilter then
+        for _, ev in ipairs({ "CHAT_MSG_GUILD", "CHAT_MSG_OFFICER", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID",
+            "CHAT_MSG_RAID_LEADER", "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER", "CHAT_MSG_WHISPER",
+            "CHAT_MSG_WHISPER_INFORM", "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_CHANNEL" }) do
+            pcall(ChatFrame_AddMessageEventFilter, ev, filter)
+        end
+    end
+    if EventRegistry and EventRegistry.RegisterCallback then
+        pcall(EventRegistry.RegisterCallback, EventRegistry, "SetItemRef", function(_, link) onLinkClick(link) end, K)
+    end
+    if hooksecurefunc and SetItemRef then pcall(hooksecurefunc, "SetItemRef", function(link) onLinkClick(link) end) end
+end
+
+local boot = CreateFrame("Frame")
+boot:RegisterEvent("PLAYER_LOGIN")
+boot:SetScript("OnEvent", function() pcall(K.Initialize, K) end)

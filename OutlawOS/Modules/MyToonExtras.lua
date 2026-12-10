@@ -1921,6 +1921,9 @@ function MySpecs.BuildArtPage(panel, x)
   local howBtn = btn(hero, 168, 32, "ld_btn_dark", "How it works", 17)
   howBtn:SetScript("OnClick", function() open("notoriety") end)
   tip(howBtn, "Notoriety", "How every point is earned, the ladder of levels, and the guild's top ten.")
+  -- Event Collection: swaps the four cards below for the keepsake shelves (UI/KeepsakesPanel.lua)
+  local colBtn = btn(hero, 230, 32, "ld_btn_gold", "Event Collection", 17)
+  tip(colBtn, "Event Collection", "Keepsakes you earned at guild events. Shift-click one to show it off in chat.")
 
   ---------------- Readiness and Standing ----------------
   local ready = card("Readiness", "Interface\\Icons\\INV_Helmet_03")
@@ -2064,7 +2067,7 @@ function MySpecs.BuildArtPage(panel, x)
 
   ---------------- Layout ----------------
   -- The widgets the layout places, in one table (the same 60-upvalue limit).
-  local L2 = { hero = hero, stats = stats, seenL = seenL, seenV = seenV, altsL = altsL, altsBtn = altsBtn, leaveBtn = leaveBtn, leaveL = leaveL, hdiv = hdiv, notTitle = notTitle, notBar = notBar, bountyL = bountyL, bountyV = bountyV, howBtn = howBtn, ready = ready, stand = stand, weekC = weekC, guildC = guildC, rCols = rCols, specIcon = specIcon, specName = specName, specSub = specSub, useBtn = useBtn, changeBtn = changeBtn, specHist = specHist, gearIlvl = gearIlvl, gearMiss = gearMiss, gearSock = gearSock, consFlask = consFlask, consFed = consFed, consBags = consBags, lockLines = lockLines, sCols = sCols, rankName = rankName, rankDesc = rankDesc, renLevel = renLevel, renClose = renClose, renBar = renBar, wCols = wCols, skulls = skulls, boardRule = boardRule, rafLines = rafLines, lotwTheme = lotwTheme, lotwTiers = lotwTiers, lotwNext = lotwNext, chest = chest, altsH = altsH, altsN = altsN, altsView = altsView, gDiv = gDiv, rolesH = rolesH, roleBtns = roleBtns, gRule = gRule, recH = recH, recV = recV, recBtn = recBtn }
+  local L2 = { hero = hero, stats = stats, seenL = seenL, seenV = seenV, altsL = altsL, altsBtn = altsBtn, leaveBtn = leaveBtn, leaveL = leaveL, hdiv = hdiv, notTitle = notTitle, notBar = notBar, bountyL = bountyL, bountyV = bountyV, howBtn = howBtn, colBtn = colBtn, ready = ready, stand = stand, weekC = weekC, guildC = guildC, rCols = rCols, specIcon = specIcon, specName = specName, specSub = specSub, useBtn = useBtn, changeBtn = changeBtn, specHist = specHist, gearIlvl = gearIlvl, gearMiss = gearMiss, gearSock = gearSock, consFlask = consFlask, consFed = consFed, consBags = consBags, lockLines = lockLines, sCols = sCols, rankName = rankName, rankDesc = rankDesc, renLevel = renLevel, renClose = renClose, renBar = renBar, wCols = wCols, skulls = skulls, boardRule = boardRule, rafLines = rafLines, lotwTheme = lotwTheme, lotwTiers = lotwTiers, lotwNext = lotwNext, chest = chest, altsH = altsH, altsN = altsN, altsView = altsView, gDiv = gDiv, rolesH = rolesH, roleBtns = roleBtns, gRule = gRule, recH = recH, recV = recV, recBtn = recBtn }
   local function layout()
     local W = panel:GetWidth() or 1600
     local H = panel:GetHeight() or 900
@@ -2096,6 +2099,13 @@ function MySpecs.BuildArtPage(panel, x)
     L2.bountyL:ClearAllPoints(); L2.bountyL:SetPoint("TOPLEFT", L2.notBar, "BOTTOMLEFT", 0, -18)
     L2.bountyV:ClearAllPoints(); L2.bountyV:SetPoint("TOPLEFT", L2.bountyL, "BOTTOMLEFT", 0, -8)
     L2.howBtn:ClearAllPoints(); L2.howBtn:SetPoint("BOTTOMRIGHT", L2.hero, "BOTTOMRIGHT", -20, 18)
+    L2.colBtn:ClearAllPoints(); L2.colBtn:SetPoint("RIGHT", L2.howBtn, "LEFT", -10, 0)
+    if GuildOS.Keepsakes and not L2.colWired then
+      L2.colWired = true
+      L2.colBtn:SetScript("OnClick", function() GuildOS:SafeCall(function() GuildOS.Keepsakes:ToggleInMyToon(panel, L2) end) end)
+      local okC, nC = pcall(GuildOS.Keepsakes.Count, GuildOS.Keepsakes)
+      if okC and nC then L2.colBtn.label:SetText("Event Collection (" .. nC .. ")") end
+    end
 
     -- rows
     local leftW = math.floor((W - 36) * 0.565)

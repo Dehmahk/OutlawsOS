@@ -203,6 +203,8 @@ UI\EKO.lua
 Modules\Mentorship.lua
 UI\MentorshipPanel.lua
 UI\WinterVeilPanel.lua
+Modules\Keepsakes.lua
+UI\KeepsakesPanel.lua
 Modules\Newsroom.lua
 UI\NewsroomPanel.lua
 Modules\Reports.lua

@@ -1,5 +1,11 @@
 ## 1.51.65 — Movie Night over several nights, and I was there
 
+- **My Toon: Event Collection.** The "Event Collection" button on My Toon swaps the page for your keepsake shelves.
+  - 13 keepsakes. Earned on their own: Winter Veil Snow Globe (open your globe), Secret Santa Gift Ribbon (wrap one), Raffle Winner's Coin, Bounty Hunter of the Month Crown, Explorer's Spyglass (a Location of the Week find), Founding Outlaw Badge, First Dungeon Clear Banner, Mentor's Laurel (graduate a mentee), Rookie's Cloak (out of Recruit) and The Outlaw Code Seal (30 days). Handed out by officers: Game Awards Watch Party Ticket, Hallow's End Lantern and Guild Feast Mug (or any other, with Award keepsake).
+  - A whole alt family shares one collection.
+  - Filters (All, Seasonal, Contests, Raffle, Milestones), sorting, and locked keepsakes with how to earn them.
+  - Shift-click a keepsake to put [Keepsake: Name] in chat. Other OutlawOS users see it as a coloured link they can click.
+  - Showcase: right-click to pin up to three. Chat Preview, and Next to Earn.
 - **Mentorship: new Pairings tab.** Who is paired with whom, on its own screen.
   - Stat tiles: active pairs, Mentors with a free slot, pairs quiet for 7+ days, graduated this month. Clicking a tile filters to it.
   - Pairs grouped under each Mentor, with the mentee's level and rank, online status, when they were paired, a Teach List progress bar and the last session.
