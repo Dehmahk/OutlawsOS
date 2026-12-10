@@ -1682,12 +1682,37 @@ function EKO:BuildMoviesSub(panel)
             local q = T(vote, "Which movie should we watch?", S(17), "plex", IVORY); q:SetPoint("TOPLEFT", S(66), -S(54))
             local counts, total = MN.Tally(poll)
             local mineVote = poll.votes and poll.votes[myKey()]
-            local oy = S(90)
+            -- every movie, in a list that scrolls with the mouse wheel when there are more than fit
+            local listTop, listBot = S(90), S(44)
+            local sc = CreateFrame("ScrollFrame", nil, vote)
+            sc:SetPoint("TOPLEFT", S(18), -listTop); sc:SetPoint("BOTTOMRIGHT", -S(18), listBot)
+            local inner = CreateFrame("Frame", nil, sc); inner:SetSize(S(404), 10); sc:SetScrollChild(inner)
+            local nOpt = #(poll.options or {})
+            inner:SetHeight(math.max(1, nOpt * S(40)))
+            sc:EnableMouseWheel(true)
+            local moreT
+            local function updMore()
+                if not moreT then return end
+                local max = math.max(0, inner:GetHeight() - (sc:GetHeight() or 0))
+                local cur = sc:GetVerticalScroll()
+                moreT:SetText(max > 1 and (cur < max - 1 and "Scroll for more" or "") or "")
+            end
+            sc:SetScript("OnMouseWheel", function(self, dlt)
+                local max = math.max(0, inner:GetHeight() - self:GetHeight())
+                self:SetVerticalScroll(math.max(0, math.min(max, self:GetVerticalScroll() - dlt * S(40))))
+                updMore()
+            end)
+            local oy = 0
             for i, opt in ipairs(poll.options or {}) do
-                if i > 5 then break end
                 local nn = counts[i] or 0
                 local pct = total > 0 and math.floor(nn / total * 100 + 0.5) or 0
-                local row = CreateFrame("Button", nil, vote); row:SetSize(S(404), S(34)); row:SetPoint("TOPLEFT", S(18), -oy)
+                local row = CreateFrame("Button", nil, inner); row:SetSize(S(404), S(34)); row:SetPoint("TOPLEFT", 0, -oy)
+                row:SetScript("OnMouseWheel", function(_, dlt) sc:GetScript("OnMouseWheel")(sc, dlt) end)
+                row:SetScript("OnEnter", function(self)
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(opt, 1, 1, 1, 1, true)
+                    GameTooltip:AddLine(string.format("%d vote(s), %d%%", nn, pct), 0.8, 0.8, 0.8); GameTooltip:Show()
+                end)
+                row:SetScript("OnLeave", function() GameTooltip:Hide() end)
                 fill(row, 0.05, 0.08, 0.13, 0.95)
                 local barT = row:CreateTexture(nil, "ARTWORK"); barT:SetTexture(WHITE); barT:SetVertexColor(0.80, 0.62, 0.34, 0.35)
                 barT:SetPoint("TOPLEFT"); barT:SetPoint("BOTTOMLEFT"); barT:SetWidth(math.max(1, math.floor(S(404) * pct / 100)))
@@ -1703,6 +1728,8 @@ function EKO:BuildMoviesSub(panel)
             end
             local foot = T(vote, string.format("%d vote(s). Click a movie to vote, click another to change it.", total), S(14), "plex", SOFT)
             foot:SetPoint("BOTTOMLEFT", S(20), S(16)); foot:SetWidth(S(400))
+            moreT = T(vote, "", S(13), "plex", GOLD, "RIGHT"); moreT:SetPoint("TOPRIGHT", -S(22), -S(60))
+            C_Timer.After(0, updMore)
         else
             local q = T(vote, "No vote is running.", S(18), "plex", IVORY); q:SetPoint("TOPLEFT", S(66), -S(56))
             local q2 = T(vote, trim(d.movie) ~= "" and ("This week's movie is " .. trim(d.movie) .. ".")
