@@ -1,10 +1,9 @@
 ## 1.52.7 — Raid core welcome and rosters that agree
 
-
-
-## 1.52.6 — Keepsake pictures
 - **Raid core welcome.** Added to a raid core, or accepted after signing up? A banner comes down at the top of the screen naming the core and the raid leader to message for the next steps, with Whisper and Open Raids. It shows right away if you are online, or at your next login (a raid leader online sends the roster when you log in), and comes back each login until you click Got it.
 - **Raid core rosters agree.** Every roster now carries the time it last changed, and an older one never replaces a newer one. At login each client says how new its rosters are, and a raid leader online sends any newer one, so a roster filled while you were offline reaches you.
+
+## 1.52.6 — Keepsake pictures
 
 - **Keepsake tooltips show the keepsake's picture**, framed in its rarity colour: on the shelves, the Showcase, member cards and chat links.
 
