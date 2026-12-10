@@ -228,6 +228,12 @@ function M:Member(name)
     if not roster or not name then return nil end
     local n = short(name)
     if roster[n] then return roster[n] end
+    -- The same name in other letter case: the shared roles record keeps its names in lower case
+    -- ("ceto stormcaller"), the roster in the game's ("Ceto Stormcaller").
+    local ln = n:lower()
+    for rn, m in pairs(roster) do
+        if type(rn) == "string" and rn:lower() == ln then return m end
+    end
     -- A character known by its first name only ("Invictus") while the roster has the whole name
     -- ("Invictus Dawnwalker"): the one roster name that starts with it.
     local lo, hits = n:lower() .. " ", {}

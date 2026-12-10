@@ -19,6 +19,7 @@ GuildOS.RELEASE_NOTES = {
 - Inner Circle > People: Chat Lookup is the first button in the bar (officers, Co-GM and Guild Master).
 - Chat Lookup: the name box suggests guild members as you type.
 - Name boxes suggest as you type, with typo tolerance, and show above dialogs.
+- Mentorship: a Mentor approved under a lower-case name now shows with their real name, class colour and online status.
 - Fixes: guild chat hidden in combat no longer raises a Reports error; the Recruitment badge timer no longer triggers an "action blocked" message; the main window and AFK screen no longer capture input on a controller.
 ]],
 }
