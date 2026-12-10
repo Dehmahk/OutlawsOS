@@ -24,6 +24,29 @@ local function MeFull()
 end
 local function Now() return GetServerTime and GetServerTime() or time() end
 local function eko() return GuildOS.EKO end
+
+-- When I joined: the earliest date for me and every alt linked to me (Founding claims, the guild join log,
+-- the day OutlawOS first saw each). The whole alt family shares the oldest date.
+function GuildOS:MyEarliestJoin()
+  local me = GuildOS.Compat and GuildOS.Compat.PlayerName and GuildOS.Compat.PlayerName()
+  if not me then return nil end
+  local key = GuildOS:GetPlayerKey(me)
+  local best
+  local function take(t) if type(t) == "number" and t > 0 and (not best or t < best) then best = t end end
+  local keys = { key }
+  local ok, fam = pcall(GuildOS.GetLinkedChars, GuildOS, key)
+  if ok and type(fam) == "table" then for _, k in ipairs(fam) do keys[#keys + 1] = k end end
+  for _, k in ipairs(keys) do
+    if GuildOS.Founding then take(GuildOS.Founding:JoinedAtOf(k)) end
+    take(GuildOS:GetFirstSeen(k))
+    local E = GuildOS.EKO
+    if E and E.JoinedAt then
+      local okJ, t = pcall(E.JoinedAt, E, (tostring(k):match("^([^-]+)") or tostring(k)))
+      if okJ then take(t) end
+    end
+  end
+  return best
+end
 local function dbEko() local e = eko(); return e and e.DB and e:DB() or nil end
 local function short(n) return type(n) == "string" and (n:match("^([^-]+)") or n) or nil end
 
@@ -181,10 +204,7 @@ local function checklist()
   local me = MeFull()
   local out = {}
   out[#out + 1] = { "Has OutlawOS", true }
-  local joined
-  if GuildOS.Founding and GuildOS.Compat and GuildOS.GetPlayerKey then
-    joined = GuildOS.Founding:JoinedAtOf(GuildOS:GetPlayerKey(GuildOS.Compat.PlayerName()))
-  end
+  local joined = GuildOS:MyEarliestJoin()
   if not joined and eko() and eko().JoinedAt then joined = eko():JoinedAt(me) end
   local days = joined and math.floor((Now() - joined) / DAY) or nil
   out[#out + 1] = { "7 days in the guild" .. (days and (" (" .. days .. " so far)") or ""), days and days >= 7 or nil }
@@ -1483,7 +1503,7 @@ local function buildArtExtras2(c)
     end
 
     -- 16: the join date, in days
-    local joined = GuildOS.Founding and GuildOS.Compat and GuildOS.Founding:JoinedAtOf(GuildOS:GetPlayerKey(GuildOS.Compat.PlayerName()))
+    local joined = GuildOS:MyEarliestJoin()
     if joined then
       local days = math.max(0, math.floor((Now() - joined) / DAY))
       Wd.seenV:SetText(date("%b ", joined) .. tonumber(date("%d", joined)) .. ", " .. date("%Y", joined) .. "  |cff8f8a80\194\183  " .. days .. " day" .. (days == 1 and "" or "s") .. " an Outlaw|r")
@@ -2232,7 +2252,7 @@ function MySpecs.BuildArtPage(panel, x)
     local vals = { ptsWeek, clearsWeek, ptsAll, clearsAll }
     for i, st in ipairs(Wd.stats) do st.value:SetText(BreakUpLargeNumbers and BreakUpLargeNumbers(vals[i]) or tostring(vals[i])) end
 
-    local joined = GuildOS.Founding and GuildOS.Compat and GuildOS.Founding:JoinedAtOf(GuildOS:GetPlayerKey(GuildOS.Compat.PlayerName()))
+    local joined = GuildOS:MyEarliestJoin()
     Wd.seenV:SetText(joined and date("%Y-%m-%d", joined) or "not recorded yet")
     local alts = x.MyAltList()
     Wd.altsL:SetText("")

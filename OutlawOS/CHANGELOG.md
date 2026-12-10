@@ -1,5 +1,6 @@
 ## 1.51.65 — Movie Night over several nights, and I was there
 
+- **My Toon join date follows your alts.** It shows the earliest date across your main and every alt, and days-in-guild counts from it.
 - **Name boxes suggest as you type, with typo tolerance.** "Vayonna" now offers "Vayonaa". The suggestion list also showed behind the Assign a mentee window; it now sits on top.
 - **Fixes from player reports.**
   - **Reports**: guild chat the game hides during combat or an encounter (a "secret string") is skipped, not read. It was raising an error each time a guild line arrived in combat.

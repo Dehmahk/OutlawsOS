@@ -14,6 +14,7 @@ GuildOS.RELEASE_NOTES = {
 - Raid sign-ups from people who left the guild drop off the list on their own.
 - Alliance raids: your own guild's alliance sign-ups show on the alliance raid page, so you can add yourself to a core.
 - Join the Team: Mentors is open. Apply takes you to the Mentorship tab.
+- My Toon join date now shows the earliest date across your alts.
 - Name boxes suggest as you type, with typo tolerance, and show above dialogs.
 - Fixes: guild chat hidden in combat no longer raises a Reports error; the Recruitment badge timer no longer triggers an "action blocked" message; the main window and AFK screen no longer capture input on a controller.
 - Mentorship: officers can assign a mentee by hand (Overview bar, Assign on each Mentor and on each request), with or without a sign-up. Applications and requests now show Online or Offline.

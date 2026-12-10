@@ -1033,8 +1033,7 @@ local function BuildPanel(panel)
   local function paintCard()
     local me = MeFull()
     local rankName = IsInGuild() and select(2, GetGuildInfo("player")) or nil
-    local joined = GuildOS.Founding and GuildOS.Compat
-      and GuildOS.Founding:JoinedAtOf(GuildOS:GetPlayerKey(GuildOS.Compat.PlayerName()))
+    local joined = GuildOS.MyEarliestJoin and GuildOS:MyEarliestJoin()
     -- The game does not say when someone joined: this is the day GuildOS first saw them.
     local seenText = L["not recorded yet"]
     if joined then
