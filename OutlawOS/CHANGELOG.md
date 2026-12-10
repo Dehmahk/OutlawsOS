@@ -1,3 +1,8 @@
+## 1.52.5 — Votes that reach everyone, and tidier member cards
+
+- **Polls and votes catch up.** A member who was offline gets every open poll and all its votes when they log in, and a vote cast while no officer was online reaches the officers later. Each vote carries its time, so a changed vote is the newest everywhere, and a deleted poll stays deleted. The Movie Night vote counts every vote.
+- **Member cards for Recruits on trial:** Alts and Showcase share the bottom row with short titles and buttons, so nothing overlaps.
+
 ## 1.52.0 — Event Collection, Pairings, and controller support
 
 The big one since 1.51.65. Everything in 1.51.66 to 1.51.68 is in this release; their notes follow below.

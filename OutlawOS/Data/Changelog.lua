@@ -5,7 +5,7 @@
 -- every login, so keep them short (1500 characters at most, cut past that). Update them with each release.
 ----------------------------------------------------------------------
 GuildOS.RELEASE_NOTES = {
-    version = "1.52.0",
+    version = "1.52.5",
     text = [[
 - My Toon: Event Collection. Keepsakes from guild events on shelves; shift-click to link one in chat, right-click to pin up to three.
 - Member cards: a Showcase of the member's pinned keepsakes, and "View all" for their whole collection.
