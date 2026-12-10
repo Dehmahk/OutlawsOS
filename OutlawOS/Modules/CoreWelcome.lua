@@ -5,9 +5,10 @@
 -- comes down at the top of the screen: which core, and who to message for the next steps (the core's leader
 -- when the site named one, else the raid leader who last sent the roster). It shows as soon as the roster
 -- reaches this client, at login when it was added while offline, and again each login until dismissed.
--- Catching up: at login each client says it is here ("core.ask"); a raid leader or officer online who has this
--- player on a core sends that core's roster to the guild (once in ten minutes a core, one sender), so a player
--- added while offline gets the banner at their next login.
+-- Catching up: at login each client says it is here ("core.ask") with how new each roster it holds is. A raid
+-- leader or officer online sends the guild any roster it holds newer, for a core the asker is on (and, when the
+-- asker leads raids too, for every core), so a player added while offline gets the banner at their next login
+-- and raid leaders' copies of the rosters agree. One sender a core: a newer roster heard in the wait stops it.
 -- The first time this build runs it notes the cores this character is already on, so nobody gets a banner
 -- for a core they have been on for weeks.
 ----------------------------------------------------------------------
@@ -162,7 +163,7 @@ local function wrapSync()
         if type(d) == "table" and type(d.coreName) == "string" and (env.act == "update" or env.act == "guests")
             and GuildOS.CoreManager and GuildOS.CoreManager.IsRaidLeaderByName and GuildOS.CoreManager:IsRaidLeaderByName(sender) then
             local s = store(); if s then s.by[d.coreName] = short(sender) end
-            W.sentAt[d.coreName] = GetServerTime()
+            W.heardAt[d.coreName] = math.max(W.heardAt[d.coreName] or -1, tonumber(d.at) or 0)
             C_Timer.After(2, function() GuildOS:SafeCall(function() W:Check() end) end)
         end
         return r
@@ -171,12 +172,15 @@ end
 
 -- At login: ask. A raid leader's client: answer for the cores the asker is on.
 local ASK = "core.ask"
-W.sentAt = {}
+W.heardAt = {}   -- the newest roster time heard for each core, from anyone
 function W:Ask()
     local S = GuildOS.SyncService
-    if S and IsInGuild and IsInGuild() then S:Publish(ASK, "here", {}, { priority = "BULK" }) end
+    if not (S and IsInGuild and IsInGuild()) then return end
+    local have, CM = {}, GuildOS.CoreManager
+    for name in pairs(GuildOS.db.cores or {}) do have[name] = CM and CM.RosterAt and CM:RosterAt(name) or 0 end
+    S:Publish(ASK, "here", { have = have }, { priority = "BULK" })
 end
-function W:OnAsk(sender)
+function W:OnAsk(sender, data)
     local CM = GuildOS.CoreManager
     if not (CM and CM.IsRaidLeader and CM:IsRaidLeader()) then return end
     local cores = GuildOS.db.cores
@@ -186,18 +190,20 @@ function W:OnAsk(sender)
     local keys = { [ok and key or who] = true }
     local okL, fam = pcall(GuildOS.GetLinkedChars, GuildOS, ok and key or who)
     if okL and type(fam) == "table" then for _, k in ipairs(fam) do keys[k] = true end end
+    local have = type(data) == "table" and type(data.have) == "table" and data.have or {}
+    local askerLeads = CM.IsRaidLeaderByName and CM:IsRaidLeaderByName(sender)
     for name, core in pairs(cores) do
-        local on = false
+        local on = askerLeads and true or false
         for k in pairs(keys) do
             local g = type(core.guests) == "table" and core.guests[k]
             if (type(core.members) == "table" and core.members[k]) or (type(g) == "table" and g.stay) then on = true end
         end
-        if on then
-            local asked = GetServerTime()
+        local mine = CM.RosterAt and CM:RosterAt(name) or 0
+        if on and mine > (tonumber(have[name]) or 0) then
             C_Timer.After(2 + math.random() * 8, function()
-                -- someone else sent it in the wait, or it went out lately: nothing to add
-                if (W.sentAt[name] or 0) >= asked - 600 then return end
-                W.sentAt[name] = GetServerTime()
+                -- someone sent a roster this new or newer in the wait: nothing to add
+                if (W.heardAt[name] or -1) >= mine then return end
+                W.heardAt[name] = mine
                 GuildOS:SafeCall(function() CM:BroadcastRoster(name) end)
             end)
         end
@@ -211,7 +217,7 @@ ev:SetScript("OnEvent", function()
     local S = GuildOS.SyncService
     if S then
         S.GUILD_ONLY_DOMAINS[ASK] = true
-        S:On(ASK, function(env, sender) if env and env.act == "here" then W:OnAsk(sender) end end)
+        S:On(ASK, function(env, sender) if env and env.act == "here" then W:OnAsk(sender, env.data) end end)
         C_Timer.After(25 + math.random() * 15, function() GuildOS:SafeCall(function() W:Ask() end) end)
     end
     C_Timer.After(15, function() GuildOS:SafeCall(function() W:Check() end) end)

@@ -989,12 +989,13 @@ function CoreManager:AddMember(playerKey, info, coreName)
         -- A reserve stays one through an edit (issue #212); nil is a titular, as every older record.
         status = info.status or (type(held) == "table" and held.status or nil),
     }
+    core.rosterAt = GetServerTime()   -- when this roster last changed here, for catching up (1.52.7)
     return true
 end
 
 function CoreManager:RemoveMember(playerKey, coreName)
     local core = self:GetCore(coreName)
-    if core and core.members then core.members[playerKey] = nil end
+    if core and core.members then core.members[playerKey] = nil; core.rosterAt = GetServerTime() end
 end
 
 -- A member's role and place, from the core's roster (issue #346: the role is a dropdown there, and the
@@ -2246,11 +2247,23 @@ function CoreManager:LootRuleFromSite(coreName)
     return type(roster) == "table" and type(roster.lootRule) == "table"
 end
 
+-- When a core's roster last changed on this client. A roster from before 1.52.7 has no time: one with members
+-- counts as 1, an empty one as 0, so a filled roster still reaches a client that holds it empty.
+function CoreManager:RosterAt(coreName)
+    local core = GuildOS.db.cores and GuildOS.db.cores[coreName]
+    if type(core) ~= "table" then return 0 end
+    if tonumber(core.rosterAt) then return tonumber(core.rosterAt) end
+    return (type(core.members) == "table" and next(core.members) ~= nil) and 1 or 0
+end
+
 function CoreManager:BroadcastRoster(coreName)
     if not GuildOS.SyncService then return end
+    local core = self:GetCore(coreName)
+    if core and not core.rosterAt and type(core.members) == "table" and next(core.members) then core.rosterAt = GetServerTime() end
     GuildOS.SyncService:Publish("core.roster", "update", {
         coreName = coreName,
         members  = self:GetMembers(coreName),
+        at       = self:RosterAt(coreName),
     })
 end
 
@@ -2353,7 +2366,11 @@ function CoreManager:InitSync()
         else
             -- In a linked guild a roster for a core this client does not have makes none (#339).
             local core = self:GetCore(d.coreName)
+            -- an older roster than the one held is left alone (a client from before sends no time: taken as new)
+            local inAt = tonumber(d.at)
+            if core and inAt and inAt <= self:RosterAt(d.coreName) then core = nil end
             if core then
+                core.rosterAt = inAt or GetServerTime()
                 core.members = GuildOS:LocalizeMemberTable(d.members)   -- this client's keys (#97)
                 -- One person is never both: a client from before sends the whole roster, a migrated guest
                 -- among its members; the member wins, and the guest record goes.
