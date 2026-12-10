@@ -1669,13 +1669,13 @@ function M:BuildTab(panel)
             if i > 8 then T(f, "+" .. (#list - 8) .. " more on the Ladder.", 18, cy, nil, 12, SOFT, "italic"); cy = cy + 22 break end
             local dot = f:CreateTexture(nil, "ARTWORK"); dot:SetSize(10, 10); dot:SetTexture(MEDIA .. "mb_online"); dot:SetPoint("TOPLEFT", 18, -(cy + 6))
             if not mt.online then dot:SetDesaturated(true); dot:SetAlpha(0.5) end
-            T(f, colored(mt.name), 34, cy + 2, 150, 15, IVORY, "serifBold"):SetWordWrap(false)
+            T(f, colored(mt.name), 34, cy + 2, 200, 15, IVORY, "serifBold"):SetWordWrap(false)
             local pts = M:MentorPoints(mt.name)
             local rk = M:RankOf(pts)
             local sub2 = (classText(mt.name) or "") .. "  \194\183  " .. (M.RankIconText and M:RankIconText(rk, 14) .. " " or "") .. rk .. "  \194\183  " .. mt.mentees .. "/" .. M.MAX_MENTEES
                 .. (mt.tags and ("  \194\183  " .. M.ListText(mt.tags, M.TAG_TEXT)) or "")
             local isOff = GuildOS:IsOfficer()
-            T(f, sub2, 190, cy + 4, w - 190 - (isOff and 180 or 100), 12, SOFT, "serif"):SetWordWrap(false)
+            T(f, sub2, 242, cy + 4, w - 242 - (isOff and 180 or 100), 12, SOFT, "serif"):SetWordWrap(false)
             if isOff then btn(f, "Assign", 70, -94, cy, function() openAssign(mt.name) end, true, nil, 24) end
             btn(f, "Ask", 70, -18, cy, function()
                 if SendChatMessage then
