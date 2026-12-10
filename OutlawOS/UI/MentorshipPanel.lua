@@ -1689,6 +1689,19 @@ function M:BuildTab(panel)
                 refresh()
             end, true, nil, 24)
             cy = cy + 30
+            -- who this Mentor has right now, so anyone can see who is paired with whom
+            local ments = M:MenteesOf(mt.name)
+            if #ments > 0 then
+                local parts = {}
+                for _, pr in ipairs(ments) do
+                    local mm = M:Member(pr.mentee)
+                    local nm = (mm and mm.name) or pr.mentee
+                    parts[#parts + 1] = colored(nm) .. (mm and (mm.online and " |cff66dd66online|r" or " |cff9a9a9aoffline|r") or "")
+                        .. (tonumber(pr.at) and ("  |cff8f8a80since " .. date("%b %d", pr.at) .. "|r") or "")
+                end
+                T(f, "|cffb9ab8eMentoring:|r  " .. table.concat(parts, "   \194\183   "), 34, cy - 2, w - 52, 12, SOFT, "serif"):SetWordWrap(true)
+                cy = cy + 12 + 14 * math.max(0, math.ceil(#ments / 3) - 1) + 8
+            end
         end
         return done(f, y, cy)
     end

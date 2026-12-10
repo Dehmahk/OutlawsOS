@@ -14,6 +14,7 @@ GuildOS.RELEASE_NOTES = {
 - Raid sign-ups from people who left the guild drop off the list on their own.
 - Alliance raids: your own guild's alliance sign-ups show on the alliance raid page, so you can add yourself to a core.
 - Join the Team: Mentors is open. Apply takes you to the Mentorship tab.
+- Mentorship > Our Mentors: each Mentor lists their current mentees (online or offline, and since when).
 - Chat Lookup: the name box suggests guild members as you type.
 - Inner Circle > People: Chat Lookup is the first button in the bar (officers, Co-GM and Guild Master).
 - Raffle: Mentors are no longer treated as leadership, so they keep their tickets and prize chance.
