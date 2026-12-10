@@ -4386,7 +4386,13 @@ if GuildOS.SyncService then
         db.shared = db.shared or {}
         local cur = db.shared[d.kind]
         if cur and (cur.rev or 0) >= d.rev then return end
-        db.shared[d.kind] = { rev = d.rev, by = d.by or sender, data = d.data }
+        local data = d.data
+        local merge = EKO.SharedMerge and EKO.SharedMerge[d.kind]
+        if merge and cur and type(cur.data) == "table" and type(data) == "table" then
+            local ok, m = pcall(merge, cur.data, data, d.by or sender)
+            if ok and type(m) == "table" then data = m end
+        end
+        db.shared[d.kind] = { rev = d.rev, by = d.by or sender, data = data }
         refreshAll()
     end)
 end

@@ -303,11 +303,85 @@ function MN.ParseEdit(text)
     }
 end
 
+-- Each field carries the time it was last changed (d.fr[field]). A client that saves from an old copy only stamps
+-- the fields it really changed, and every other client keeps its own newer fields (see MN.Merge), so one stale
+-- copy can't wipe the date, the submissions or the running vote any more (1.52.8).
+local function same(a, b, depth)
+    if a == b then return true end
+    if type(a) ~= "table" or type(b) ~= "table" or (depth or 0) > 4 then return false end
+    for k, v in pairs(a) do if not same(v, b[k], (depth or 0) + 1) then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+end
+MN.Same = same
+
 function MN.Save(mut)
-    local d = copyOf(MN.Get())
+    local before = copyOf(MN.Get())
+    local d = copyOf(before)
     mut(d)
+    local t = now()
+    local fr = {}
+    for k, v in pairs(type(before.fr) == "table" and before.fr or {}) do fr[k] = v end
+    local keys = {}
+    for k in pairs(before) do keys[k] = true end
+    for k in pairs(d) do keys[k] = true end
+    for k in pairs(keys) do
+        if k ~= "fr" and not same(before[k], d[k]) then fr[k] = t end
+    end
+    d.fr = fr
     return EKO:SetShared("movie", d, "NORMAL")
 end
+
+-- Fields an older OutlawOS can't be trusted to send (it doesn't know them, or saves them from an old copy).
+local KEEP_FROM_OLD = { cands = true, votePoll = true, at = true, nights = true, multi = true, rotation = true,
+    subs = true, genre = true, movie = true, history = true, prev = true }
+
+local FIELD_NAME = { cands = "submissions", votePoll = "vote", at = "date", nights = "nights", rotation = "rotation",
+    subs = "genres open", genre = "genre", movie = "movie", history = "watched list", prev = "last movie" }
+
+-- A movie record from another officer, merged field by field with the one held here: the newer change wins.
+function MN.Merge(mine, theirs, by)
+    if type(mine) ~= "table" then return theirs end
+    if type(theirs) ~= "table" then return mine end
+    local mf = type(mine.fr) == "table" and mine.fr or nil
+    local tf = type(theirs.fr) == "table" and theirs.fr or nil
+    if not mf then return theirs end
+    local out, fr, kept = {}, {}, {}
+    local keys = {}
+    for k in pairs(mine) do keys[k] = true end
+    for k in pairs(theirs) do keys[k] = true end
+    keys.fr = nil
+    for k in pairs(keys) do
+        local a, b = mf[k] or 0, tf and tf[k] or 0
+        local takeMine
+        if tf then
+            takeMine = a > b
+        else
+            -- an older OutlawOS: it may add what's missing here, but not change or clear what's here
+            takeMine = KEEP_FROM_OLD[k] and mine[k] ~= nil and a > 0
+        end
+        if takeMine then
+            out[k] = mine[k]; fr[k] = mf[k]
+            if not same(mine[k], theirs[k]) then kept[#kept + 1] = FIELD_NAME[k] or tostring(k) end
+        else
+            out[k] = theirs[k]; fr[k] = (tf and tf[k]) or mf[k]
+        end
+    end
+    out.fr = fr
+    if #kept > 0 and by and GuildOS:IsOfficer() then
+        local who = tostring(by):match("^([^-]+)") or tostring(by)
+        local key = who .. "|" .. table.concat(kept, ",")
+        MN._warned = MN._warned or {}
+        if not MN._warned[key] then
+            MN._warned[key] = true
+            GuildOS:Print("Movie Night: " .. who .. "'s OutlawOS sent an older copy of Movie Night; the newer "
+                .. table.concat(kept, ", ") .. " stayed." .. (tf and "" or " Ask them to update OutlawOS."))
+        end
+    end
+    return out
+end
+EKO.SharedMerge = EKO.SharedMerge or {}
+EKO.SharedMerge.movie = function(mine, theirs, by) return MN.Merge(mine, theirs, by) end
 
 function MN.HistoryText()
     local lines = {}
@@ -1030,6 +1104,8 @@ end
 local seenAsked = {}
 function MN.EnsureSeen()
     if not GuildOS:IsOfficer() then return end
+    -- not in the first two minutes after login: this client may still hold an old copy until the catch-up lands
+    if GetTime and MN._loginAt and GetTime() - MN._loginAt < 120 then return end
     local d = MN.Get()
     local h = d.history[1]
     if not h or h.seen or (h.at or 0) < now() - SEEN_DAYS * DAY then return end
@@ -2295,7 +2371,71 @@ local function healSchedule()
             .. "so they're back now. Ask them to update OutlawOS.")
     end
 end
+-- 1.52.8: on Dec 10 an officer's OutlawOS saved Movie Night from a copy older than the Comedy vote and wiped the
+-- date, the submissions and the running vote. The Guild Master's client puts back what it held at 13:21 that day,
+-- once, if the submissions are still gone, and then stamps every field so an older copy can't wipe them again.
+MN.RECOVER_1210 = {
+    at = 1797123600,
+    cands = "Comedy: UHF, Talladega Nights: The Ballad of Ricky Bobby, Tucker and Dale vs Evil, I Now Pronounce You Chuck and Larry, Grown Ups 2, Kicking & Screaming, Tropic Thunder, The Mask, The Princess Bride\
+Horror: The Backrooms, Threads, Razorback, The Cabin in the Woods, A Quiet Place, Obsession",
+    genre = "Comedy",
+    history = {
+        [1] = {
+            at = 1796518800,
+            genre = "Fantasy",
+            movie = "Warcraft",
+            rate = "6B17B6B8FCFA",
+            seen = "6B198F2924AE",
+            who = {
+            },
+        },
+    },
+    movie = "",
+    nights = 2,
+    prev = {
+        at = 1796518800,
+        genre = "Fantasy",
+        movie = "Warcraft",
+    },
+    rotation = "Comedy @ 2026-12-11 x2, Christmas @ 2026-12-24 x3 different, Horror @ 2027-01-02 x2, Sci-Fi & Fantasy @ 2027-01-08 x2, Anime @ 2027-01-16 x2, Action @ 2027-01-22 x2, Mystery @ 2027-01-30 x2, Musical @ 2027-02-05 x2",
+    subs = "Comedy, Horror, Christmas",
+    votePoll = "6B1AED9E4C7F",
+}
+
+local function recoverAndSeal()
+    if not (IsGuildLeader and IsGuildLeader() and EKO.SetShared) then return end
+    local db = EKO:DB()
+    if not db then return end
+    local cur = MN.Get()
+    local t = now()
+    local d = copyOf(cur)
+    local changed = false
+    if not db.movieRecovered1210 and t < MN.RECOVER_1210.at + 3 * DAY then
+        db.movieRecovered1210 = true
+        if trim(cur.cands) == "" then
+            for k, v in pairs(MN.RECOVER_1210) do
+                if k == "history" then
+                    if #(d.history or {}) < #v then d.history = v end
+                else
+                    d[k] = v
+                end
+            end
+            changed = true
+            GuildOS:Print("Movie Night: the Comedy date, submissions and vote are back (an older copy had wiped them).")
+        end
+    end
+    if changed or type(d.fr) ~= "table" then
+        local fr = {}
+        for k in pairs(d) do if k ~= "fr" then fr[k] = t end end
+        d.fr = fr
+        EKO:SetShared("movie", d, "NORMAL")
+        if MN._refresh then GuildOS:SafeCall(MN._refresh) end
+    end
+end
+
 ev:SetScript("OnEvent", function()
+    MN._loginAt = GetTime and GetTime() or 0
+    C_Timer.After(45, function() GuildOS:SafeCall(recoverAndSeal) end)
     C_Timer.After(12, function()
         GuildOS:SafeCall(healSchedule)
         if C_Timer.NewTicker then
