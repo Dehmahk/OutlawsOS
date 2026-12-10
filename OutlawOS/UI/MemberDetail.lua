@@ -1894,6 +1894,14 @@ local function buildArtDetail()
         f.show.slots[i] = b
     end
     f.show.label = T(f.show, 15, K.GOLD, "italic"); f.show.label:SetPoint("RIGHT", f.show.slots[1], "LEFT", -10, 0)
+    -- the label opens the member's whole Event Collection
+    f.show.open = CreateFrame("Button", nil, f.show); f.show.open:SetAllPoints(f.show.label)
+    f.show.open:SetScript("OnClick", function() local KS = GuildOS.Keepsakes; if KS and KS.OpenFor and f.show.who then KS:OpenFor(f.show.who) end end)
+    f.show.open:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText("Event Collection", 1, 0.82, 0.2)
+        GameTooltip:AddLine("Click to see every keepsake this Outlaw has.", 1, 1, 1, true); GameTooltip:Show()
+    end)
+    f.show.open:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.trial = card(L["Trial Status"], "Interface\\Icons\\INV_Misc_Note_06")
     f.banner = CreateFrame("Frame", nil, f.trial); f.banner:SetSize(300, 54)
     f.bannerBg = f.banner:CreateTexture(nil, "BACKGROUND"); f.bannerBg:SetAllPoints()
@@ -2323,8 +2331,9 @@ local function populateArt(data)
         list = okS and type(list) == "table" and list or {}
         local okN, have, total = false, 0, 0
         if KS and KS.Count then okN, have, total = pcall(KS.Count, KS, nm) end
-        f.show:SetShown(#list > 0 or (okN and (have or 0) > 0))
-        f.show.label:SetText(#list > 0 and "Showcase" or ((okN and have and have > 0) and (have .. " / " .. total .. " keepsakes") or ""))
+        f.show:SetShown(KS ~= nil)
+        f.show.who = nm
+        f.show.label:SetText("|cffffd36a" .. ((okN and have) or 0) .. " / " .. ((okN and total) or 13) .. " keepsakes|r  \194\183  View")
         for i, b in ipairs(f.show.slots) do
             local it = list[i]
             if it then

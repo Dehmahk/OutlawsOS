@@ -47,8 +47,17 @@ local function goldBar(p, h)
 end
 
 -- The view: built once, painted on show and whenever the data changes.
-function K:BuildView(parent)
-    local V = { cat = "all", sort = "new", locked = true }
+-- `who`: whose collection (nil = mine). Someone else's is read-only: no pinning, and their Showcase is the one
+-- their client sent.
+function K:BuildView(parent, who)
+    local V = { cat = "all", sort = "new", locked = true, who = who }
+    local function mine() return not V.who or V.who:lower() == (K.me() or ""):lower() end
+    local function pinsOf()
+        if mine() then return K:Pins() end
+        local out = {}
+        for _, it in ipairs(K:ShowcaseOf(V.who)) do out[#out + 1] = it.id end
+        return out
+    end
     local root = CreateFrame("Frame", nil, parent)
     V.root = root
 
@@ -56,6 +65,7 @@ function K:BuildView(parent)
     local top = ornate(root, 24); top:SetPoint("TOPLEFT"); top:SetPoint("TOPRIGHT"); top:SetHeight(122)
     local chest = top:CreateTexture(nil, "ARTWORK"); chest:SetTexture(MEDIA .. "ks_chest"); chest:SetSize(70, 70); chest:SetPoint("TOPLEFT", 18, -8)
     local title = T(top, 34, HEAD, "serifBold"); title:SetPoint("TOPLEFT", 100, -12); title:SetText("Event Collection")
+    V.title = title
     local sub = T(top, 15, GOLD, "italic"); sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 2, -4)
     sub:SetText("Keepsakes earned from guild events. Shift-click one to show it off in chat; right-click to pin it.")
     local countT = T(top, 22, HEAD, "serifBold", "RIGHT"); countT:SetPoint("TOPRIGHT", -24, -14)
@@ -78,7 +88,7 @@ function K:BuildView(parent)
     local box = lockB:CreateTexture(nil, "ARTWORK"); box:SetSize(18, 18); box:SetPoint("LEFT", 0, 0)
     local lockT = T(lockB, 15, CREAM, "serif"); lockT:SetPoint("LEFT", box, "RIGHT", 8, 0); lockT:SetText("Show locked")
     lockB:SetScript("OnClick", function() V.locked = not V.locked; V.paint() end)
-    local backB = btn(top, 170, 30, false, "Back to My Toon", 15); backB:SetPoint("BOTTOMRIGHT", -16, 8)
+    local backB = btn(top, 170, 30, false, who and "Close" or "Back to My Toon", 15); backB:SetPoint("BOTTOMRIGHT", -16, 8)
     backB:SetScript("OnClick", function() if V.onBack then V.onBack() end end)
     local awardB = btn(top, 170, 30, true, "Award keepsake", 15); awardB:SetPoint("RIGHT", backB, "LEFT", -8, 0)
     awardB:SetScript("OnClick", function() K:OpenAward() end)
@@ -154,7 +164,7 @@ function K:BuildView(parent)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         b:SetScript("OnClick", function(self, button)
             if not self.rec then return end
-            if button == "RightButton" then K:TogglePin(self.id); V.paint(); return end
+            if button == "RightButton" then if mine() then K:TogglePin(self.id); V.paint() end return end
             if IsShiftKeyDown() then K:InsertLink(self.id, self.rec); V.paint() end
         end)
         V.tiles[i] = b
@@ -175,8 +185,11 @@ function K:BuildView(parent)
     function V.paint()
         if not root:IsVisible() then return end
         K:Forget()
-        local owned = K:Owned()
-        local n, total = K:Count()
+        local owned = K:Owned(V.who)
+        local n, total = K:Count(V.who)
+        title:SetText(mine() and "Event Collection" or (V.who .. "'s Event Collection"))
+        sub:SetText(mine() and "Keepsakes earned from guild events. Shift-click one to show it off in chat; right-click to pin it."
+            or "Keepsakes this Outlaw earned from guild events. Shift-click one to link it in chat.")
         countT:SetText(n .. " / " .. total .. " collected"); cbar:Set(total > 0 and n / total or 0)
         for k, b in pairs(V.catBtns) do b:SetGold(k == V.cat) end
         for _, s in ipairs(SORTS) do if s[1] == V.sort then sortB.label:SetText("Sort: " .. s[2]) end end
@@ -200,7 +213,7 @@ function K:BuildView(parent)
             return a.c.order < b.c.order
         end)
         local pins = {}
-        for _, p in ipairs(K:Pins()) do pins[p] = true end
+        for _, p in ipairs(pinsOf()) do pins[p] = true end
 
         local W = math.max(400, scroll:GetWidth() or 1200)
         local cols = math.max(3, math.floor(W / 190))
@@ -243,7 +256,7 @@ function K:BuildView(parent)
         local BW = root:GetWidth() or 1500
         show:SetWidth(math.floor(BW * 0.34)); prev:SetWidth(math.floor(BW * 0.32))
         -- Showcase
-        local pinList = K:Pins()
+        local pinList = pinsOf()
         local pw = show:GetWidth() or 500
         for i, peg in ipairs(V.pegs) do
             peg:ClearAllPoints(); peg:SetPoint("BOTTOMLEFT", show, "BOTTOMLEFT", math.floor((pw - 3 * 110) / 4) * i + (i - 1) * 110, 22)
@@ -253,7 +266,7 @@ function K:BuildView(parent)
                 peg.icon:SetTexture(MEDIA .. K.BY_ID[id].icon); peg.icon:Show(); peg.hint:SetText("")
                 peg.base:SetTexture(MEDIA .. "ks_base"); peg.base:ClearAllPoints(); peg.base:SetPoint("BOTTOM", 0, 6); peg.base:SetSize(110, 30)
             else
-                peg.icon:Hide(); peg.hint:SetText("Pin")
+                peg.icon:Hide(); peg.hint:SetText(mine() and "Pin" or "")
                 peg.base:SetTexture(MEDIA .. "ks_pedestal"); peg.base:ClearAllPoints(); peg.base:SetAllPoints()
             end
             peg:SetScript("OnEnter", function(self)
@@ -265,7 +278,7 @@ function K:BuildView(parent)
             peg:SetScript("OnLeave", function() GameTooltip:Hide() end)
             peg:SetScript("OnClick", function(_, button)
                 if id and rec then
-                    if button == "RightButton" then K:TogglePin(id); V.paint() elseif IsShiftKeyDown() then K:InsertLink(id, rec) end
+                    if button == "RightButton" then if mine() then K:TogglePin(id); V.paint() end elseif IsShiftKeyDown() then K:InsertLink(id, rec) end
                 end
             end)
         end
@@ -274,7 +287,7 @@ function K:BuildView(parent)
         if not pid then for _, it in ipairs(list) do if it.rec then pid, prec = it.c.id, it.rec break end end end
         if pid then
             local hex = (K.RARITY[K:RarityOf(pid, prec)] or K.RARITY.common)[4]
-            prevText:SetText("|cff40ff40[Guild]|r |cffffd36a" .. (K.me() or "You") .. "|r: look what I got! |cff" .. hex .. "[Keepsake: " .. K:Label(pid, prec) .. "]|r")
+            prevText:SetText("|cff40ff40[Guild]|r |cffffd36a" .. (mine() and (K.me() or "You") or V.who) .. "|r: look what I got! |cff" .. hex .. "[Keepsake: " .. K:Label(pid, prec) .. "]|r")
         else
             prevText:SetText("|cff9a9a9aEarn a keepsake, then shift-click it to show it off.|r")
         end
@@ -390,4 +403,32 @@ function K:OpenAward()
     end
     d.name:SetText(""); d.note:SetText(""); d.msg:SetText(""); d.showPick()
     d:Show(); d:Raise(); d.name:SetFocus()
+end
+
+----------------------------------------------------------------------
+-- Someone else's collection, in a window of its own (from their member card).
+----------------------------------------------------------------------
+function K:OpenFor(name)
+    name = K.short(name)
+    if not name then return end
+    local w = self.otherWin
+    if not w then
+        w = CreateFrame("Frame", "OutlawOSKeepsakesOf", UIParent, "BackdropTemplate")
+        w:SetFrameStrata("DIALOG"); w:SetToplevel(true); w:EnableMouse(true); w:SetMovable(true); w:SetClampedToScreen(true)
+        w:RegisterForDrag("LeftButton"); w:SetScript("OnDragStart", w.StartMoving); w:SetScript("OnDragStop", w.StopMovingOrSizing)
+        w:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+        w:SetBackdropColor(0.02, 0.03, 0.06, 0.97); w:SetBackdropBorderColor(0.72, 0.55, 0.25, 1)
+        tinsert(UISpecialFrames, "OutlawOSKeepsakesOf")
+        self.otherWin = w
+    end
+    local sw, sh = UIParent:GetWidth() or 1600, UIParent:GetHeight() or 900
+    w:SetSize(math.min(1500, sw - 80), math.min(860, sh - 80))
+    w:ClearAllPoints(); w:SetPoint("CENTER")
+    if w.view then w.view.root:Hide(); w.view.root:SetParent(nil) end
+    local V = self:BuildView(w, name)
+    V.root:SetPoint("TOPLEFT", 10, -10); V.root:SetPoint("BOTTOMRIGHT", -10, 10)
+    V.onBack = function() w:Hide() end
+    w.view = V
+    w:Show(); w:Raise()
+    V.root:Show(); V.paint()
 end
