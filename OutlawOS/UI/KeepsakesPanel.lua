@@ -194,7 +194,7 @@ function K:BuildView(parent, who)
         for k, b in pairs(V.catBtns) do b:SetGold(k == V.cat) end
         for _, s in ipairs(SORTS) do if s[1] == V.sort then sortB.label:SetText("Sort: " .. s[2]) end end
         box:SetTexture(MEDIA .. (V.locked and "cmp_square_on" or "cmp_square"))
-        awardB:SetShown(GuildOS:IsOfficer() and true or false)
+        awardB:SetShown(K:MayAward() and true or false)
 
         local list = {}
         for _, c in ipairs(K.CATALOG) do
@@ -341,7 +341,7 @@ end
 -- Officers: hand out a keepsake
 ----------------------------------------------------------------------
 function K:OpenAward()
-    if not GuildOS:IsOfficer() then return end
+    if not self:MayAward() then return end
     local d = self.awardDlg
     if not d then
         local UI = GuildOS.UI
@@ -411,6 +411,13 @@ function K:OpenAward()
         d.showPick = show
         self.awardDlg = d
     end
+    -- An Event Organizer hands out the event keepsakes only, and can't take one back.
+    local officer = GuildOS:IsOfficer()
+    d.list = {}
+    for _, c in ipairs(K.CATALOG) do if c.give then d.list[#d.list + 1] = c end end
+    if officer then for _, c in ipairs(K.CATALOG) do if not c.give then d.list[#d.list + 1] = c end end end
+    d.idx = 1
+    d.back:SetShown(officer)
     d.name:SetText(""); d.note:SetText(""); d.msg:SetText(""); d.showPick()
     d:Show(); d:Raise(); d.name:SetFocus()
 end

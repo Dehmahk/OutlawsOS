@@ -392,6 +392,14 @@ function K:Owned(name)
             end
         end
     end
+    -- an Event Organizer's own awards that the officers have not written yet
+    for key, ids in pairs(self:Pending()) do
+        if fam.shorts[tostring(key):lower()] and type(ids) == "table" then
+            for id, p in pairs(ids) do
+                if K.BY_ID[id] and not out[id] and type(p) == "table" then out[id] = { from = p.by, note = p.note, awarded = true, at = tonumber(p.at) } end
+            end
+        end
+    end
     memo[name:lower()] = out
     return out
 end
@@ -412,14 +420,33 @@ function K:RarityOf(id, rec) return (rec and rec.rarity) or (K.BY_ID[id] and K.B
 ----------------------------------------------------------------------
 -- Officers award and take back
 ----------------------------------------------------------------------
-function K:Award(name, id, note)
-    if not GuildOS:IsOfficer() then return false, "Only officers can hand out keepsakes." end
-    local c = K.BY_ID[id]
-    if not c then return false, "Pick a keepsake." end
-    local M = GuildOS.Mentorship
-    local m = M and M.Member and M:Member(name)
-    if not m then return false, "Not on the guild roster." end
-    local proper = m.name
+-- Event Organizers hand out Event Keepsakes too (the ones marked `give`), though they can't write the shared record:
+-- they send it to the officers, whose clients write it. EKO.LEADERS, a role an officer assigned, or a Herald who is
+-- neither a Recruiter nor a Mentor.
+function K:IsOrganizer(name)
+    local who = short(name)
+    if not who then return false end
+    for _, l in ipairs((GuildOS.EKO and GuildOS.EKO.LEADERS) or {}) do
+        if type(l) == "table" and l.name == who and l.role == "Event Organizer" then return true end
+    end
+    local assigned = GuildOS.AssignedRole and GuildOS:AssignedRole(who)
+    if assigned == "Event Organizer" then return true end
+    if assigned == "Mentor" then return false end
+    for i = 1, (GetNumGuildMembers and GetNumGuildMembers() or 0) do
+        local full, rank = GetGuildRosterInfo(i)
+        if full and short(full) == who then
+            if type(rank) == "string" and rank:lower() == "herald" then
+                return not (GuildOS.IsRecruiterPlayer and GuildOS:IsRecruiterPlayer(who))
+            end
+            return false
+        end
+    end
+    return false
+end
+function K:MayAward() return GuildOS:IsOfficer() or self:IsOrganizer(me()) end
+
+-- Writes an award into the shared record (an officer's client). Returns false, why.
+function K:_Write(proper, id, note, by)
     local data = {}
     for k, v in pairs(self:Awards()) do
         if type(v) == "table" then local copy = {}; for a, b in pairs(v) do copy[a] = b end; data[k] = copy end
@@ -427,12 +454,68 @@ function K:Award(name, id, note)
     local key = proper:lower()
     data[key] = data[key] or {}
     if data[key][id] then return false, proper .. " already has that one from an officer." end
-    note = note and strtrim(tostring(note):gsub("[|%c]", "")):sub(1, 80) or nil
-    data[key][id] = { at = now(), by = me(), note = (note ~= "" and note) or nil }
+    data[key][id] = { at = now(), by = by, note = (note and note ~= "") and note or nil }
     if not E():SetShared("keepsakes", data) then return false, "Could not save." end
     self:Forget()
+    return true
+end
+
+function K:Award(name, id, note)
+    if not self:MayAward() then return false, "Only officers and Event Organizers can hand out keepsakes." end
+    local c = K.BY_ID[id]
+    if not c then return false, "Pick a keepsake." end
+    local M = GuildOS.Mentorship
+    local m = M and M.Member and M:Member(name)
+    if not m then return false, "Not on the guild roster." end
+    local proper = m.name
+    note = note and strtrim(tostring(note):gsub("[|%c]", "")):sub(1, 80) or nil
+    local officer = GuildOS:IsOfficer()
+    if not officer then
+        -- An Event Organizer: an Event Keepsake only, sent to the officers to write.
+        if not c.give then return false, "Event Organizers hand out the event keepsakes only; this one comes by itself." end
+        GuildOS.db.keepsakePending = GuildOS.db.keepsakePending or {}
+        local d = GuildOS.db.keepsakePending
+        local key = proper:lower()
+        d[key] = d[key] or {}
+        if d[key][id] then return false, proper .. " already has that one on its way." end
+        if self:Owned(proper)[id] then return false, proper .. " already has that one." end
+        d[key][id] = { at = now(), by = me(), note = (note and note ~= "") and note or nil, name = proper }
+        self:PublishAward(proper, id, note)
+        self:Forget()
+        self:WatchPending()
+    else
+        local ok, why = self:_Write(proper, id, note, me())
+        if not ok then return false, why end
+    end
     pcall(SendChatMessage, "You earned an Outlaws keepsake: [Keepsake: " .. c.name .. "]! See My Toon > Event Collection in OutlawOS.", "WHISPER", nil, proper)
     return true, proper
+end
+
+function K:PublishAward(proper, id, note)
+    local S = GuildOS.SyncService
+    if S then S:Publish("keepsake", "award", { name = proper, id = id, note = note }, { priority = "NORMAL" }) end
+end
+
+-- An Event Organizer's awards the officers have not written yet: shown on their own screen meanwhile, sent again every
+-- five minutes (an officer may be offline) for up to a week, and dropped once the shared record has them.
+function K:Pending() return (GuildOS.db and GuildOS.db.keepsakePending) or {} end
+function K:WatchPending()
+    if self.pendWatch or not C_Timer or not C_Timer.NewTicker then return end
+    self.pendWatch = C_Timer.NewTicker(300, function()
+        pcall(function()
+            local d = self:Pending()
+            local any = false
+            for key, ids in pairs(d) do
+                for id, p in pairs(ids) do
+                    local have = self:Awards()[key]
+                    if (have and have[id]) or now() - (tonumber(p.at) or 0) > 7 * DAY then ids[id] = nil
+                    else any = true; self:PublishAward(p.name or key, id, p.note) end
+                end
+                if next(ids) == nil then d[key] = nil end
+            end
+            if not any and self.pendWatch then self.pendWatch:Cancel(); self.pendWatch = nil end
+        end)
+    end)
 end
 
 function K:TakeBack(name, id)
@@ -527,6 +610,28 @@ function K:OnSync(env, sender)
         if (GetTime() - (self.lastPub or -999)) < 60 then return end
         C_Timer.After(2 + math.random() * 10, function()
             if (GetTime() - (self.lastPub or -999)) >= 60 then pcall(self.PublishPins, self) end
+        end)
+        return
+    end
+    if env.act == "award" then
+        -- An Event Organizer's award: an officer's client writes it, after a short random wait so one officer does.
+        local d = env.data
+        if type(d) ~= "table" or type(d.name) ~= "string" or type(d.id) ~= "string" then return end
+        if not GuildOS:IsOfficer() then return end
+        local c = K.BY_ID[d.id]
+        if not (c and c.give) then return end
+        if GuildOS:IsOfficerByName(sender) then return end   -- officers write their own
+        if not self:IsOrganizer(sender) then return end
+        local note = type(d.note) == "string" and strtrim(d.note:gsub("[|%c]", "")):sub(1, 80) or nil
+        C_Timer.After(1 + math.random() * 4, function()
+            pcall(function()
+                local M = GuildOS.Mentorship
+                local m = M and M.Member and M:Member(d.name)
+                if not m then return end
+                local have = self:Awards()[m.name:lower()]
+                if have and have[d.id] then return end
+                self:_Write(m.name, d.id, note, short(sender))
+            end)
         end)
         return
     end

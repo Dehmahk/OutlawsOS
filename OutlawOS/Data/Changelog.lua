@@ -13,7 +13,7 @@ GuildOS.RELEASE_NOTES = {
 - Raffle: Mentors keep their tickets.
 - My Toon and member cards: the join date is the earliest across your alts.
 - Movie Night: the vote has every submitted movie and scrolls; Submissions has genre tabs and live vote counts.
-- Event Collection: 20 new keepsakes (33 in all): seasons, contests, raffle and milestones. Some come by themselves, the rest from an officer.
+- Event Collection: 20 new keepsakes (33 in all): seasons, contests, raffle and milestones. Some come by themselves; officers and Event Organizers hand out the rest.
 - Raid cores: added to one? A banner tells you who to message for the next steps.
 - Raid core rosters catch up at login, and a Sync rosters button on each core sends and fetches the newest.
 - Polls catch up: log in and you get every poll and vote you missed.
