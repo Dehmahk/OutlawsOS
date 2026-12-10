@@ -1873,14 +1873,19 @@ local function buildArtDetail()
         stat(f.rec, "Interface\\Icons\\INV_Sword_04", L["Dungeon Clears"]), stat(f.rec, "Interface\\Icons\\INV_Misc_Coin_02", L["Bounty Clears"]),
         stat(f.rec, "Interface\\Icons\\INV_Misc_Spyglass_02", L["LotW Finds"]), stat(f.rec, "Interface\\Icons\\INV_Misc_Eye_01", L["Last Seen"]),
     }
-    -- Showcase: the keepsakes this member pinned (Modules/Keepsakes.lua), at the right of the Outlaw Record title
-    f.show = CreateFrame("Frame", nil, f.rec); f.show:SetSize(230, 34); f.show:SetPoint("TOPRIGHT", -16, -9)
+    -- Showcase: the keepsakes this member pinned (Modules/Keepsakes.lua), on pedestals in a card of its own.
+    -- MD.layout puts it under the Outlaw Record, or beside the alts when a trial takes that room.
+    local KMED = "Interface\\AddOns\\OutlawOS\\Media\\"
+    f.showC = card("Showcase", KMED .. "ks_chest")
+    f.show = f.showC
     f.show.slots = {}
-    for i = 3, 1, -1 do
-        local b = CreateFrame("Button", nil, f.show); b:SetSize(32, 32)
-        b:SetPoint("RIGHT", f.show, "RIGHT", -(3 - i) * 36, 0)
-        b.t = b:CreateTexture(nil, "ARTWORK"); b.t:SetAllPoints()
-        b.edge = b:CreateTexture(nil, "OVERLAY"); b.edge:SetTexture("Interface\\AddOns\\OutlawOS\\Media\\ks_frame"); b.edge:SetPoint("TOPLEFT", -3, 3); b.edge:SetPoint("BOTTOMRIGHT", 3, -3)
+    for i = 1, 3 do
+        local b = CreateFrame("Button", nil, f.showC)
+        b.base = b:CreateTexture(nil, "BACKGROUND"); b.base:SetTexture(KMED .. "ks_base"); b.base:SetPoint("BOTTOMLEFT"); b.base:SetPoint("BOTTOMRIGHT")
+        b.glow = b:CreateTexture(nil, "BORDER"); b.glow:SetTexture(KMED .. "ks_glow"); b.glow:SetBlendMode("ADD")
+        b.t = b:CreateTexture(nil, "ARTWORK")
+        b.edge = b:CreateTexture(nil, "OVERLAY"); b.edge:SetTexture(KMED .. "ks_frame")
+        b.empty = b:CreateTexture(nil, "ARTWORK"); b.empty:SetTexture(KMED .. "ks_pedestal"); b.empty:SetAllPoints(); b.empty:SetDesaturated(true); b.empty:SetAlpha(0.35)
         b:SetScript("OnEnter", function(self)
             local KS = GuildOS.Keepsakes
             if not (KS and self.id) then return end
@@ -1893,9 +1898,19 @@ local function buildArtDetail()
         b:SetScript("OnClick", function(self) local KS = GuildOS.Keepsakes; if KS and self.id and IsShiftKeyDown() then KS:InsertLink(self.id, self.rec) end end)
         f.show.slots[i] = b
     end
-    f.show.label = T(f.show, 15, K.GOLD, "italic"); f.show.label:SetPoint("RIGHT", f.show.slots[1], "LEFT", -10, 0)
-    -- the label opens the member's whole Event Collection
-    f.show.open = CreateFrame("Button", nil, f.show); f.show.open:SetAllPoints(f.show.label)
+    -- "Size" a pedestal: s is its width; the keepsake sits on the base
+    function f.show.SizeSlot(b, s)
+        b:SetSize(s, math.floor(s * 1.05))
+        b.base:SetHeight(math.floor(s * 0.28))
+        local ic = math.floor(s * 0.56)
+        b.t:ClearAllPoints(); b.t:SetSize(ic, ic); b.t:SetPoint("BOTTOM", 0, math.floor(s * 0.24))
+        b.edge:ClearAllPoints(); b.edge:SetPoint("TOPLEFT", b.t, "TOPLEFT", -4, 4); b.edge:SetPoint("BOTTOMRIGHT", b.t, "BOTTOMRIGHT", 4, -4)
+        b.glow:ClearAllPoints(); b.glow:SetSize(ic * 1.8, ic * 1.8); b.glow:SetPoint("CENTER", b.t, "CENTER")
+    end
+    f.show.none = T(f.showC, 14, K.SOFT, "italic", "CENTER")
+    f.show.label = T(f.showC, 14, K.GOLD, "italic"); f.show.label:SetPoint("TOPRIGHT", -18, -20)
+    -- the count opens the member's whole Event Collection
+    f.show.open = CreateFrame("Button", nil, f.showC); f.show.open:SetAllPoints(f.show.label)
     f.show.open:SetScript("OnClick", function() local KS = GuildOS.Keepsakes; if KS and KS.OpenFor and f.show.who then KS:OpenFor(f.show.who) end end)
     f.show.open:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText("Event Collection", 1, 0.82, 0.2)
@@ -2041,6 +2056,23 @@ local function buildArtDetail()
             f.trialIlvl:ClearAllPoints(); f.trialIlvl:SetPoint("TOP", f.trial, "TOP", 0, -202)
             y = y + tH + G
         end
+        -- Showcase: a full card under the record when there is room, else beside the alts
+        local split = hasTrial
+        local function pedestals(cw, ch, ps)
+            local n = 3
+            local gap = math.floor((cw - n * ps) / (n + 1))
+            for i, sl in ipairs(f.show.slots) do
+                f.show.SizeSlot(sl, ps)
+                sl:ClearAllPoints(); sl:SetPoint("BOTTOMLEFT", f.showC, "BOTTOMLEFT", gap + (i - 1) * (ps + gap), 14)
+            end
+            f.show.none:ClearAllPoints(); f.show.none:SetPoint("BOTTOM", f.showC, "BOTTOM", 0, 14 + math.floor(ps * 0.45)); f.show.none:SetWidth(cw - 40)
+        end
+        if not split then
+            local sH = 172
+            f.showC:ClearAllPoints(); f.showC:SetPoint("TOPLEFT", PAD, -y); f.showC:SetSize(colW, sH)
+            pedestals(colW, sH, 100)
+            y = y + sH + G
+        end
         f.notes:SetShown(isOfficer)
         f.notes:ClearAllPoints(); f.notes:SetPoint("TOPLEFT", PAD, -y); f.notes:SetSize(colW, math.max(110, top + bodyH - y))
         f.notesT:ClearAllPoints(); f.notesT:SetPoint("TOPLEFT", 22, -62); f.notesT:SetWidth(colW - 44)
@@ -2075,10 +2107,16 @@ local function buildArtDetail()
         f.raid:ClearAllPoints(); f.raid:SetPoint("TOPLEFT", f.prof, "BOTTOMLEFT", 0, -G); f.raid:SetSize(rW, math.max(96, rH))
         local tw = math.floor((rW - 40) / 4)
         for i, s in ipairs(f.raidStats) do s:ClearAllPoints(); s:SetPoint("TOPLEFT", f.raid, "TOPLEFT", 20 + (i - 1) * tw, -56); s.v:SetWidth(tw - 44) end
-        f.alts:ClearAllPoints(); f.alts:SetPoint("BOTTOMLEFT", PAD, 18); f.alts:SetSize(colW, altH)
+        local altW = split and math.floor((colW - G) / 2) or colW
+        f.alts:ClearAllPoints(); f.alts:SetPoint("BOTTOMLEFT", PAD, 18); f.alts:SetSize(altW, altH)
+        if split then
+            local sw2 = colW - altW - G
+            f.showC:ClearAllPoints(); f.showC:SetPoint("BOTTOMLEFT", PAD + altW + G, 18); f.showC:SetSize(sw2, altH)
+            pedestals(sw2, altH, 62)
+        end
         for i, b in ipairs(f.altIcons) do
             b:ClearAllPoints(); b:SetPoint("TOPLEFT", f.alts, "TOPLEFT", 20 + (i - 1) * 62, -54); b:SetSize(52, 52)
-            if 20 + i * 62 > colW then b:Hide() end
+            b:SetShown(b:IsShown() and 20 + i * 62 <= altW)
         end
         f.altNone:ClearAllPoints(); f.altNone:SetPoint("TOPLEFT", 22, -64)
     end
@@ -2333,19 +2371,27 @@ local function populateArt(data)
         if KS and KS.Count then okN, have, total = pcall(KS.Count, KS, nm) end
         f.show:SetShown(KS ~= nil)
         f.show.who = nm
-        f.show.label:SetText("|cffffd36a" .. ((okN and have) or 0) .. " / " .. ((okN and total) or 13) .. " keepsakes|r  \194\183  View")
+        f.show.label:SetText((okN and have or 0) .. " / " .. ((okN and total) or 13) .. "  \194\183  |cffffd36aView all|r")
+        local isMe = KS and KS.me and nm:lower() == (KS.me() or ""):lower()
+        f.show.none:SetText(#list > 0 and "" or (isMe and "Nothing pinned yet. Right-click a keepsake in My Toon > Event Collection to pin it."
+            or ((okN and (have or 0) > 0) and "Nothing pinned yet." or "No keepsakes yet.")))
         for i, b in ipairs(f.show.slots) do
             local it = list[i]
             if it then
                 local c = KS.BY_ID[it.id]
                 local r = KS.RARITY[KS:RarityOf(it.id, it.rec)] or KS.RARITY.common
                 b.t:SetTexture("Interface\\AddOns\\OutlawOS\\Media\\" .. c.icon); b.edge:SetVertexColor(r[1], r[2], r[3], 0.95)
+                b.glow:SetVertexColor(r[1], r[2], r[3], 0.45)
                 b.id, b.rec, b.owner = it.id, it.rec, nm
-                b:Show()
-            else b.id = nil; b:Hide() end
+                b.t:Show(); b.edge:Show(); b.glow:Show(); b.base:Show(); b.empty:Hide()
+            else
+                b.id = nil
+                b.t:Hide(); b.edge:Hide(); b.glow:Hide(); b.base:Hide(); b.empty:SetShown(#list > 0)
+            end
+            b:Show()
         end
     end
-    f.recStats[1].v:SetText(joined and (date("%b %d, %Y", joined) .. "\n|cffb9ab8e(" .. daysAgo(joined) .. ")|r" .. (via and ("\n|cffb9ab8eearliest alt: " .. via .. "|r") or "")) or "\226\128\148")
+    f.recStats[1].v:SetText(joined and (date("%b %d, %Y", joined) .. "\n|cffb9ab8e(" .. daysAgo(joined) .. (via and (", alt " .. (via:match("^(%S+)") or via)) or "") .. ")|r") or "\226\128\148")
     local first = E and E.FirstLevel and data.level and E:FirstLevel(nm, data.level)
     f.recStats[2].v:SetText(first and (tostring(math.max(0, (data.level or 0) - first)) .. "\n|cffb9ab8e(" .. first .. " \226\134\146 " .. (data.level or 0) .. ")|r") or "\226\128\148")
     local st

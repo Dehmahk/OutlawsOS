@@ -6,6 +6,7 @@
   - Filters (All, Seasonal, Contests, Raffle, Milestones), sorting, and locked keepsakes with how to earn them.
   - Shift-click a keepsake to put [Keepsake: Name] in chat. Other OutlawOS users see it as a coloured link they can click.
   - Showcase: right-click to pin up to three. Chat Preview, and Next to Earn.
+  - Member cards have a **Showcase** card: the member's three pinned keepsakes on pedestals (hover for details, shift-click to link). It sits under the Outlaw Record, or beside the alts for members still on trial.
   - On a member card, "n / 13 keepsakes · View" opens that Outlaw's whole Event Collection in its own window (read-only).
   - Member cards show each member's Showcase next to the Outlaw Record title (or their keepsake count when nothing is pinned). Pins travel between OutlawOS clients and are remembered; only keepsakes the member really has are shown.
 - **Mentorship: new Pairings tab.** Who is paired with whom, on its own screen.

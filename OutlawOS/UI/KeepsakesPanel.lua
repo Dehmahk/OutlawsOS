@@ -118,7 +118,7 @@ function K:BuildView(parent, who)
         local ln = f:CreateTexture(nil, "ARTWORK"); ln:SetColorTexture(0.75, 0.58, 0.32, 0.5); ln:SetHeight(1)
         ln:SetPoint("TOPLEFT", 14, -42); ln:SetPoint("TOPRIGHT", -14, -42)
     end
-    cardTitle(show, "Showcase", "Interface\\Icons\\Achievement_GuildPerk_HonorableMention")
+    cardTitle(show, "Showcase", MEDIA .. "ks_chest")
     cardTitle(prev, "Chat Preview", "Interface\\Icons\\INV_Letter_15")
     V.pegs = {}
     for i = 1, 3 do
