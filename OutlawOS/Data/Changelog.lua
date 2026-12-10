@@ -7,23 +7,14 @@
 GuildOS.RELEASE_NOTES = {
     version = "1.51.67",
     text = [[
-- My Toon: Event Collection. Keepsakes from guild events on display shelves, with a Showcase (right-click to pin up to three) and chat links (shift-click). Officers can award keepsakes for events OutlawOS cannot see.
-- Member cards have a Showcase: the three keepsakes that member pinned, on pedestals.
-- Member cards: "n / 13 keepsakes · View" opens that Outlaw's whole Event Collection.
-- Member cards show the keepsakes that member pinned to their Showcase (hover for details, shift-click to link).
-- Mentorship: new Pairings tab. Every pair grouped by Mentor, with online status, days paired, Teach List progress and the last session; filters for Active, Graduated, Ended, by Mentor and "Needs a check-in"; name search; and a Pair Details panel.
-- Pairings: the "Mentors with a Free Slot" tile shows every Mentor with room, including those with no mentee yet, each with Assign.
-- Mentorship > Our Mentors: each Mentor lists their current mentees (online or offline, and since when).
-- Raffle: Mentors are no longer treated as leadership, so they keep their tickets and prize chance.
-- My Toon join date now shows the earliest date across your alts.
-- Member card: the Joined tile names the alt whose date it is.
-- Inner Circle > People: Chat Lookup is the first button in the bar (officers, Co-GM and Guild Master).
-- Chat Lookup: the name box suggests guild members as you type.
-- Name boxes suggest as you type, with typo tolerance, and show above dialogs.
-- Mentorship: a Mentor approved under a lower-case name now shows with their real name, class colour and online status.
-- Controllers: OutlawOS windows work with the ConsolePort cursor, and the loot roll popup's answers can be bound to keys or controller buttons (Key Bindings > AddOns > OutlawOS).
-- Officers: /eko pads counts who plays OutlawOS on a controller (ConsolePort or the game's gamepad mode), from the usual check-ins.
-- Movie Night: the vote has every submitted movie of the genre (up to 12, was 6) and scrolls past five. Saving submissions while nobody has voted yet restarts the vote with the new list.
-- Fixes: guild chat hidden in combat no longer raises a Reports error; the Recruitment badge timer no longer triggers an "action blocked" message; the main window and AFK screen no longer capture input on a controller.
+- My Toon: Event Collection. Keepsakes from guild events on shelves; shift-click to link one in chat, right-click to pin up to three.
+- Member cards: a Showcase of the member's pinned keepsakes, and "View all" for their whole collection.
+- Mentorship: new Pairings tab (who is paired with whom, progress, last session); Our Mentors lists each Mentor's mentees; officers can assign a mentee by hand.
+- Raffle: Mentors keep their tickets.
+- My Toon and member cards: the join date is the earliest across your alts.
+- Movie Night: the vote has every submitted movie (up to 12) and scrolls.
+- Controllers: works with ConsolePort's cursor; new key bindings answer the loot roll popup (Key Bindings > AddOns > OutlawOS). OutlawOS no longer holds a controller's input.
+- Name boxes suggest names as you type, typos included. Chat Lookup is the first button on People.
+- Fixes: no Reports error from guild chat in combat, no "action blocked" from the Recruitment badge, and reports tell you who received them.
 ]],
 }
