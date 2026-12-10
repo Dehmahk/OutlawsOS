@@ -2347,9 +2347,7 @@ function GuildOS:CreateDashboardPanel(panel)
         frame:SetSize(FEATURE_W + 30, FEATURE_H + 28)
         frame:Hide()   -- the reference's engraving carries its own thin burnt edge
         local feature = body:CreateTexture(nil, "ARTWORK")
-        -- A one-night picture for a guild event (the Game Awards watch party, Dec 10 2026), then the usual engraving.
-        local special = time() < time({ year = 2026, month = 12, day = 11, hour = 12 })
-        feature:SetTexture("Interface\\AddOns\\OutlawOS\\Media\\" .. (special and "gazette_stream.tga" or "gazette_feature_ref.tga"))
+        feature:SetTexture("Interface\\AddOns\\OutlawOS\\Media\\gazette_feature_ref.tga")
         feature:SetPoint("TOPLEFT", body, "TOPLEFT", FX, -FY)
         feature:SetSize(FEATURE_W, FEATURE_H)
         -- The reference's Gazette picture has a gold frame: tint the frame and rule the picture.
