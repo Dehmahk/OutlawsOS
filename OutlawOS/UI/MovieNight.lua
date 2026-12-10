@@ -1971,14 +1971,16 @@ function EKO:BuildMoviesSub(panel)
             local rowH = S(25)
             local bottomRoom = S(58)
             local perCol = math.max(1, math.floor((h2 - top - bottomRoom) / rowH))
-            local colW = S(256)
+            -- columns sized to their titles: a column of short titles gives its room to the long ones
+            local total = S(512)
+            local rows = {}
             local shown = 0
+            local colMax = { 0, 0 }
             for i, m in ipairs(sel.movies) do
                 if i > perCol * 2 then break end
-                local col = (i <= perCol) and 0 or 1
-                local r = (col == 0) and (i - 1) or (i - 1 - perCol)
+                local col = (i <= perCol) and 1 or 2
+                local r = (col == 1) and (i - 1) or (i - 1 - perCol)
                 local row = CreateFrame("Frame", nil, sub)
-                row:SetSize(colW - S(8), rowH); row:SetPoint("TOPLEFT", S(26) + col * colW, -(top + r * rowH))
                 local lead = bestIdx and m:lower() == bestIdx
                 local num = T(row, tostring(i) .. ".", S(14), "plex", lead and GOLD or SOFT, "RIGHT")
                 num:SetPoint("LEFT", 0, 0); num:SetWidth(S(24))
@@ -1991,12 +1993,30 @@ function EKO:BuildMoviesSub(panel)
                 nm:SetPoint("LEFT", num, "RIGHT", S(8), 0)
                 nm:SetPoint("RIGHT", vt or row, vt and "LEFT" or "RIGHT", -S(6), 0)
                 nm:SetWordWrap(false)
+                local need = S(24) + S(8) + (nm:GetStringWidth() or 0) + S(6) + (vt and (vt:GetStringWidth() or 0) + S(8) or 0) + S(14)
+                if need > colMax[col] then colMax[col] = need end
                 row:EnableMouse(true)
                 local lines = { sel.genre .. " submission" }
                 if vn then lines[#lines + 1] = string.format("%d of %d vote%s so far.", vn, voteTotal, voteTotal == 1 and "" or "s") end
                 if lead then lines[#lines + 1] = "Leading the vote." end
                 tip(row, m, lines)
+                rows[#rows + 1] = { f = row, col = col, r = r }
                 shown = i
+            end
+            local w1 = math.floor(total / 2)
+            if colMax[2] == 0 then
+                w1 = total
+            elseif colMax[1] + colMax[2] <= total then
+                w1 = colMax[1] + math.floor((total - colMax[1] - colMax[2]) / 2)
+            elseif colMax[2] < total / 2 then
+                w1 = total - colMax[2]
+            elseif colMax[1] < total / 2 then
+                w1 = colMax[1]
+            end
+            for _, e in ipairs(rows) do
+                local x = (e.col == 1) and 0 or w1
+                local w = (e.col == 1) and w1 or (total - w1)
+                e.f:SetSize(w - S(6), rowH); e.f:SetPoint("TOPLEFT", S(26) + x, -(top + e.r * rowH))
             end
             local foot = (shown < #sel.movies) and string.format("+%d more in View all", #sel.movies - shown)
                 or (votesOf and "Gold numbers are votes so far." or (sel.genre:lower() == weekG and "These become this week's vote." or "Waiting for its turn in the rotation."))
