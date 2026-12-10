@@ -1,3 +1,8 @@
+## 1.51.68 — Event Templates and the Movie Night vote
+
+- **Event Templates are easier to use.** The button opens a picker: each template shows its kind, location, reminder and size (hover for the note), with **Use** and **Delete**. Delete asks first, says it only removes your copy, and can be undone until the picker closes.
+- **Movie Night: End Vote with no votes yet restarts the vote** with every submitted movie of the genre, so a vote started with a short list can be fixed before anyone votes.
+
 ## 1.51.67 — Showcase on member cards, controllers, and Movie Night votes
 
 - **Member cards have a Showcase card**: the member's three pinned keepsakes on pedestals (hover for details, shift-click to link). "View all" opens their whole Event Collection in its own window.
@@ -5,7 +10,6 @@
 - **Movie Night**: the vote has every submitted movie of the genre (up to 12, was 6) and scrolls past five. Saving submissions while nobody has voted yet restarts the vote with the new list.
 - **Mentorship**: the "Mentors with a Free Slot" tile lists every Mentor with room, each with Assign. Mentors stored under a lower-case name show with their real name, class colour and online status.
 - **Event Collection**: the button sits beside your rank, the sort button reads plainly, and Showcase labels stay inside their frame.
-- **Event Templates are easier to use.** The button opens a picker: each template shows its kind, location, reminder and size (hover for the note), with **Use** and **Delete**. Delete asks first, says it only removes your copy, and can be undone until the picker closes.
 - **Joined tile** on member cards stays on two lines when the date comes from an alt.
 
 ## 1.51.66 — Event Collection, Pairings, and player-report fixes
