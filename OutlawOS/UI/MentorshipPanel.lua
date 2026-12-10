@@ -1,7 +1,7 @@
 ----------------------------------------------------------------------
 -- Guild OS - the Mentorship tab
--- A header (emblem, title, Mentor of the Month) over four tabs: Overview (your status and pairings, the
--- applications and requests, recent activity), Requests, Teach List and Ladder. The records and rules are in
+-- A header (emblem, title, Mentor of the Month) over five tabs: Overview (your status and pairings, the
+-- applications and requests, recent activity), Requests, Pairings (who is paired with whom), Teach List and Ladder. The records and rules are in
 -- Modules/Mentorship.lua; this file only draws and calls it.
 ----------------------------------------------------------------------
 local M = GuildOS.Mentorship
@@ -312,7 +312,7 @@ function M:BuildTab(panel)
     ------------------------------------------------------------------
     -- Header: emblem, title, tagline, Mentor of the Month
     ------------------------------------------------------------------
-    local tabTop, tabSc
+    local tabTop, tabSc, tabRoom
     local function header(width)
         local head = CreateFrame("Frame", nil, child)
         tabTop = nil
@@ -340,7 +340,7 @@ function M:BuildTab(panel)
             fill:SetPoint("TOPLEFT", bw + 8, 0); fill:SetPoint("BOTTOMRIGHT", -8, 0)
             T(head, "Mentorship", math.floor(28 * sc), math.floor(10 * sc), nil, math.floor(44 * sc), { 0.98, 0.90, 0.68 }, "serifBold")
             T(head, "Learn. Teach. Grow together.", math.floor(30 * sc), math.floor(70 * sc), nil, math.floor(22 * sc), { 0.98, 0.90, 0.68 }, "italic")
-            tabTop = math.floor(116 * sc); tabSc = sc
+            tabTop = math.floor(116 * sc); tabSc = sc; tabRoom = bw
             local pl = CreateFrame("Frame", nil, head)
             pl:SetSize(pw, ph); pl:SetPoint("TOPRIGHT", -8, -math.floor(12 * sc))
             local pk = ph / 134
@@ -447,14 +447,20 @@ function M:BuildTab(panel)
         local list = {
             { "overview", "Overview" },
             { "requests", "Requests" .. (nReq > 0 and (" (" .. nReq .. ")") or "") },
+            { "pairs", "Pairings" },
             { "teach", "Teach List" },
             { "ladder", "Ladder" },
         }
-        local icons = { overview = "mni_overview", requests = "mni_requests", teach = "mni_teach", ladder = "mni_ladder" }
+        local icons = { overview = "mni_overview", requests = "mni_requests", pairs = "mni_pairs", teach = "mni_teach", ladder = "mni_ladder" }
         local x = 14
         local ty = y
         local tw2, th2, tsp = 138, 36, 142
-        if tabTop then x = math.floor(18 * tabSc) + 8; ty = tabTop; tw2, th2, tsp = math.floor(172 * tabSc), math.floor(44 * tabSc), math.floor(178 * tabSc) end
+        if tabTop then
+            x = math.floor(18 * tabSc) + 8; ty = tabTop; tw2, th2, tsp = math.floor(172 * tabSc), math.floor(44 * tabSc), math.floor(178 * tabSc)
+            -- five tabs must stay left of the Mentor of the Month plaque
+            local room = (tabRoom or 99999) - x
+            if tsp * #list > room then tsp = math.floor(room / #list); tw2 = tsp - 6 end
+        end
         for _, t in ipairs(list) do
             local on = ui.tab == t[1]
             local b = CreateFrame("Button", nil, child)
@@ -465,7 +471,7 @@ function M:BuildTab(panel)
                 bg:SetTexture(MEDIA .. (on and "mn_tab_on" or "mn_tab_off"))
                 local hl = b:CreateTexture(nil, "HIGHLIGHT"); hl:SetTexture(WHITE); hl:SetVertexColor(1, 0.95, 0.8, 0.08); hl:SetAllPoints()
                 local ic = b:CreateTexture(nil, "ARTWORK"); ic:SetSize(math.floor(th2 * 0.72), math.floor(th2 * 0.72)); ic:SetPoint("LEFT", math.floor(th2 * 0.25), 0); ic:SetTexture(MEDIA .. icons[t[1]])
-                local lb = b:CreateFontString(nil, "OVERLAY"); GuildOS.Art.SetSerif(lb, math.floor(th2 * 0.46), "", "serifBold")
+                local lb = b:CreateFontString(nil, "OVERLAY"); GuildOS.Art.SetSerif(lb, math.min(math.floor(th2 * 0.46), math.floor(tw2 * 0.125)), "", "serifBold")
                 lb:SetPoint("LEFT", math.floor(th2 * 1.05), 1); lb:SetText(t[2])
                 lb:SetTextColor(1, 0.95, 0.84); lb:SetShadowOffset(1, -1); lb:SetShadowColor(0, 0, 0, 1)
             elseif artOn() then
@@ -1707,6 +1713,374 @@ function M:BuildTab(panel)
     end
 
     ------------------------------------------------------------------
+    -- Pairings (Dec 2026 mockup): who is paired with whom. Four stat tiles, a filter row, the pairs grouped
+    -- under each Mentor, and the selected pair's details on the right. Art: Media/mp_*.tga, mni_pairs.
+    ------------------------------------------------------------------
+    local function classIcon(parent, cls, size)
+        local t = parent:CreateTexture(nil, "ARTWORK"); t:SetSize(size, size)
+        local co = cls and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[cls]
+        if co then t:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles"); t:SetTexCoord(co[1], co[2], co[3], co[4])
+        else t:SetTexture(MEDIA .. "mni_people") end
+        return t
+    end
+    local function onlineDot(parent, on, size)
+        local d = parent:CreateTexture(nil, "OVERLAY"); d:SetSize(size or 10, size or 10); d:SetTexture(MEDIA .. "mb_online")
+        if not on then d:SetDesaturated(true); d:SetAlpha(0.45) end
+        return d
+    end
+    local function daysText(ts)
+        local d = math.floor((time() - (tonumber(ts) or time())) / 86400)
+        return d <= 0 and "today" or d == 1 and "1 day" or (d .. " days")
+    end
+    local function offText(m)
+        if not m then return "|cff9a9a9anot on roster|r" end
+        if m.online then return "|cff66dd66Online|r" end
+        local h = tonumber(m.hoursOff) or 0
+        return "|cff9a9a9aOffline " .. (h < 1 and "<1h" or h < 48 and (h .. "h") or (math.floor(h / 24) .. "d")) .. "|r"
+    end
+    local QUIET = 7 * 86400
+
+    -- Every pair in one list, with what the page needs worked out once.
+    local function allPairs()
+        local d = M:DB()
+        local out = {}
+        if not d then return out end
+        for _, p in pairs(d.pairs) do
+            if p.mentee and p.mentor then
+                local last = M:LastActive(p)
+                out[#out + 1] = { p = p, last = last, quiet = p.st == "active" and (time() - (last or 0)) >= QUIET,
+                    mentorKey = M:MainOf(M:FullName(p.mentor)) }
+            end
+        end
+        return out
+    end
+
+    local function endMenu(anchor, p)
+        local mine = M.short(me()):lower()
+        local isMentor = M.short(p.mentor):lower() == mine
+        StaticPopupDialogs["OUTLAWOS_PAIR_END"] = {
+            text = "%s", button1 = "Yes", button2 = CANCEL or "Cancel", timeout = 0, whileDead = true, hideOnEscape = true,
+            OnAccept = function(_, data) local ok, why = M:EndPair(data.mentee, data.grad); if not ok and why then GuildOS:Print(why) end; refresh() end,
+        }
+        local menu = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+        menu:SetFrameStrata("FULLSCREEN_DIALOG"); menu:SetSize(170, isMentor and 64 or 36)
+        menu:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -2)
+        menu:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+        menu:SetBackdropColor(0.04, 0.06, 0.10, 0.98); menu:SetBackdropBorderColor(0.72, 0.55, 0.25, 1)
+        local function item(label, yy, grad)
+            local b = CreateFrame("Button", nil, menu); b:SetSize(162, 26); b:SetPoint("TOPLEFT", 4, -yy)
+            local hl = b:CreateTexture(nil, "HIGHLIGHT"); hl:SetColorTexture(1, 0.9, 0.6, 0.12); hl:SetAllPoints()
+            local fs = b:CreateFontString(nil, "OVERLAY"); GuildOS:ApplyFont(fs, 13); fs:SetPoint("LEFT", 8, 0); fs:SetText(label)
+            fs:SetTextColor(1, 0.92, 0.75)
+            b:SetScript("OnClick", function()
+                menu:Hide()
+                local q = grad and ("Graduate " .. M:FullName(p.mentee) .. "? It ends the pairing as finished and earns the graduation points.")
+                    or ("End the pairing of " .. M:FullName(p.mentor) .. " and " .. M:FullName(p.mentee) .. "?")
+                StaticPopup_Show("OUTLAWOS_PAIR_END", q, nil, { mentee = p.mentee, grad = grad })
+            end)
+        end
+        if isMentor then item("Graduate", 4, true); item("End pairing", 34, false) else item("End pairing", 4, false) end
+        menu:EnableMouse(true); menu:Show()
+        menu:SetScript("OnUpdate", function(self) if not self:IsMouseOver(20, -20, -20, 20) and not anchor:IsMouseOver() then self:Hide() end end)
+    end
+
+    local function statTile(x, y, w, h, icon, label, value, amber, onClick)
+        local f
+        if artOn() then local ok, o = pcall(cardFrame, child, 16); if ok then f = o end end
+        if not f then
+            f = CreateFrame("Frame", nil, child, "BackdropTemplate")
+            f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+            f:SetBackdropColor(0.04, 0.06, 0.11, 0.9); f:SetBackdropBorderColor(0.72, 0.55, 0.25, 0.9)
+        end
+        f:SetPoint("TOPLEFT", x, -y); f:SetSize(w, h)
+        local gl = f:CreateTexture(nil, "BORDER"); gl:SetTexture(MEDIA .. "mp_glow"); gl:SetPoint("LEFT", 4, 0); gl:SetSize(h * 2, h - 8)
+        local ic = f:CreateTexture(nil, "ARTWORK"); ic:SetTexture(MEDIA .. icon); ic:SetSize(h - 20, h - 20); ic:SetPoint("LEFT", 18, 0)
+        local col = amber and { 1, 0.72, 0.30 } or { 0.98, 0.86, 0.58 }
+        local tx = h + 8
+        local l = T(f, label, tx, math.floor(h * 0.16), w - tx - 10, 15, col, "serifBold", "CENTER"); l:ClearAllPoints()
+        l:SetPoint("TOP", f, "TOPLEFT", tx + (w - tx - 10) / 2, -math.floor(h * 0.16)); l:SetWordWrap(false)
+        local v = T(f, tostring(value), 0, 0, nil, 24, amber and col or IVORY, "serifBold", "CENTER"); v:ClearAllPoints()
+        v:SetPoint("TOP", l, "BOTTOM", 0, -4)
+        if onClick then
+            f:EnableMouse(true); f:SetScript("OnMouseUp", onClick)
+            local hl = f:CreateTexture(nil, "HIGHLIGHT"); hl:SetColorTexture(1, 0.9, 0.6, 0.05); hl:SetPoint("TOPLEFT", 6, -6); hl:SetPoint("BOTTOMRIGHT", -6, 6)
+        end
+        return f
+    end
+
+    local function progressBar(parent, x, y, w, done2, total)
+        local h = 16
+        local tr = CreateFrame("Frame", nil, parent); tr:SetPoint("TOPLEFT", x, -y); tr:SetSize(w, h)
+        skin3(tr, "mp_bar", h, "BACKGROUND", 1)
+        local frac = total > 0 and math.min(1, done2 / total) or 0
+        if frac > 0 then
+            local fl = tr:CreateTexture(nil, "ARTWORK"); fl:SetTexture(MEDIA .. "mp_fill")
+            fl:SetPoint("TOPLEFT", 4, -4); fl:SetSize(math.max(2, (w - 8) * frac), h - 8)
+        end
+        local fs = tr:CreateFontString(nil, "OVERLAY"); GuildOS:ApplyFont(fs, 10); fs:SetPoint("CENTER", 0, 0)
+        fs:SetText(done2 .. " / " .. total .. " steps"); fs:SetTextColor(1, 0.97, 0.88); fs:SetShadowOffset(1, -1); fs:SetShadowColor(0, 0, 0, 1)
+        return tr
+    end
+
+    local function pairDetails(x, y, w, sel)
+        local f, cy = card(x, y, w, "Pair Details")
+        if not sel then
+            local sc = f:CreateTexture(nil, "ARTWORK"); sc:SetTexture(MEDIA .. "mp_scroll"); sc:SetSize(96, 96); sc:SetPoint("TOP", 0, -cy)
+            local m1 = T(f, "No pairing selected.", 0, 0, w - 36, 14, GOLD, "italic", "CENTER"); m1:ClearAllPoints(); m1:SetPoint("TOP", sc, "BOTTOM", 0, -6)
+            local m2 = T(f, "Pick a row on the left to see the pair's steps and sessions.", 0, 0, w - 40, 12, SOFT, "serif", "CENTER")
+            m2:ClearAllPoints(); m2:SetPoint("TOP", m1, "BOTTOM", 0, -6)
+            return done(f, y, cy + 170)
+        end
+        local p = sel.p
+        local mentor, mentee = M:Member(p.mentor), M:Member(p.mentee)
+        local half = math.floor((w - 36) / 2)
+        local function portrait(name, m, cx)
+            local ring = f:CreateTexture(nil, "OVERLAY"); ring:SetTexture(MEDIA .. "mp_ring"); ring:SetSize(76, 76); ring:SetPoint("TOP", f, "TOPLEFT", cx, -cy)
+            local ic = classIcon(f, m and m.class, 58); ic:SetPoint("CENTER", ring, "CENTER")
+            local dot = onlineDot(f, m and m.online, 12); dot:SetPoint("TOPRIGHT", ring, "TOPRIGHT", -6, -6)
+            local n = T(f, colored(name), 0, 0, half, 14, IVORY, "serifBold", "CENTER"); n:ClearAllPoints(); n:SetPoint("TOP", ring, "BOTTOM", 0, -4)
+            n:SetWordWrap(true); n:SetWidth(half)
+        end
+        portrait(p.mentor, mentor, 18 + math.floor(half / 2))
+        portrait(p.mentee, mentee, 18 + half + math.floor(half / 2))
+        local rg = f:CreateTexture(nil, "ARTWORK"); rg:SetTexture(MEDIA .. "mp_rings"); rg:SetSize(64, 32); rg:SetPoint("TOP", f, "TOP", 0, -(cy + 22))
+        cy = cy + 76 + 46
+        local st = p.st == "graduated" and "|cffffd36aGraduated|r" or p.st == "ended" and "|cff9a9a9aEnded|r" or "|cff66dd66Active|r"
+        T(f, st .. "  \194\183  paired " .. date("%b %d", p.at or time()) .. " (" .. daysText(p.at) .. ")" .. (p.by and ("  \194\183  by " .. M.short(p.by)) or ""),
+            18, cy, w - 36, 12, SOFT, "serif"); cy = cy + 30
+        local lv, start = M:LevelOf(p.mentee), tonumber(p.startLevel)
+        if lv and start then T(f, "Level " .. start .. " \226\134\146 " .. lv .. (lv > start and ("  |cff66dd66(+" .. (lv - start) .. ")|r") or ""), 18, cy, w - 36, 12, IVORY, "serif"); cy = cy + 20 end
+        local req = M:DB() and M:DB().reqs and M:DB().reqs[M.short(p.mentee):lower()]
+        T(f, "Notes:", 18, cy, nil, 14, GOLD, "serifBold"); cy = cy + 20
+        local nt = T(f, (req and req.note and req.note ~= "") and req.note or "No note.", 18, cy, w - 36, 12, IVORY, "italic"); cy = cy + math.max(16, nt:GetStringHeight() or 16) + 10
+        T(f, "Milestones:", 18, cy, nil, 14, GOLD, "serifBold"); cy = cy + 22
+        local checks = M:Checks(p.mentee)
+        for _, c in ipairs(M:Checklist()) do
+            local on = checks[c.key] and checks[c.key].on
+            local sq = f:CreateTexture(nil, "ARTWORK"); sq:SetSize(14, 14); sq:SetPoint("TOPLEFT", 20, -(cy + 1))
+            sq:SetTexture(MEDIA .. (on and "cmp_square_on" or "cmp_square"))
+            T(f, c.title or c.text, 40, cy, w - 60, 12, on and GREEN or IVORY, "serif"):SetWordWrap(false)
+            cy = cy + 18
+        end
+        cy = cy + 8
+        T(f, "Last Sessions:", 18, cy, nil, 14, GOLD, "serifBold"); cy = cy + 22
+        local logs = M:LogsOf(p.mentee, p.mentor)
+        if #logs == 0 then T(f, "No sessions logged yet.", 20, cy, nil, 12, { 1, 0.72, 0.30 }, "italic"); cy = cy + 18 end
+        for i = 1, math.min(4, #logs) do
+            local l = logs[i]
+            T(f, (M.KIND_TEXT[l.kind] or "Session") .. "  |cff8f8a80- " .. ago(l.at) .. "|r", 20, cy, w - 40, 12, IVORY, "serif"):SetWordWrap(false)
+            cy = cy + 18
+        end
+        return done(f, y, cy + 4)
+    end
+
+    local function pairsPage(y, width)
+        ui.pst = ui.pst or "active"
+        local list = allPairs()
+        -- stats
+        local mentors = M:Mentors()
+        local free, active, quiet, grads = 0, 0, 0, 0
+        for _, mt in ipairs(mentors) do if (mt.mentees or 0) < M.MAX_MENTEES then free = free + 1 end end
+        local monthStart = time({ year = tonumber(date("%Y")), month = tonumber(date("%m")), day = 1, hour = 0 })
+        for _, r in ipairs(list) do
+            if r.p.st == "active" then active = active + 1; if r.quiet then quiet = quiet + 1 end end
+            if r.p.st == "graduated" and (tonumber(r.p.endedAt) or 0) >= monthStart then grads = grads + 1 end
+        end
+        local gap, th = 10, 78
+        local tw = math.floor((width - gap * 3) / 4)
+        statTile(8, y, tw, th, "mp_ic_pairs", "Active Pairs", active, false, function() ui.pst = "active"; ui.pquiet = false; refresh() end)
+        statTile(8 + (tw + gap), y, tw, th, "mp_ic_free", "Mentors with a Free Slot", free, false)
+        statTile(8 + (tw + gap) * 2, y, tw, th, "mp_ic_quiet", "Quiet for 7+ Days", quiet, quiet > 0, function() ui.pst = "active"; ui.pquiet = true; refresh() end)
+        statTile(8 + (tw + gap) * 3, y, tw, th, "mp_ic_grad", "Graduated this Month", grads, false, function() ui.pst = "graduated"; ui.pquiet = false; refresh() end)
+        y = y + th + 12
+
+        -- filter
+        local mentorNames, seenM = {}, {}
+        local rows = {}
+        local q = (ui.pq or ""):lower()
+        for _, r in ipairs(list) do
+            local keep = r.p.st == ui.pst
+            if keep and ui.pquiet then keep = r.quiet end
+            if keep and ui.pmentor then keep = r.mentorKey:lower() == ui.pmentor:lower() end
+            if keep and q ~= "" then keep = M:FullName(r.p.mentee):lower():find(q, 1, true) or M:FullName(r.p.mentor):lower():find(q, 1, true) end
+            if keep then rows[#rows + 1] = r end
+            if not seenM[r.mentorKey:lower()] then seenM[r.mentorKey:lower()] = true; mentorNames[#mentorNames + 1] = r.mentorKey end
+        end
+        table.sort(mentorNames)
+
+        local rw = math.max(300, math.floor(width * 0.24))
+        local mw = width - rw - 12
+        local f, cy = card(8, y, mw, nil)
+        cy = 16
+        local bx = 18
+        for _, s in ipairs({ { "active", "Active" }, { "graduated", "Graduated" }, { "ended", "Ended" } }) do
+            btn(f, s[2], 104, bx, cy, function() ui.pst = s[1]; ui.psel = nil; refresh() end, false, ui.pst == s[1] and "gold" or nil, 30)
+            bx = bx + 108
+        end
+        bx = bx + 10
+        local mb = btn(f, "Mentor: " .. (ui.pmentor or "All"), 190, bx, cy, function()
+            local nextN
+            if not ui.pmentor then nextN = mentorNames[1] else
+                for i, n in ipairs(mentorNames) do if n:lower() == ui.pmentor:lower() then nextN = mentorNames[i + 1] end end
+            end
+            ui.pmentor = nextN; refresh()
+        end, false, nil, 30)
+        mb:SetScript("OnMouseUp", function(_, b) if b == "RightButton" then ui.pmentor = nil; refresh() end end)
+        mb:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        bx = bx + 200
+        local tg = btn(f, (ui.pquiet and "|cff66dd66\226\151\143|r " or "\226\151\139 ") .. "Needs a check-in", 170, bx, cy, function() ui.pquiet = not ui.pquiet; refresh() end, false, ui.pquiet and "gold" or nil, 30)
+        bx = bx + 180
+        local sw = math.max(140, mw - bx - 20)
+        local sb = box(f, sw, bx, cy, "Search names...")
+        sb:SetText(ui.pq or "")
+        local function applySearch() local t2 = strtrim(sb:GetText() or ""); if t2 ~= (ui.pq or "") then ui.pq = t2; refresh() end end
+        sb:SetScript("OnEnterPressed", function(self) self:ClearFocus(); applySearch() end)
+        sb:HookScript("OnEditFocusLost", function() C_Timer.After(0.25, applySearch) end)
+        if GuildOS.EKO and GuildOS.EKO.AttachNameSuggest then
+            pcall(GuildOS.EKO.AttachNameSuggest, sb, function()
+                local out, seen = {}, {}
+                for _, r in ipairs(list) do
+                    for _, n in ipairs({ M:FullName(r.p.mentee), M:FullName(r.p.mentor) }) do
+                        if not seen[n:lower()] then seen[n:lower()] = true; out[#out + 1] = { name = n, main = n } end
+                    end
+                end
+                return out
+            end)
+        end
+        cy = cy + 46
+
+        -- columns: what fits
+        local BTN_W = 312
+        local nameW = math.max(150, math.floor(mw * 0.19))
+        local stW, pairedW, progW = 110, 150, 160
+        local free2 = mw - 18 - 44 - nameW - BTN_W - 20
+        local showSt = free2 >= stW; if showSt then free2 = free2 - stW end
+        local showPaired = free2 >= pairedW; if showPaired then free2 = free2 - pairedW end
+        local showProg = free2 >= progW + 120; if showProg then free2 = free2 - progW end
+        local lastW = free2 >= 120 and free2 or 0
+
+        -- groups by Mentor
+        local groups, order = {}, {}
+        for _, r in ipairs(rows) do
+            local k = r.mentorKey:lower()
+            if not groups[k] then groups[k] = { name = r.mentorKey, list = {} }; order[#order + 1] = k end
+            table.insert(groups[k].list, r)
+        end
+        local mentorInfo = {}
+        for _, mt in ipairs(mentors) do mentorInfo[M:MainOf(mt.name):lower()] = mt end
+        table.sort(order, function(a, b)
+            local A, B = mentorInfo[a], mentorInfo[b]
+            if (A and A.online) ~= (B and B.online) then return (A and A.online) and true or false end
+            return a < b
+        end)
+        local selRec
+        local total = #M:Checklist()
+        if #order == 0 then
+            local sc = f:CreateTexture(nil, "ARTWORK"); sc:SetTexture(MEDIA .. "mp_scroll"); sc:SetSize(110, 110); sc:SetPoint("TOP", 0, -(cy + 10))
+            local msg = (ui.pst == "active" and not ui.pquiet and q == "" and not ui.pmentor) and "No pairings yet - ask a Mentor or assign one."
+                or "No pairings match these filters."
+            local m1 = T(f, msg, 0, 0, mw - 40, 16, GOLD, "italic", "CENTER"); m1:ClearAllPoints(); m1:SetPoint("TOP", sc, "BOTTOM", 0, -8)
+            cy = cy + 170
+        end
+        local isOff = GuildOS:IsOfficer()
+        local mine = M.short(me()):lower()
+        for gi, k in ipairs(order) do
+            local g = groups[k]
+            local info = mentorInfo[k]
+            local mm = M:Member(g.name)
+            -- Mentor header
+            local hb = f:CreateTexture(nil, "BACKGROUND", nil, 2); hb:SetTexture(WHITE); hb:SetVertexColor(0.98, 0.80, 0.42, 0.06)
+            hb:SetPoint("TOPLEFT", 12, -(cy - 4)); hb:SetPoint("TOPRIGHT", -12, -(cy - 4)); hb:SetHeight(40)
+            local pts = M:MentorPoints(g.name)
+            local rk = M:RankOf(pts)
+            local em = f:CreateTexture(nil, "ARTWORK"); em:SetSize(34, 34); em:SetPoint("TOPLEFT", 16, -(cy - 2))
+            em:SetTexture((M.RANK_ICON and M.RANK_ICON[rk]) or (MEDIA .. "mentor_emblem"))
+            local hn = T(f, colored(g.name), 58, cy + 4, nil, 19, IVORY, "serifBold")
+            local hd = onlineDot(f, (info and info.online) or (mm and mm.online), 10); hd:SetPoint("LEFT", hn, "RIGHT", 8, 0)
+            local cnt = info and info.mentees or #M:MenteesOf(g.name)
+            local rt = T(f, "|cffffd36a" .. rk .. "|r     " .. cnt .. " / " .. M.MAX_MENTEES, 0, 0, nil, 14, IVORY, "serif")
+            rt:ClearAllPoints(); rt:SetPoint("LEFT", hn, "RIGHT", 30, 0)
+            if isOff and info then
+                local ab = btn(f, "Assign", 80, 0, 0, function() openAssign(info.name) end, false, nil, 26)
+                ab:ClearAllPoints(); ab:SetPoint("LEFT", rt, "RIGHT", 20, 0)
+            end
+            cy = cy + 44
+            for _, r in ipairs(g.list) do
+                local p = r.p
+                local m = M:Member(p.mentee)
+                local isSel = ui.psel and ui.psel == M.short(p.mentee):lower()
+                if isSel then selRec = r end
+                local row = CreateFrame("Button", nil, f); row:SetPoint("TOPLEFT", 12, -(cy - 3)); row:SetPoint("TOPRIGHT", -12, -(cy - 3)); row:SetHeight(40)
+                local rb = row:CreateTexture(nil, "BACKGROUND"); rb:SetAllPoints(); rb:SetTexture(WHITE)
+                rb:SetVertexColor(0.98, 0.80, 0.42, isSel and 0.12 or 0.025)
+                local hl = row:CreateTexture(nil, "HIGHLIGHT"); hl:SetColorTexture(1, 0.9, 0.6, 0.06); hl:SetAllPoints()
+                row:SetScript("OnClick", function() ui.psel = M.short(p.mentee):lower(); refresh() end)
+                local tree = f:CreateTexture(nil, "ARTWORK"); tree:SetTexture(WHITE); tree:SetVertexColor(0.72, 0.55, 0.25, 0.6)
+                tree:SetSize(1, 40); tree:SetPoint("TOPLEFT", 32, -(cy - 3))
+                local ci = classIcon(f, m and m.class, 24); ci:SetPoint("TOPLEFT", 44, -(cy + 4))
+                local x = 76
+                T(f, colored(p.mentee), x, cy + 1, nameW, 14, IVORY, "serifBold"):SetWordWrap(false)
+                T(f, "Lv " .. tostring(m and m.level or "?") .. ((m and m.rank) and ("  \194\183  " .. m.rank) or ""), x, cy + 19, nameW, 11, SOFT, "serif"):SetWordWrap(false)
+                x = x + nameW
+                if showSt then
+                    local dd = onlineDot(f, m and m.online, 10); dd:SetPoint("TOPLEFT", x, -(cy + 11))
+                    T(f, offText(m), x + 16, cy + 8, stW - 16, 12, IVORY, "serif")
+                    x = x + stW
+                end
+                if showPaired then
+                    T(f, "Paired " .. date("%b %d", p.at or time()), x, cy + 1, pairedW, 12, IVORY, "serif")
+                    T(f, p.st == "active" and daysText(p.at) or ((p.st == "graduated" and "graduated " or "ended ") .. date("%b %d", p.endedAt or time())), x, cy + 19, pairedW, 11, SOFT, "serif")
+                    x = x + pairedW
+                end
+                if showProg then
+                    progressBar(f, x, cy + 10, progW - 14, M:CheckedCount(p.mentee), total)
+                    x = x + progW
+                end
+                if lastW > 0 then
+                    local lg = M:LogsOf(p.mentee, p.mentor)[1]
+                    if lg then
+                        T(f, "Last: " .. (M.KIND_TEXT[lg.kind] or "Session"), x, cy + 1, lastW, 12, IVORY, "serif"):SetWordWrap(false)
+                        T(f, ago(lg.at), x, cy + 19, lastW, 11, r.quiet and { 1, 0.72, 0.30 } or SOFT, "serif"):SetWordWrap(false)
+                    else
+                        T(f, "No session yet", x, cy + 8, lastW, 12, { 1, 0.72, 0.30 }, "italic")
+                    end
+                end
+                if p.st == "graduated" then
+                    local lr = f:CreateTexture(nil, "OVERLAY"); lr:SetTexture(MEDIA .. "mp_ic_grad"); lr:SetSize(36, 36); lr:SetPoint("TOPRIGHT", -(BTN_W + 4), -(cy))
+                end
+                -- buttons, right to left
+                local rx = -18
+                local canEnd = p.st == "active" and (isOff or M.short(p.mentor):lower() == mine or M.short(p.mentee):lower() == mine)
+                if canEnd then
+                    local eb = btn(f, "End / Graduate \226\150\190", 124, rx, cy + 5, nil, true, nil, 28)
+                    eb:SetScript("OnClick", function(self) endMenu(self, p) end)
+                elseif p.st ~= "active" then
+                    btn(f, "View", 124, rx, cy + 5, function() ui.psel = M.short(p.mentee):lower(); refresh() end, true, nil, 28)
+                end
+                rx = rx - 128
+                btn(f, "Whisper", 80, rx, cy + 5, function() whisper(M:FullName(p.mentee)) end, true, nil, 28)
+                rx = rx - 84
+                if p.st == "active" and M.short(p.mentor):lower() == mine then
+                    btn(f, "Log session", 100, rx, cy + 5, function() ui.tab = "teach"; ui.sel = p.mentee; refresh() end, true, nil, 28)
+                end
+                cy = cy + 44
+            end
+            if gi < #order then rule(f, cy + 2, 16); cy = cy + 14 end
+        end
+        local mainBottom = done(f, y, cy + 4)
+
+        if ui.psel and not selRec then ui.psel = nil end
+        local ry = pairDetails(8 + mw + 12, y, rw, selRec)
+        y = math.max(mainBottom, ry)
+        if isOff then
+            local ab = btn(child, "Assign a mentee (they don't need to sign up)", math.min(520, width - 40), 0, y + 4, function() openAssign() end, false, artOn() and "bar1" or "gold", artOn() and 40 or 30)
+            ab:ClearAllPoints(); ab:SetPoint("TOP", child, "TOP", 0, -(y + 4))
+            y = y + 54
+        end
+        return y
+    end
+
+    ------------------------------------------------------------------
     local function footer(y, width)
         local f
         if artOn() then
@@ -1729,6 +2103,9 @@ function M:BuildTab(panel)
         if ui.tab == "requests" then
             y = appsCard(8, y, width, nil)
             y = requestsCard(8, y, width, nil)
+        elseif ui.tab == "pairs" then
+            local ok, r = pcall(pairsPage, y, width)
+            if ok then y = r else GuildOS:Print("OutlawOS Pairings: " .. tostring(r)) end
         elseif ui.tab == "teach" then
             y = teachCard(y, width)
         elseif ui.tab == "ladder" then

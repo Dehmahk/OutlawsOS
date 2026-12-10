@@ -1,5 +1,12 @@
 ## 1.51.65 — Movie Night over several nights, and I was there
 
+- **Mentorship: new Pairings tab.** Who is paired with whom, on its own screen.
+  - Stat tiles: active pairs, Mentors with a free slot, pairs quiet for 7+ days, graduated this month. Clicking a tile filters to it.
+  - Pairs grouped under each Mentor, with the mentee's level and rank, online status, when they were paired, a Teach List progress bar and the last session.
+  - Filters: Active / Graduated / Ended, Mentor (left-click cycles, right-click resets), Needs a check-in, and a name search with suggestions.
+  - Row buttons: Log session (the Mentor), Whisper, End / Graduate (the pair or an officer, with a confirmation).
+  - Pair Details on the right: both members, status, level gained, the request note, every Teach List step and the last sessions.
+  - New art: tab icon, tile icons, linked rings, progress bar, portrait ring, graduation laurel and an empty-state scroll.
 - **Our Mentors shows who is paired with whom.** Each Mentor lists their current mentees under their row.
 - **Chat Lookup suggests names as you type.**
 - **Chat Lookup is the first button on People** (officers, Co-GM and Guild Master). Searching from the Toolkit opens it there.
