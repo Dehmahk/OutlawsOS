@@ -18,7 +18,7 @@ GuildOS.ADDON_NAME        = "OutlawOS"
 GuildOS.NAMESPACE         = "GuildOS"
 
 -- ── Version ───────────────────────────────────────────────────────
-GuildOS.VERSION           = "1.52.11"  -- kept in sync with GuildOS.toc by the release workflow
+GuildOS.VERSION           = "1.52.15"  -- kept in sync with GuildOS.toc by the release workflow
 -- A build being tested on the author's PC: it does not tell the guild its version, so nobody gets an "OutlawOS might
 -- be outdated" pop-up for a build that is not on CurseForge yet. Set to false in the build that is uploaded.
 GuildOS.TEST_BUILD        = false
