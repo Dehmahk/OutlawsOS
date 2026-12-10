@@ -1270,7 +1270,7 @@ function GuildOS:CreateCalendarSubArt(panel)
     W.bar = CreateFrame("Frame", nil, f); W.bar:SetPoint("TOPLEFT", W.grid, "BOTTOMLEFT", 0, -10); W.bar:SetPoint("TOPRIGHT", W.grid, "BOTTOMRIGHT", 0, -10)
     W.bar:SetHeight(36)
     W.tplB = H.btn(W.bar, 160, 34, "ld_btn_dark", L["Event Templates"], 16); W.tplB:SetPoint("LEFT", 0, 0); W.tplB:Fit(150)
-    H.tip(W.tplB, L["Event Templates"], L["Start a new event on the chosen day from a saved template. Save one from the event window."])
+    H.tip(W.tplB, L["Event Templates"], "Start a new event on the chosen day from a saved template. Templates are yours alone: other officers keep their own.")
     W.allyB = CreateFrame("Button", nil, W.bar); W.allyB:SetSize(210, 24); W.allyB:SetPoint("LEFT", W.tplB, "RIGHT", 18, 0)
     W.allyBox = W.allyB:CreateTexture(nil, "ARTWORK"); W.allyBox:SetTexture("Interface\\Buttons\\UI-CheckBox-Up"); W.allyBox:SetSize(26, 26); W.allyBox:SetPoint("LEFT")
     W.allyTick = W.allyB:CreateTexture(nil, "OVERLAY"); W.allyTick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check"); W.allyTick:SetSize(26, 26); W.allyTick:SetPoint("LEFT")
@@ -1718,27 +1718,117 @@ function GuildOS:CreateCalendarSubArt(panel)
         S.y, S.m, S.sel = n.year, n.month, dayKey(n.year, n.month, n.day)
         f.Render()
     end)
-    -- templates: a list to pick from; the editor opens on the chosen day with it filled in
-    W.tplB:SetScript("OnClick", function(self)
+    -- templates: a picker window. Each template shows what it fills in; Use starts a new event on the chosen day
+    -- from it; Delete asks first and can be undone until the window closes. Templates are this account's own.
+    local function tplPicker(anchor)
+        local P = W.tplPick
+        if not P then
+            P = CreateFrame("Frame", "OutlawOSTemplatePicker", UIParent, "BackdropTemplate")
+            P:SetFrameStrata("DIALOG"); P:SetToplevel(true); P:EnableMouse(true); P:SetClampedToScreen(true)
+            P:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+            P:SetBackdropColor(0.03, 0.05, 0.09, 0.98); P:SetBackdropBorderColor(0.72, 0.55, 0.25, 1)
+            tinsert(UISpecialFrames, "OutlawOSTemplatePicker")
+            P.title = H.T(P, 20, K.CREAM, "serifBold"); P.title:SetPoint("TOPLEFT", 16, -12); P.title:SetText(L["Event Templates"])
+            P.sub = H.T(P, 12, { 0.70, 0.66, 0.58 }, "italic"); P.sub:SetPoint("TOPLEFT", 16, -38); P.sub:SetWidth(440); P.sub:SetWordWrap(true)
+            P.close = H.btn(P, 28, 26, "ld_btn_dark", "X", 14); P.close:SetPoint("TOPRIGHT", -8, -8)
+            P.close:SetScript("OnClick", function() P:Hide() end)
+            P.foot = H.T(P, 11, { 0.62, 0.58, 0.50 }, "italic"); P.foot:SetWidth(440); P.foot:SetWordWrap(true)
+            P.undo = H.btn(P, 90, 24, "ld_btn_gold", "Undo", 13)
+            P.rows = {}
+            P:SetScript("OnHide", function() P.lastDeleted = nil end)
+            W.tplPick = P
+        end
+        local all = CAL():Templates()
         local names = {}
-        for n in pairs(CAL():Templates()) do names[#names + 1] = n end
+        for n in pairs(all) do names[#names + 1] = n end
         table.sort(names)
-        if #names == 0 then GuildOS:Print(L["No templates yet. Fill in an event and use Save as template."]) return end
-        local Plus = GuildOS.Market and GuildOS.Market.Plus
-        local function use(name)
-            openEditor(S.sel or keyOfTs(GetServerTime()), nil)
-            if editor and editor.LoadTemplate then editor.LoadTemplate(name) end
+        P.sub:SetText("Click Use to start a new event" .. (S.sel and " on the selected day" or "") .. " with a template's details filled in. Hover one to see everything it sets.")
+        for _, r in ipairs(P.rows) do r:Hide() end
+        local y = 70
+        local function kindText(t)
+            local k = t.kind and (CAL().KindLabel and CAL():KindLabel(t.kind) or t.kind) or "Event"
+            local bits = { k }
+            local x = type(t.extra) == "table" and t.extra or {}
+            if x.location and x.location ~= "" then bits[#bits + 1] = x.location end
+            if tonumber(x.remind) then bits[#bits + 1] = "reminder " .. math.floor(tonumber(x.remind) / 60) .. " min before" end
+            if tonumber(t.size) then bits[#bits + 1] = t.size .. " players" end
+            return table.concat(bits, "  \194\183  ")
         end
-        if Plus and Plus.Menu then
-            local list = { { text = L["Event Templates"], head = true } }
-            for _, n in ipairs(names) do
-                list[#list + 1] = { text = n, fn = function() use(n) end,
-                    remove = function() CAL():DeleteTemplate(n); GuildOS:Print(string.format(L["Deleted template \"%s\"."], n)) end }
+        for i, n in ipairs(names) do
+            local t = all[n]
+            local r = P.rows[i]
+            if not r then
+                r = CreateFrame("Button", nil, P); r:SetHeight(48)
+                r.bg = r:CreateTexture(nil, "BACKGROUND"); r.bg:SetAllPoints(); r.bg:SetColorTexture(1, 0.9, 0.6, 0.04)
+                local hl = r:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 0.9, 0.6, 0.07)
+                r.name = H.T(r, 16, K.CREAM, "serifBold"); r.name:SetPoint("TOPLEFT", 10, -6); r.name:SetWidth(270)
+                r.info = H.T(r, 11, { 0.70, 0.66, 0.58 }); r.info:SetPoint("TOPLEFT", 10, -27); r.info:SetWidth(270)
+                r.use = H.btn(r, 70, 28, "ld_btn_gold", "Use", 14); r.use:SetPoint("RIGHT", -88, 0)
+                r.del = H.btn(r, 74, 28, "ld_btn_dark", "Delete", 13); r.del:SetPoint("RIGHT", -8, 0)
+                P.rows[i] = r
             end
-            Plus.Menu(self, list, 260)
-        else
-            use(names[1])
+            r:ClearAllPoints(); r:SetPoint("TOPLEFT", 12, -y); r:SetPoint("TOPRIGHT", -12, -y)
+            r.name:SetText(n); r.info:SetText(kindText(t))
+            local function use()
+                P:Hide()
+                openEditor(S.sel or keyOfTs(GetServerTime()), nil)
+                if editor and editor.LoadTemplate then editor.LoadTemplate(n) end
+            end
+            r:SetScript("OnClick", use); r.use:SetScript("OnClick", use)
+            r:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(n, 1, 0.82, 0.2)
+                GameTooltip:AddLine(kindText(t), 1, 1, 1, true)
+                if t.note and t.note ~= "" then GameTooltip:AddLine(t.note, 0.85, 0.85, 0.85, true) end
+                GameTooltip:AddLine("Click to start an event from it.", 0.25, 1, 0.25); GameTooltip:Show()
+            end)
+            r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            r.del:SetScript("OnClick", function()
+                StaticPopupDialogs["OUTLAWOS_TPL_DELETE"] = {
+                    text = "Delete the template \"%s\"?\n\nThis removes only your copy. Other officers keep theirs.",
+                    button1 = "Delete", button2 = CANCEL or "Cancel", timeout = 0, whileDead = true, hideOnEscape = true,
+                    OnAccept = function(_, data)
+                        local cur = CAL():Templates()[data]
+                        if cur then P.lastDeleted = { name = data, t = cur } end
+                        CAL():DeleteTemplate(data)
+                        GuildOS:Print(string.format(L["Deleted template \"%s\"."], data))
+                        if P:IsShown() then tplPicker(anchor) end
+                    end,
+                }
+                StaticPopup_Show("OUTLAWOS_TPL_DELETE", n, nil, n)
+            end)
+            r:Show()
+            y = y + 52
         end
+        if #names == 0 then
+            P.foot:ClearAllPoints(); P.foot:SetPoint("TOPLEFT", 16, -y)
+            P.foot:SetText("No templates yet. Fill in an event, then click Save as template in the event window.")
+            y = y + 30
+        else
+            P.foot:ClearAllPoints(); P.foot:SetPoint("TOPLEFT", 16, -(y + 4))
+            P.foot:SetText("To add one: fill in an event, then click Save as template in the event window.")
+            y = y + 30
+        end
+        if P.lastDeleted then
+            P.undo:ClearAllPoints(); P.undo:SetPoint("TOPRIGHT", -14, -(y - 2)); P.undo:Show()
+            P.undo.label:SetText("Undo delete")
+            P.undo:Fit(110)
+            P.undo:SetScript("OnClick", function()
+                local ld = P.lastDeleted
+                if ld then CAL():Templates()[ld.name] = ld.t; GuildOS:Print("Template \"" .. ld.name .. "\" is back.") end
+                P.lastDeleted = nil
+                tplPicker(anchor)
+            end)
+            y = y + 30
+        else
+            P.undo:Hide()
+        end
+        P:SetSize(480, y + 10)
+        P:ClearAllPoints(); P:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
+        P:Show(); P:Raise()
+    end
+    W.tplB:SetScript("OnClick", function(self)
+        if W.tplPick and W.tplPick:IsShown() then W.tplPick:Hide() return end
+        tplPicker(self)
     end)
 
     panel.ApplyFilter = function(when)

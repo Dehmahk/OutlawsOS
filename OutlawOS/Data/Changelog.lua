@@ -15,6 +15,7 @@ GuildOS.RELEASE_NOTES = {
 - Movie Night: the vote has every submitted movie (up to 12) and scrolls.
 - Controllers: works with ConsolePort's cursor; new key bindings answer the loot roll popup (Key Bindings > AddOns > OutlawOS). OutlawOS no longer holds a controller's input.
 - Name boxes suggest names as you type, typos included. Chat Lookup is the first button on People.
+- Calendar: Event Templates is a clear picker: what each template sets, Use, and Delete with a confirmation and Undo.
 - Fixes: no Reports error from guild chat in combat, no "action blocked" from the Recruitment badge, and reports tell you who received them.
 ]],
 }
