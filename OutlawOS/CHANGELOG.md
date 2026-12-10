@@ -1,5 +1,6 @@
 ## 1.51.65 — Movie Night over several nights, and I was there
 
+- **Chat Lookup suggests names as you type.**
 - **Chat Lookup is the first button on People** (officers, Co-GM and Guild Master). Searching from the Toolkit opens it there.
 - **Raffle: Mentors keep their tickets.** A Mentor was counted as leadership ("no ticket"). Only officers, leaders and the other assigned roles are left out now.
 - **My Toon join date follows your alts.** It shows the earliest date across your main and every alt, and days-in-guild counts from it.

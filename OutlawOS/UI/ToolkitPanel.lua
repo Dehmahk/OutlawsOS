@@ -649,6 +649,18 @@ function GuildOS:CreateToolkitPanel(parent, opts)
         chatUI = {}
         chatUI.name = UI:CreateInput(content, 230, 24, { max = 40, placeholder = L["Type a player's name"] })
         chatUI.name:SetScript("OnEnterPressed", function(self) self:ClearFocus(); doSearch() end)
+        -- predictive text: guild members as you type (alts stay as typed, they are searched under their own name)
+        if GuildOS.EKO and GuildOS.EKO.AttachNameSuggest then
+            pcall(GuildOS.EKO.AttachNameSuggest, chatUI.name, function()
+                local out, seen = {}, {}
+                for i = 1, (GetNumGuildMembers and GetNumGuildMembers() or 0) do
+                    local full = GetGuildRosterInfo(i)
+                    local sh = full and (full:match("^([^-]+)") or full)
+                    if sh and not seen[sh:lower()] then seen[sh:lower()] = true; out[#out + 1] = { name = sh, main = sh } end
+                end
+                return out
+            end)
+        end
         chatUI.go = UI:CreateButton(content, "", 90, 24)
         chatUI.go.label:SetText(L["Look up"])
         chatUI.go:SetScript("OnClick", function() chatUI.name:ClearFocus(); doSearch() end)
