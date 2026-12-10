@@ -1497,7 +1497,9 @@ local function createWindow()
 
     -- Keyboard (#46): Ctrl+Right / Ctrl+Left move through the tabs, Ctrl+F searches the roster. Every other key
     -- goes on to the game, so movement and bindings keep working with the window open.
-    if f.EnableKeyboard and f.SetPropagateKeyboardInput then
+    -- Not on a controller (the window would hold its input) and not in combat (the game blocks the call).
+    local onPad = C_GamePad and C_GamePad.IsEnabled and C_GamePad.IsEnabled()
+    if f.EnableKeyboard and f.SetPropagateKeyboardInput and not onPad and not (InCombatLockdown and InCombatLockdown()) then
         f:EnableKeyboard(true)
         f:SetPropagateKeyboardInput(true)
         f:SetScript("OnKeyDown", function(self, key)

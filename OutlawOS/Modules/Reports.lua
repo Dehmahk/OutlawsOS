@@ -36,6 +36,7 @@ R.STATUS = { new = "New", open = "Reviewing", actioned = "Actioned", dismissed =
 
 local function short(n)
     if type(n) ~= "string" then return nil end
+    if GuildOS.Compat and GuildOS.Compat.IsSecret and GuildOS.Compat.IsSecret(n) then return nil end   -- chat in lockdown
     return n:match("^([^%-]+)") or n
 end
 R.short = short
@@ -79,6 +80,8 @@ local ring = {}
 local RING_MAX = 60
 
 function R:Remember(author, msg, at)
+    -- Guild chat read in combat or an encounter arrives as a secret value: it cannot be matched or stored.
+    if GuildOS.Compat and GuildOS.Compat.IsSecret and GuildOS.Compat.IsSecret(author, msg) then return end
     local a = short(author)
     if not a or type(msg) ~= "string" then return end
     ring[#ring + 1] = { a = a, m = clean(msg, R.LINE_MAX), t = at or now() }
@@ -395,6 +398,7 @@ if GuildOS.SyncService then
     end
     f:SetScript("OnEvent", function(_, event, msg, author)
         if event == "CHAT_MSG_GUILD" then
+            if GuildOS.Compat and GuildOS.Compat.IsSecret and GuildOS.Compat.IsSecret(msg, author) then return end
             R:Remember(author, msg)
         elseif event == "PLAYER_LOGIN" then
             C_Timer.After(60, function()

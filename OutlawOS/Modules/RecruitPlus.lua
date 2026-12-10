@@ -417,7 +417,8 @@ end
 -- A gold count on the Recruitment tab while something waits: requests to answer and trials ready.
 function RP:PaintBadge()
     local UI = GuildOS.UI
-    local win = UI and UI.GetMainWindow and UI:GetMainWindow()
+    -- Only a window that is already open or built: a timer must never build it (in combat the game blocks that).
+    local win = GuildOS.RosterFrame
     if not (win and win.tabs) then return end
     local n = (GuildOS.CanRecruit and GuildOS:CanRecruit()) and self:Counts().badge or 0
     for _, tab in ipairs(win.tabs) do

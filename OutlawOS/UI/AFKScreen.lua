@@ -367,8 +367,11 @@ local function build()
     local f = CreateFrame("Frame", "OutlawOSAFKFrame", UIParent, "BackdropTemplate")
     f:SetFrameStrata("FULLSCREEN_DIALOG")
     f:SetAllPoints(UIParent)
-    f:EnableMouse(true)
-    f:EnableKeyboard(true)
+    -- On a controller this full-screen frame must not hold the pad's input: the screen closes when the
+    -- character moves or stops being AFK, as for everyone.
+    local onPad = C_GamePad and C_GamePad.IsEnabled and C_GamePad.IsEnabled()
+    f:EnableMouse(not onPad)
+    f:EnableKeyboard(not onPad)
     f:SetFrameLevel(100)
     -- Fully solid: anything less lets chat, nameplates and popups show through and print over the screen.
     local bg = f:CreateTexture(nil, "BACKGROUND")
