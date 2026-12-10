@@ -12,6 +12,7 @@ local WHITE = "Interface\\Buttons\\WHITE8x8"
 
 -- Sub-tabs shown across the top of the panel.
 local SUBTABS = {
+    { key = "chatlookup", label = "Chat Lookup" },     -- People, first chip: what a member said in guild chat (UI/ToolkitPanel.lua, opts.only = "chat"); officers, Co-GM and GM
     { key = "ready",    label = "Ready for Review" },  -- EKO patch (UI/EKO.lua)
     { key = "circle",   label = "Inner Circle" },      -- EKO patch (UI/EKO.lua)
     { key = "desk",     label = "Outlaw Desk" },       -- EKO patch (UI/EKO.lua)
@@ -2609,6 +2610,7 @@ function GuildOS:CreateManagementPanel(parent, _mainFrame)
         desk     = function(p) return GuildOS.EKO and GuildOS.EKO:BuildDeskSub(p) end,
         quick    = function(p) return GuildOS.EKO and GuildOS.EKO:BuildQuickSub(p) end,
         toolkit  = function(p) return GuildOS:CreateToolkitPanel(p) end,
+        chatlookup = function(p) return GuildOS:CreateToolkitPanel(p, { only = "chat" }) end,
         office   = function(p) return GuildOS.Office and GuildOS.Office:BuildSub(p) end,
     }
     for _, t in ipairs(SUBTABS) do
@@ -2624,6 +2626,7 @@ function GuildOS:CreateManagementPanel(parent, _mainFrame)
             local b = subTabBtns[t.key]
             if t.leadersOnly then b:SetShown(canQuick()) end
             if t.gmOnly then b:SetShown(canOffice()) end
+            if t.key == "chatlookup" then b:SetShown(GuildOS.ChatLookup and GuildOS.ChatLookup:CanUse() and true or false) end
             if b:IsShown() then shown[#shown + 1] = b end
         end
         return shown
@@ -2729,7 +2732,7 @@ function GuildOS:CreateManagementPanel(parent, _mainFrame)
             op:ClearAllPoints(); op:SetPoint("TOPLEFT", A.host, "TOPLEFT", 0, 0); op:SetPoint("BOTTOMRIGHT", A.host, "BOTTOMRIGHT", 0, 0)
         end
         local GROUPS = {
-            people = { { "ready", L["Ready for Review"] }, { "circle", L["Inner Circle"] }, { "suggest", L["Suggestions"] }, { "engage", L["Engagement"] }, { "leave", L["Leave Reports"] }, { "install", "Install OutlawOS" } },
+            people = { { "chatlookup", "Chat Lookup" }, { "ready", L["Ready for Review"] }, { "circle", L["Inner Circle"] }, { "suggest", L["Suggestions"] }, { "engage", L["Engagement"] }, { "leave", L["Leave Reports"] }, { "install", "Install OutlawOS" } },
             admin = { { "deskfull", L["Outlaw Desk"] }, { "toolkit", L["Toolkit"] }, { "quick", L["Quick Tools"] }, { "motd", L["MOTD / Info"] },
                 { "presets", L["Presets"] }, { "ban", L["Ban List"] }, { "log", L["Audit Log"] }, { "reports", "Reports" } },
             office = { { "office", L["The Office"] } },
@@ -2742,7 +2745,7 @@ function GuildOS:CreateManagementPanel(parent, _mainFrame)
         A.phT = T(A.peopleHead, 22, K.HEAD, "serifBold"); A.phT:SetPoint("TOPLEFT", 72, -12); A.phT:SetText(L["PEOPLE"])
         A.phS = T(A.peopleHead, 14, K.IVORY); A.phS:SetPoint("TOPLEFT", A.phT, "BOTTOMLEFT", 0, -4)
         A.phS:SetText(L["Manage your members, promotions and guild activity."])
-        for _, k in ipairs({ "ready", "circle", "suggest", "engage", "leave" }) do
+        for _, k in ipairs({ "chatlookup", "ready", "circle", "suggest", "engage", "leave" }) do
             local info = parent.subPanels[k]
             if info then info.panel:ClearAllPoints(); info.panel:SetPoint("TOPLEFT", A.host, "TOPLEFT", 0, -110); info.panel:SetPoint("BOTTOMRIGHT", A.host, "BOTTOMRIGHT", 0, 0) end
         end
@@ -2750,6 +2753,7 @@ function GuildOS:CreateManagementPanel(parent, _mainFrame)
         local function chipOk(k)
             if k == "quick" then return canQuick() end
             if k == "office" then return canOffice() end
+            if k == "chatlookup" then return (GuildOS.ChatLookup and GuildOS.ChatLookup:CanUse()) and parent.subPanels.chatlookup ~= nil or false end
             return parent.subPanels[k == "deskfull" and "desk" or k] ~= nil
         end
         local function showSub(k)
@@ -3151,7 +3155,7 @@ function GuildOS:CreateManagementPanel(parent, _mainFrame)
         if Art.OnFontsRedrawn then Art.OnFontsRedrawn(A.desk, function() H.Draw() end) end
 
         -- Deep links and EKO's own jumps land in the right view.
-        local GROUP_OF = { ready = "people", circle = "people", suggest = "people", engage = "people", leave = "people", install = "people",
+        local GROUP_OF = { chatlookup = "people", ready = "people", circle = "people", suggest = "people", engage = "people", leave = "people", install = "people",
             desk = "admin", toolkit = "admin", quick = "admin", motd = "admin", presets = "admin", ban = "admin", log = "admin", reports = "admin", office = "office" }
         local deepSelect = function(key, filter)
             local tkSub = type(key) == "string" and key:match("^tk:(.+)$")
@@ -3166,6 +3170,12 @@ function GuildOS:CreateManagementPanel(parent, _mainFrame)
             H.setView(g, key == "desk" and "deskfull" or key)
         end
         parent.SelectSub = deepSelect
+        -- the Toolkit's Chat Lookup box and anything else that wants a lookup lands on the People chip and runs it
+        GuildOS.OpenChatLookup = function(q)
+            deepSelect("chatlookup")
+            local info = parent.subPanels.chatlookup
+            if info and info.panel.Search then info.panel.Search(q) end
+        end
         EKO.openSub = function(key) deepSelect(key) end
         parent.RefreshActive = function()
             if A.view == "desk" then H.Draw() else
