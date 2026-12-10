@@ -555,13 +555,32 @@ function GuildOS:MaybeShowAllianceReapply()
     GS:ShowAlliance()
 end
 
-function GuildOS:MaybeShowGuildlessChoice()
+function GuildOS:MaybeShowGuildlessChoice(confirmed)
     if IsInGuild() or GS:Chosen() or GS.hiddenThisSession then return end
     -- A member's guildless alt is not a recruit (the alliance prompts below already skip it).
     if GS:AccountInOutlaws() then return end
     local obs = GuildOS.AllianceObserver
     if obs and obs:IsObserving() then return end
+    -- The game can still be loading the guild a few seconds after login, and IsInGuild() reads false until it has,
+    -- so a member would be asked to join their own guild. Ask the game for the roster, wait, and look again.
+    if not confirmed then
+        pcall(function()
+            if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() elseif GuildRoster then GuildRoster() end
+        end)
+        GuildOS.Compat.After(25, function() GuildOS:MaybeShowGuildlessChoice(true) end)
+        return
+    end
     GS:ShowChoice()
+end
+
+-- If the guild turns up after the window opened, the character is a member: close it, and ask nothing.
+do
+    local w = CreateFrame("Frame")
+    w:RegisterEvent("PLAYER_GUILD_UPDATE")
+    w:RegisterEvent("GUILD_ROSTER_UPDATE")
+    w:SetScript("OnEvent", function()
+        if choiceFrame and choiceFrame:IsShown() and not GS.previewing and IsInGuild() then choiceFrame:Hide() end
+    end)
 end
 
 ----------------------------------------------------------------------
