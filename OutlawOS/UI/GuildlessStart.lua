@@ -567,7 +567,7 @@ function GuildOS:MaybeShowGuildlessChoice(confirmed)
         pcall(function()
             if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() elseif GuildRoster then GuildRoster() end
         end)
-        GuildOS.Compat.After(25, function() GuildOS:MaybeShowGuildlessChoice(true) end)
+        GuildOS.Compat.After(7, function() GuildOS:MaybeShowGuildlessChoice(true) end)
         return
     end
     GS:ShowChoice()
