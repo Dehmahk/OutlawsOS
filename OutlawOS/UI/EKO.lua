@@ -1598,6 +1598,8 @@ local function ownJoinedAt(name)
     return best
 end
 
+EKO.OwnJoinedAt = ownJoinedAt   -- this character alone, no alts
+
 -- When this character joined, counting the whole alt family: the earliest join among the main and every
 -- alt linked to it. Switching a main and an alt therefore leaves both with the older date, so tracking
 -- (the member card, the roster, days-in-guild for a promotion) follows the person, not the character.

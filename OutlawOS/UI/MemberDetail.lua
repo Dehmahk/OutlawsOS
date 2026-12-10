@@ -2280,7 +2280,22 @@ local function populateArt(data)
     local joined = E and E.JoinedAt and E:JoinedAt(nm)
     local function daysAgo(t) local d = math.floor((((GetServerTime and GetServerTime()) or time()) - t) / 86400 + 0.5)
         return d <= 0 and L["today"] or d == 1 and L["1 day ago"] or string.format(L["%d days ago"], d) end
-    f.recStats[1].v:SetText(joined and (date("%b %d, %Y", joined) .. "\n|cffb9ab8e(" .. daysAgo(joined) .. ")|r") or "\226\128\148")
+    -- when the oldest date belongs to an alt, say whose it is
+    local via
+    if joined and E and E.OwnJoinedAt then
+        local own = E.OwnJoinedAt(nm)
+        if not own or own > joined then
+            local okK, k0 = pcall(GuildOS.GetPlayerKey, GuildOS, nm)
+            local okL, fam = pcall(GuildOS.GetLinkedChars, GuildOS, okK and k0 or nm)
+            if okL and type(fam) == "table" then
+                for _, k in ipairs(fam) do
+                    local n2 = short(k)
+                    if n2 and n2:lower() ~= nm:lower() and E.OwnJoinedAt(n2) == joined then via = n2 break end
+                end
+            end
+        end
+    end
+    f.recStats[1].v:SetText(joined and (date("%b %d, %Y", joined) .. "\n|cffb9ab8e(" .. daysAgo(joined) .. ")|r" .. (via and ("\n|cffb9ab8eearliest alt: " .. via .. "|r") or "")) or "\226\128\148")
     local first = E and E.FirstLevel and data.level and E:FirstLevel(nm, data.level)
     f.recStats[2].v:SetText(first and (tostring(math.max(0, (data.level or 0) - first)) .. "\n|cffb9ab8e(" .. first .. " \226\134\146 " .. (data.level or 0) .. ")|r") or "\226\128\148")
     local st
