@@ -2830,6 +2830,9 @@ function LootMaster:BuildAnswerControls(f, ask, itemLink, width, foot)
         f:Hide()
     end)
     buttons[#buttons + 1] = passBtn
+    -- for the key bindings (Modules/Gamepad.lua): the answers in order, and Pass
+    f.answerBtns, f.passBtn = {}, passBtn
+    for i = 1, #buttons - 1 do f.answerBtns[i] = buttons[i] end
 
     -- Three sit where MS, OS and Pass always did; more wrap into rows, left to right, top to bottom.
     local rows = 1
@@ -3016,6 +3019,7 @@ function LootMaster:ShowRollPopup(itemLink, duration, itemId, ask)
         passBtn:SetPoint("BOTTOMRIGHT", -POPUP_PAD, POPUP_FOOT)
         UI:SetButtonVariant(passBtn, "ghost")
         passBtn:SetScript("OnClick", function() f:Hide() end)
+        f.answerBtns, f.passBtn = { msBtn, osBtn }, passBtn
         extra = 0
     end
     local CM = GuildOS.CoreManager
@@ -3028,6 +3032,14 @@ function LootMaster:ShowRollPopup(itemLink, duration, itemId, ask)
     noteText:SetWidth(POPUP_W - POPUP_PAD * 2)
     noteText:SetJustifyH("LEFT")
     f.ruleText = noteText
+    -- answer keys a player bound (a controller button, often): named on the popup
+    if GuildOS.Gamepad and GuildOS.Gamepad.RollHint then
+        local hint = GuildOS.Gamepad:RollHint(f)
+        if hint then
+            local ht = UI:CreateText(f, hint, 9, 0.55, 0.85, 1)
+            ht:SetPoint("BOTTOMLEFT", noteText, "TOPLEFT", 0, 3); ht:SetWidth(POPUP_W - POPUP_PAD * 2); ht:SetJustifyH("LEFT")
+        end
+    end
     f:SetHeight(y + 12 + ROW_H + extra + POPUP_FOOT)
 
     -- The time left: the clock in the header, a thin bar at the foot, red and a sound in the last 5s.

@@ -22,6 +22,10 @@
 - **Raffle: Mentors keep their tickets.** A Mentor was counted as leadership ("no ticket"). Only officers, leaders and the other assigned roles are left out now.
 - **My Toon join date follows your alts.** It shows the earliest date across your main and every alt, and days-in-guild counts from it.
 - **Name boxes suggest as you type, with typo tolerance.** "Vayonna" now offers "Vayonaa". The suggestion list also showed behind the Assign a mentee window; it now sits on top.
+- **Controllers.**
+  - With ConsolePort loaded, every OutlawOS window joins its interface cursor, so a controller can move between OutlawOS buttons like the rest of the game.
+  - New key bindings (Key Bindings > AddOns > OutlawOS): loot roll first answer, second answer and Pass. Bind them to controller buttons to answer a roll mid-fight in one press. The popup names the bound keys.
+  - WoW: Forever's own Gamepad UI already clicks OutlawOS buttons with its virtual cursor.
 - **Fixes from player reports.**
   - **Reports**: guild chat the game hides during combat or an encounter (a "secret string") is skipped, not read. It was raising an error each time a guild line arrived in combat.
   - **"Action blocked" for OutlawOS**: the Recruitment badge timer no longer builds the main window; it only paints a window that is already open or built. Built in combat, the game blocked the keyboard setup and printed the error.

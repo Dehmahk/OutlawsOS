@@ -1,9 +1,18 @@
 <Bindings>
     <!--
-        One binding, unbound by default: open or close the Guild OS window.
-        Assign a key under Key Bindings, AddOns, in the Guild OS section.
+        Unbound by default. Assign keys (or controller buttons) under Key Bindings, AddOns, in the OutlawOS section.
+        The roll answers act on the loot roll popup while it is open, and do nothing otherwise.
     -->
     <Binding name="GUILDOS_TOGGLE" header="GUILDOS" category="ADDONS">
         GuildOS:ToggleRoster()
+    </Binding>
+    <Binding name="GUILDOS_ROLL1" category="ADDONS">
+        if GuildOS.Gamepad then GuildOS.Gamepad:Roll(1) end
+    </Binding>
+    <Binding name="GUILDOS_ROLL2" category="ADDONS">
+        if GuildOS.Gamepad then GuildOS.Gamepad:Roll(2) end
+    </Binding>
+    <Binding name="GUILDOS_ROLLPASS" category="ADDONS">
+        if GuildOS.Gamepad then GuildOS.Gamepad:Roll("pass") end
     </Binding>
 </Bindings>
