@@ -4358,6 +4358,97 @@ local function refreshAll()
     if GuildOS.DashboardRefresh then GuildOS:SafeCall(GuildOS.DashboardRefresh) end
 end
 
+-- Raffle weeks, shared (1.52.15): the weeks each Outlaw was in the weekly raffle and the weeks they won, so every
+-- screen counts the same keepsakes. data = { e = { [main] = "12,13,15" }, x = { [main] = "13" } } with weeks counted
+-- from launch (a week is 7 days from 2026-11-04). Officers add to it; a copy from another officer is merged, never replaced.
+EKO.RW_EPOCH = 1793750400
+function EKO.RaffleWeekIdx(ts) return math.floor(((tonumber(ts) or 0) - EKO.RW_EPOCH) / 604800) end
+local function rwParse(str)
+    local out = {}
+    for n in tostring(str or ""):gmatch("%-?%d+") do out[tonumber(n)] = true end
+    return out
+end
+local function rwText(set)
+    local l = {}
+    for k in pairs(set) do l[#l + 1] = k end
+    table.sort(l)
+    return table.concat(l, ",")
+end
+local function rwUnion(a, b)
+    local out = { e = {}, x = {} }
+    for _, part in ipairs({ "e", "x" }) do
+        for _, src in ipairs({ a, b }) do
+            for name, str in pairs(type(src) == "table" and type(src[part]) == "table" and src[part] or {}) do
+                if type(name) == "string" then
+                    local set = out[part][name] and rwParse(out[part][name]) or {}
+                    for k in pairs(rwParse(str)) do set[k] = true end
+                    out[part][name] = rwText(set)
+                end
+            end
+        end
+    end
+    return out
+end
+EKO.SharedMerge = EKO.SharedMerge or {}
+EKO.SharedMerge.raffleweeks = function(mine, theirs) return rwUnion(mine, theirs) end
+
+function EKO:RaffleWeeksData()
+    local d = shared("raffleweeks")
+    return type(d) == "table" and d or { e = {}, x = {} }
+end
+
+-- An officer's client adds this week's entrants and every winner it knows (this week's and the saved history) to the
+-- shared record, when that adds something. At most once every five minutes.
+function EKO:SyncRaffleWeeks()
+    if not GuildOS:IsOfficer() or not self.SetShared then return end
+    local t = GetTime and GetTime() or 0
+    if self._rwAt and t - self._rwAt < 300 then return end
+    self._rwAt = t
+    local add = { e = {}, x = {} }
+    local function put(part, name, idx)
+        local main = self:MainOf(short(name) or name)
+        if not main or main == "" then return end
+        add[part][main] = add[part][main] or {}
+        add[part][main][idx] = true
+    end
+    local okT, tix = pcall(self.WeekTickets, self)
+    if okT and type(tix) == "table" then
+        local wi = EKO.RaffleWeekIdx(self:WeekStart())
+        for nm, tk in pairs(tix) do
+            if type(tk) == "table" and (tonumber(tk.n) or 0) > 0 then put("e", nm, wi) end
+        end
+    end
+    local raf = shared("raffle")
+    if type(raf) == "table" then
+        local function wins(list, week)
+            local wk = tonumber(week)
+            if not wk then return end
+            for _, w in ipairs(type(list) == "table" and list or {}) do
+                if type(w) == "table" and w.name then
+                    local idx = EKO.RaffleWeekIdx(wk)
+                    put("e", w.name, idx); put("x", w.name, idx)
+                end
+            end
+        end
+        wins(raf.winners, EKO.RaffleDrawWeek(raf))
+        for _, h in ipairs(type(raf.history) == "table" and raf.history or {}) do
+            if type(h) == "table" then wins(h.winners, h.week) end
+        end
+    end
+    local cur = self:RaffleWeeksData()
+    local changed = false
+    local packed = { e = {}, x = {} }
+    for _, part in ipairs({ "e", "x" }) do
+        for name, set in pairs(add[part]) do
+            local have = rwParse(type(cur[part]) == "table" and cur[part][name] or "")
+            for k in pairs(set) do if not have[k] then changed = true end end
+            packed[part][name] = rwText(set)
+        end
+    end
+    if not changed then return end
+    self:SetShared("raffleweeks", rwUnion(cur, packed), "BULK")
+end
+
 function EKO:SetShared(kind, data, priority)
     if not GuildOS:IsOfficer() then GuildOS:Print("Only officers can change that.") return false end
     local db = self:DB()
@@ -4385,9 +4476,11 @@ if GuildOS.SyncService then
         if not db then return end
         db.shared = db.shared or {}
         local cur = db.shared[d.kind]
-        if cur and (cur.rev or 0) >= d.rev then return end
-        local data = d.data
         local merge = EKO.SharedMerge and EKO.SharedMerge[d.kind]
+        -- a record that merges also takes a copy of the very same revision: two officers can save in the same second
+        if cur and (cur.rev or 0) > d.rev then return end
+        if cur and (cur.rev or 0) == d.rev and not merge then return end
+        local data = d.data
         if merge and cur and type(cur.data) == "table" and type(data) == "table" then
             local ok, m = pcall(merge, cur.data, data, d.by or sender)
             if ok and type(m) == "table" then data = m end
@@ -4424,7 +4517,7 @@ end)
 -- the Week, raffle list and verified clears, saying which revision of each it holds. An officer that holds a
 -- newer one answers, after a short random wait so the officers don't all answer at once. Only an officer's
 -- answer is accepted, as with every shared record, and a client keeps whichever revision is newest.
-EKO.ASK_KINDS = { "lotw", "bountyclears", "bountyclearsform", "raffle", "movie", "bankgoal", "recruitrules", "keepsakes" }
+EKO.ASK_KINDS = { "lotw", "bountyclears", "bountyclearsform", "raffle", "movie", "bankgoal", "recruitrules", "keepsakes", "raffleweeks" }
 local askedAt = {}
 if GuildOS.SyncService then
     GuildOS.SyncService.GUILD_ONLY_DOMAINS.ekoask = true
@@ -5417,6 +5510,7 @@ function EKO:NotorietyCheck()
             end
         end
     end
+    pcall(self.SyncRaffleWeeks, self)
     for name, m in pairs(roster) do
         local score = self:Notoriety(name, m.level)
         local lvl = self:NotorietyLevel(score)

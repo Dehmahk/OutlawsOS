@@ -281,20 +281,33 @@ end
 
 -- Raffle weeks: the weeks a member was in the raffle (written down from this week's tickets as they are seen, and
 -- every week they won), and the weeks they won. Sorted oldest first.
+local RW_EPOCH = 1793750400
+local function rwIdx(ts) return math.floor(((tonumber(ts) or 0) - RW_EPOCH) / 604800) end
 local function raffleWeeks(fam)
     local e = E(); local db = e and e.DB and e:DB()
     local entered, won = {}, {}
     if not db then return {}, {} end
+    -- this client's own notes, and the shared record the officers keep (the same on every screen)
     for n, weeks in pairs(db.raffleEntered or {}) do
-        if fam.shorts[low(n)] and type(weeks) == "table" then for wk in pairs(weeks) do entered[tostring(wk)] = true end end
+        if fam.shorts[low(n)] and type(weeks) == "table" then for wk in pairs(weeks) do local t = tonumber(wk); if t and t > 1e9 then entered[rwIdx(t)] = true end end end
     end
     for n, weeks in pairs(db.raffleWins or {}) do
-        if fam.shorts[low(n)] and type(weeks) == "table" then for wk in pairs(weeks) do won[tostring(wk)] = true; entered[tostring(wk)] = true end end
+        if fam.shorts[low(n)] and type(weeks) == "table" then
+            for wk in pairs(weeks) do local t = tonumber(wk); if t and t > 1e9 then won[rwIdx(t)] = true; entered[rwIdx(t)] = true end end
+        end
+    end
+    local sh = e and e.RaffleWeeksData and e:RaffleWeeksData() or {}
+    for part, into in pairs({ e = entered, x = won }) do
+        for n, str in pairs(type(sh[part]) == "table" and sh[part] or {}) do
+            if fam.shorts[low(n)] then
+                for k in tostring(str):gmatch("%-?%d+") do into[tonumber(k)] = true; entered[tonumber(k)] = true end
+            end
+        end
     end
     local function sorted(t)
         local l = {}
-        for wk in pairs(t) do l[#l + 1] = wk end
-        table.sort(l, function(a, b) return (tonumber(a) or 0) < (tonumber(b) or 0) end)
+        for idx in pairs(t) do l[#l + 1] = RW_EPOCH + idx * 604800 end
+        table.sort(l)
         return l
     end
     return sorted(entered), sorted(won)
