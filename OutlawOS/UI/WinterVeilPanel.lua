@@ -147,7 +147,7 @@ function Panel:Build(panel)
 
     ------------------------------------------------------------------ the event panel
     ui.head = txt(c, 32, "serifBold", GOLD); ui.head:SetWidth(440); ui.head:SetWordWrap(false); at(ui.head, c, 298, 264)
-    ui.desc = txt(c, 16, "serifBold", CREAM); ui.desc:SetSize(446, 50); ui.desc:SetWordWrap(true); at(ui.desc, c, 298, 314)
+    ui.desc = txt(c, 16, "serifBold", CREAM); ui.desc:SetSize(446, 68); ui.desc:SetWordWrap(true); at(ui.desc, c, 298, 314)
     ui.vol = CreateFrame("Button", nil, c); ui.vol:SetSize(440, 28); at(ui.vol, c, 296, 380)
     ui.volBoxCover = c:CreateTexture(nil, "ARTWORK"); ui.volBoxCover:SetColorTexture(0.04, 0.04, 0.06, 1); ui.volBoxCover:SetSize(24, 24); at(ui.volBoxCover, c, 298, 381)
     ui.volBox = ui.vol:CreateTexture(nil, "ARTWORK"); ui.volBox:SetTexture("Interface\\Buttons\\UI-CheckBox-Up"); ui.volBox:SetSize(28, 28); ui.volBox:SetPoint("LEFT", -2, 0)
@@ -391,8 +391,10 @@ function Panel:_Middle(ph, ch)
         end
     else
         head = "Merry Winter Veil!"
-        if inDraw then main, mainAct = (WV:IsOpened() and "Collection" or "Open Your Globe"), "mirror" else main = "Merry Winter Veil" end
-        desc = inDraw and "Open your globe on the right. Opened globes go into your Collection for good." or "The guild is opening their globes. See who gave whom on the Chain of Gifts."
+        if inDraw and WV:ClaimClosed() and not WV:IsOpened() then main = "Closed Jan 1"
+        elseif inDraw then main, mainAct = (WV:IsOpened() and "Collection" or "Open Globe"), "mirror"
+        else main = "Merry Winter Veil" end
+        desc = inDraw and (WV:IsOpened() and "Your globe is in your Collection for good." or WV:ClaimClosed() and "The opening window closed on Friday, January 1." or "Open your globe on the right. You have until Friday, January 1 to claim it. Opened globes go into your Collection for good.") or "The guild is opening their globes. See who gave whom on the Chain of Gifts."
         local opened = 0
         for _ in pairs(WV:Store().opens) do opened = opened + 1 end
         count = string.format("%d of %d globes opened", opened, ch.pairs)
@@ -412,6 +414,10 @@ function Panel:_Middle(ph, ch)
     ui.main:SetShown(main ~= nil); ui.mainCover:SetShown(main == nil)
     ui.mainDim:SetShown(main ~= nil and mainAct == nil)
     ui.mainLbl:SetText(main or "")
+    for _, sz in ipairs({ 27, 24, 21, 18 }) do
+        font(ui.mainLbl, sz, "serifBold"); ui.mainLbl:SetText(main or "")
+        if ui.mainLbl:GetStringWidth() <= 190 then break end
+    end
     -- the scenes: pick while you may wrap; before the draw they preview
     ui.locked = not (ph == "joining" or ph == "closed" or (ph == "wrapping" and inDraw))
     ui.scenesDim:SetShown(ui.locked)
@@ -515,8 +521,10 @@ function Panel:_Right(ph, ch)
         local g = WV:Received()
         if not g then
             holder, hint, big = "You weren't in this year's draw.", "", nil
+        elseif not WV:IsOpened() and WV:ClaimClosed() then
+            show, title, holder, hint, big = "gift", "Too late, sorry!", "The opening window closed on Jan 1.", "", nil
         elseif not WV:IsOpened() then
-            show, title, holder, hint, big, bigAct = "gift", "A gift for you!", "From someone in the guild...", "Click to open your globe!", "Open Your Globe", "open"
+            show, title, holder, hint, big, bigAct = "gift", "A gift for you!", "From someone in the guild...", "Open it by Friday, Jan 1!", "Open Globe", "open"
         else
             show, ui.scene, ribbon = "globe", g.scene, g.rarity
             title, noteRead = (g.host and "A letter from " or "From ") .. (g.from or "?") .. ":", g.note ~= "" and g.note or "(no note)"
@@ -546,6 +554,10 @@ function Panel:_Right(ph, ch)
     self:RefreshHint()
     ui.bigAct = bigAct
     ui.big:SetShown(big ~= nil); ui.bigLbl:SetText(big or "")
+    for _, sz in ipairs({ 36, 32, 28, 25, 22 }) do
+        font(ui.bigLbl, sz, "serifBold"); ui.bigLbl:SetText(big or "")
+        if ui.bigLbl:GetStringWidth() <= 168 then break end
+    end
     ui.big.tip = tip
     ui.bigDim:SetShown(big ~= nil and bigAct == nil)
 end

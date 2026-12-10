@@ -30,6 +30,7 @@ WV.SHOW_FROM  = 1796101200   -- Dec 1 2026 00:00 EST: the tab appears
 WV.JOIN_UNTIL = 1797310800   -- Dec 15 00:00 EST: sign-ups close, the draw may run
 WV.WRAP_UNTIL = 1798001940   -- Dec 22 23:59 EST: wrapping closes, the Chimney freezes
 WV.OPEN_AT    = 1798174800   -- Dec 25 00:00 EST: globes open
+WV.CLAIM_UNTIL = 1798866000  -- Jan 2 2027 00:00 EST: a globe can be opened until the end of Fri Jan 1
 WV.SHOW_UNTIL = 1800075600   -- Jan 16 2027: the tab goes (the Collection stays in the account)
 WV.DRAW_MIN   = 4
 WV.NOTE_MAX   = 80
@@ -429,8 +430,11 @@ end
 
 function WV:IsOpened(k) return self:Store().opens[k or keyOf(me())] ~= nil end
 
+function WV:ClaimClosed() return self:Now() >= self.CLAIM_UNTIL end
+
 function WV:Open()
     local k = keyOf(me())
+    if self:ClaimClosed() and not self:IsOpened(k) then return nil end
     local g = self:Received(k)
     if not g then return nil end
     local o = { at = self:Now() }
