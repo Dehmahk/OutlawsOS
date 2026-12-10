@@ -5,7 +5,7 @@
 -- every login, so keep them short (1500 characters at most, cut past that). Update them with each release.
 ----------------------------------------------------------------------
 GuildOS.RELEASE_NOTES = {
-    version = "1.51.66",
+    version = "1.51.67",
     text = [[
 - My Toon: Event Collection. Keepsakes from guild events on display shelves, with a Showcase (right-click to pin up to three) and chat links (shift-click). Officers can award keepsakes for events OutlawOS cannot see.
 - Member cards have a Showcase: the three keepsakes that member pinned, on pedestals.
