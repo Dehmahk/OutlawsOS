@@ -4597,12 +4597,12 @@ function EKO.AttachNameSuggest(box, source)
     local UI = GuildOS.UI
     local ROWS, H = 6, 20
     local dd = CreateFrame("Frame", nil, box, "BackdropTemplate")
-    dd:SetFrameStrata("DIALOG")
+    dd:SetFrameStrata("FULLSCREEN_DIALOG")   -- above dialogs such as Assign a mentee, which sit in this strata
     dd:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -2)
     dd:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
     dd:SetBackdropColor(GuildOS.Colors.bg.r, GuildOS.Colors.bg.g, GuildOS.Colors.bg.b, 1)
     dd:SetBackdropBorderColor(GuildOS.Colors.border.r, GuildOS.Colors.border.g, GuildOS.Colors.border.b, 1)
-    dd:SetFrameLevel(60)
+    dd:SetFrameLevel(300)
     UI:StylePopup(dd, { noFade = true })
     dd:Hide()
     local rows = {}
@@ -4624,20 +4624,41 @@ function EKO.AttachNameSuggest(box, source)
         return name
     end
     box.settleName = settle
+    -- how many edits turn a into b (small names only); lets "Vayonna" find "Vayonaa"
+    local function dist(a, b)
+        local la, lb = #a, #b
+        local prev, cur = {}, {}
+        for j = 0, lb do prev[j] = j end
+        for i = 1, la do
+            cur[0] = i
+            for j = 1, lb do
+                local c = (a:byte(i) == b:byte(j)) and 0 or 1
+                cur[j] = math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + c)
+            end
+            prev, cur = cur, prev
+        end
+        return prev[lb]
+    end
     local function update()
         local q = strtrim(box:GetText() or ""):lower()
         if q == "" or not box:HasFocus() then dd:Hide() return end
-        local starts, has = {}, {}
+        local starts, has, near = {}, {}, {}
         for _, e in ipairs(source and source() or rosterEntries()) do
             local l = e.name:lower()
             if l:sub(1, #q) == q then starts[#starts + 1] = e
-            elseif #q >= 2 and l:find(q, 1, true) then has[#has + 1] = e end
+            elseif #q >= 2 and l:find(q, 1, true) then has[#has + 1] = e
+            elseif #q >= 3 then
+                local d = math.min(dist(q, l:sub(1, #q)), dist(q, l))   -- a typo in the start of the name, or in all of it
+                if d <= (#q >= 6 and 2 or 1) then e.fuzz = d; near[#near + 1] = e end
+            end
         end
         local function byName(a, b) return a.name < b.name end
         table.sort(starts, byName); table.sort(has, byName)
+        table.sort(near, function(a, b) if a.fuzz ~= b.fuzz then return a.fuzz < b.fuzz end return a.name < b.name end)
         local list = {}
         for _, e in ipairs(starts) do list[#list + 1] = e end
         for _, e in ipairs(has) do list[#list + 1] = e end
+        for _, e in ipairs(near) do list[#list + 1] = e end
         if #list == 0 then dd:Hide() return end
         local w = math.max(160, box:GetWidth() or 160)
         dd:SetWidth(w)

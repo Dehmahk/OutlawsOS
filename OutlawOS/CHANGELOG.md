@@ -1,5 +1,6 @@
 ## 1.51.65 — Movie Night over several nights, and I was there
 
+- **Name boxes suggest as you type, with typo tolerance.** "Vayonna" now offers "Vayonaa". The suggestion list also showed behind the Assign a mentee window; it now sits on top.
 - **Fixes from player reports.**
   - **Reports**: guild chat the game hides during combat or an encounter (a "secret string") is skipped, not read. It was raising an error each time a guild line arrived in combat.
   - **"Action blocked" for OutlawOS**: the Recruitment badge timer no longer builds the main window; it only paints a window that is already open or built. Built in combat, the game blocked the keyboard setup and printed the error.
