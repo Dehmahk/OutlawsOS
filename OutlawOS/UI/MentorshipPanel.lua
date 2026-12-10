@@ -1928,7 +1928,7 @@ function M:BuildTab(panel)
         mb:SetScript("OnMouseUp", function(_, b) if b == "RightButton" then ui.pmentor = nil; refresh() end end)
         mb:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         bx = bx + 200
-        local tg = btn(f, (ui.pquiet and "|cff66dd66\226\151\143|r " or "\226\151\139 ") .. "Needs a check-in", 170, bx, cy, function() ui.pquiet = not ui.pquiet; refresh() end, false, ui.pquiet and "gold" or nil, 30)
+        local tg = btn(f, (ui.pquiet and "|cff66dd66On:|r " or "") .. "Needs a check-in", 170, bx, cy, function() ui.pquiet = not ui.pquiet; refresh() end, false, ui.pquiet and "gold" or nil, 30)
         bx = bx + 180
         local sw = math.max(140, mw - bx - 20)
         local sb = box(f, sw, bx, cy, "Search names...")
@@ -2052,7 +2052,7 @@ function M:BuildTab(panel)
                 local rx = -18
                 local canEnd = p.st == "active" and (isOff or M.short(p.mentor):lower() == mine or M.short(p.mentee):lower() == mine)
                 if canEnd then
-                    local eb = btn(f, "End / Graduate \226\150\190", 124, rx, cy + 5, nil, true, nil, 28)
+                    local eb = btn(f, "End / Graduate", 124, rx, cy + 5, nil, true, nil, 28)
                     eb:SetScript("OnClick", function(self) endMenu(self, p) end)
                 elseif p.st ~= "active" then
                     btn(f, "View", 124, rx, cy + 5, function() ui.psel = M.short(p.mentee):lower(); refresh() end, true, nil, 28)

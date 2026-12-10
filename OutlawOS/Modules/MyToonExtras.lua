@@ -1922,7 +1922,8 @@ function MySpecs.BuildArtPage(panel, x)
   howBtn:SetScript("OnClick", function() open("notoriety") end)
   tip(howBtn, "Notoriety", "How every point is earned, the ladder of levels, and the guild's top ten.")
   -- Event Collection: swaps the four cards below for the keepsake shelves (UI/KeepsakesPanel.lua)
-  local colBtn = btn(hero, 230, 32, "ld_btn_gold", "Event Collection", 17)
+  local colBtn = btn(hero, 220, 30, "ld_btn_gold", "Event Collection", 16)
+  colBtn:SetPoint("LEFT", rank, "RIGHT", 28, 0)   -- beside the rank line: the bounties line under Notoriety needs its room
   tip(colBtn, "Event Collection", "Keepsakes you earned at guild events. Shift-click one to show it off in chat.")
 
   ---------------- Readiness and Standing ----------------
@@ -2099,7 +2100,6 @@ function MySpecs.BuildArtPage(panel, x)
     L2.bountyL:ClearAllPoints(); L2.bountyL:SetPoint("TOPLEFT", L2.notBar, "BOTTOMLEFT", 0, -18)
     L2.bountyV:ClearAllPoints(); L2.bountyV:SetPoint("TOPLEFT", L2.bountyL, "BOTTOMLEFT", 0, -8)
     L2.howBtn:ClearAllPoints(); L2.howBtn:SetPoint("BOTTOMRIGHT", L2.hero, "BOTTOMRIGHT", -20, 18)
-    L2.colBtn:ClearAllPoints(); L2.colBtn:SetPoint("RIGHT", L2.howBtn, "LEFT", -10, 0)
     if GuildOS.Keepsakes and not L2.colWired then
       L2.colWired = true
       L2.colBtn:SetScript("OnClick", function() GuildOS:SafeCall(function() GuildOS.Keepsakes:ToggleInMyToon(panel, L2) end) end)

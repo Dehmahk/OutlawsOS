@@ -68,7 +68,7 @@ function K:BuildView(parent)
         b:SetScript("OnClick", function() V.cat = c[1]; V.paint() end)
         V.catBtns[c[1]] = b; fx = fx + 146
     end
-    local SORTS = { { "new", "Newest first" }, { "name", "A to Z" }, { "rarity", "Rarity" } }
+    local SORTS = { { "new", "Newest" }, { "name", "A to Z" }, { "rarity", "Rarity" } }
     local sortB = btn(top, 150, 30, false, "", 15); sortB:SetPoint("BOTTOMLEFT", fx + 30, 8)
     sortB:SetScript("OnClick", function()
         for i, s in ipairs(SORTS) do if s[1] == V.sort then V.sort = SORTS[i % #SORTS + 1][1] break end end
@@ -112,10 +112,10 @@ function K:BuildView(parent)
     cardTitle(prev, "Chat Preview", "Interface\\Icons\\INV_Letter_15")
     V.pegs = {}
     for i = 1, 3 do
-        local b = CreateFrame("Button", nil, show); b:SetSize(110, 118); b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        local b = CreateFrame("Button", nil, show); b:SetSize(104, 108); b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         b.base = b:CreateTexture(nil, "BACKGROUND"); b.base:SetAllPoints(); b.base:SetTexture(MEDIA .. "ks_pedestal")
         b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(62, 62); b.icon:SetPoint("CENTER", 0, 8)
-        b.hint = T(b, 13, CREAM, "serif", "CENTER"); b.hint:SetPoint("BOTTOM", 0, -2)
+        b.hint = T(b, 13, CREAM, "serif", "CENTER"); b.hint:SetPoint("BOTTOM", 0, 2)
         V.pegs[i] = b
     end
     local prevText = T(prev, 15, IVORY, "serif"); prevText:SetPoint("TOPLEFT", 18, -58); prevText:SetPoint("RIGHT", -18, 0)
@@ -179,7 +179,7 @@ function K:BuildView(parent)
         local n, total = K:Count()
         countT:SetText(n .. " / " .. total .. " collected"); cbar:Set(total > 0 and n / total or 0)
         for k, b in pairs(V.catBtns) do b:SetGold(k == V.cat) end
-        for _, s in ipairs(SORTS) do if s[1] == V.sort then sortB.label:SetText(s[2] .. "  \226\150\190") end end
+        for _, s in ipairs(SORTS) do if s[1] == V.sort then sortB.label:SetText("Sort: " .. s[2]) end end
         box:SetTexture(MEDIA .. (V.locked and "cmp_square_on" or "cmp_square"))
         awardB:SetShown(GuildOS:IsOfficer() and true or false)
 
@@ -246,7 +246,7 @@ function K:BuildView(parent)
         local pinList = K:Pins()
         local pw = show:GetWidth() or 500
         for i, peg in ipairs(V.pegs) do
-            peg:ClearAllPoints(); peg:SetPoint("BOTTOMLEFT", show, "BOTTOMLEFT", math.floor((pw - 3 * 110) / 4) * i + (i - 1) * 110, 10)
+            peg:ClearAllPoints(); peg:SetPoint("BOTTOMLEFT", show, "BOTTOMLEFT", math.floor((pw - 3 * 110) / 4) * i + (i - 1) * 110, 22)
             local id = pinList[i]
             local rec = id and owned[id]
             if id and rec then
