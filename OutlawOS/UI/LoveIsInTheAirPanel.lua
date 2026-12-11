@@ -89,7 +89,7 @@ function Panel:Build(panel)
     local title = txt(head, 38, "serifBold", PINK); at(title, head, 138, 14); title:SetText("Love Is in the Air")
     local sub = txt(head, 18, "italic", CREAM); at(sub, head, 140, 60)
     sub:SetText("Secret Admirer valentines  \194\183  Monday, Feb 1 to Sunday, Feb 14, 2027")
-    ui.clock = txt(head, 16, "serif", DIM); at(ui.clock, head, 140, 90)
+    ui.clock = txt(head, 15, "serif", DIM); ui.clock:SetWidth(680); at(ui.clock, head, 140, 90)
     ui.total = txt(head, 20, "serifBold", GOLD, "RIGHT"); ui.total:SetWidth(420); at(ui.total, head, W_ - 460, 24)
     ui.total2 = txt(head, 15, "italic", DIM, "RIGHT"); ui.total2:SetWidth(420); at(ui.total2, head, W_ - 460, 56)
 
@@ -198,9 +198,10 @@ function Panel:Refresh()
     for _, b in ipairs(ui.pv) do b:SetShown(LV:MayPreview() and not preview) end
     ui.pvBar:SetShown(preview)
     local revealed = LV:Revealed()
-    if now < LV.SHOW_FROM then ui.clock:SetText("Opens in " .. countdown(LV.SHOW_FROM - now) .. ".")
-    elseif not revealed then ui.clock:SetText("The admirers are named in " .. countdown(LV.REVEAL_AT - now) .. ", on Sunday, Feb 14.")
-    else ui.clock:SetText("Happy Valentine's Day! Every card is open to read.") end
+    -- every time on the server's clock, and the player's own beside it
+    if now < LV.SHOW_FROM then ui.clock:SetText("Opens in " .. countdown(LV.SHOW_FROM - now) .. ": " .. GuildOS:BothTimes(LV.SHOW_FROM) .. ".")
+    elseif not revealed then ui.clock:SetText("Admirers are named in " .. countdown(LV.REVEAL_AT - now) .. ": " .. GuildOS:BothTimes(LV.REVEAL_AT) .. ".")
+    else ui.clock:SetText("Happy Valentine's Day! Every card is open to read.  \194\183  Ends " .. GuildOS:BothTimes(LV.SHOW_UNTIL) .. ".") end
     local total = LV:GuildTotal()
     ui.total:SetText(string.format("%d valentine%s in the air", total, total == 1 and "" or "s"))
     ui.total2:SetText("Send one to earn the Love Is in the Air Locket.")
@@ -224,7 +225,7 @@ function Panel:Refresh()
     if not revealed then
         ui.inCount:SetText(#list == 0 and "No admirers yet. The month is young." or string.format("%d secret admirer%s!", #list, #list == 1 and "" or "s"))
         for i, t in ipairs(ui.stack) do t:SetShown(i <= math.min(#list, 6)) end
-        ui.wait:SetText(#list == 0 and "" or "Your valentines stay sealed until Sunday, Feb 14. Then you'll read every note, and find out who sent it.")
+        ui.wait:SetText(#list == 0 and "" or ("Your valentines stay sealed until Sunday, " .. GuildOS:BothTimes(LV.REVEAL_AT) .. ". Then you'll read every note, and find out who sent it."))
         ui.sf:Hide(); ui.openAll:Hide()
         return
     end

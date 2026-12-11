@@ -26,12 +26,13 @@ local WV = {}
 GuildOS.WinterVeil = WV
 
 WV.YEAR       = 2026
-WV.SHOW_FROM  = 1796101200   -- Dec 1 2026 00:00 EST: the tab appears
-WV.JOIN_UNTIL = 1797310800   -- Dec 15 00:00 EST: sign-ups close, the draw may run
-WV.WRAP_UNTIL = 1798001940   -- Dec 22 23:59 EST: wrapping closes, the Chimney freezes
-WV.OPEN_AT    = 1798174800   -- Dec 25 00:00 EST: globes open
-WV.CLAIM_UNTIL = 1798866000  -- Jan 2 2027 00:00 EST: a globe can be opened until the end of Fri Jan 1
-WV.SHOW_UNTIL = 1800075600   -- Jan 16 2027: the tab goes (the Collection stays in the account)
+-- All on the server's clock (Central, UTC-6): midnight server time is 1 AM Eastern.
+WV.SHOW_FROM  = 1796104800   -- Dec 1 2026 00:00 server: the tab appears
+WV.JOIN_UNTIL = 1797314400   -- Dec 15 00:00 server: sign-ups close, the draw may run
+WV.WRAP_UNTIL = 1798005540   -- Dec 22 23:59 server: wrapping closes, the Chimney freezes
+WV.OPEN_AT    = 1798178400   -- Dec 25 00:00 server: globes open
+WV.CLAIM_UNTIL = 1798869600  -- Jan 2 2027 00:00 server: a globe can be opened until the end of Fri Jan 1
+WV.SHOW_UNTIL = 1800079200   -- Jan 16 2027 00:00 server: the tab goes (the Collection stays in the account)
 WV.DRAW_MIN   = 4
 WV.NOTE_MAX   = 80
 WV.CAPRICE    = 40

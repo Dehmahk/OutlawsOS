@@ -108,7 +108,7 @@ function Panel:Build(panel)
     ui.title = txt(head, 38, "serifBold", GOLD); at(ui.title, head, 144, 16); ui.title:SetText("Lunar New Year")
     ui.sub = txt(head, 18, "italic", CREAM); at(ui.sub, head, 146, 62)
     ui.sub:SetText("The Year of the Goat  \194\183  Saturday, Feb 6 to Saturday, Feb 20, 2027")
-    ui.clock = txt(head, 16, "serif", DIM); at(ui.clock, head, 146, 92)
+    ui.clock = txt(head, 14, "serif", DIM); ui.clock:SetWidth(540); at(ui.clock, head, 146, 92)
 
     -- the goals, right side
     ui.goals = {}
@@ -293,7 +293,7 @@ function Panel:Build(panel)
             ui.pips[i] = p
         end
         ui.fdHint = txt(v, 14, "italic", DIM, "CENTER"); ui.fdHint:SetWidth(290); ui.fdHint:SetWordWrap(true); at(ui.fdHint, v, 20, 434)
-        ui.fdHint:SetText("Fortunes on " .. LN.FORTUNE_GOAL .. " days earn the Golden Goat. One fortune a day, new at midnight Eastern.")
+        ui.fdHint:SetText("Fortunes on " .. LN.FORTUNE_GOAL .. " days earn the Golden Goat.")
 
         local div = fill(v, 0.98, 0.78, 0.30, 0.35, "ARTWORK"); div:SetSize(2, 500); at(div, v, 330, 26)
         ui.fTitle = txt(v, 26, "serifBold", GOLD); at(ui.fTitle, v, 360, 26)
@@ -333,10 +333,12 @@ function Panel:Refresh()
     ui.pvBar:SetShown(preview)
 
     -- header clock
-    if now < LN.SHOW_FROM then ui.clock:SetText("Starts in " .. countdown(LN.SHOW_FROM - now) .. ".")
+    -- every time on the server's clock, and the player's own beside it
+    local function when(ts) return GuildOS:BothTimes(ts) end
+    if now < LN.SHOW_FROM then ui.clock:SetText("Starts in " .. countdown(LN.SHOW_FROM - now) .. ": " .. when(LN.SHOW_FROM) .. ".")
     elseif now < LN.RELEASE_AT then
-        ui.clock:SetText(string.format("Day %d of %d  \194\183  The lanterns rise in %s.", LN:Day() or 1, LN.DAYS, countdown(LN.RELEASE_AT - now)))
-    elseif now < LN.SHOW_UNTIL then ui.clock:SetText("The lanterns have risen!  \194\183  The festival ends in " .. countdown(LN.SHOW_UNTIL - now) .. ".")
+        ui.clock:SetText(string.format("Day %d/%d  \194\183  Lanterns rise in %s: %s", LN:Day() or 1, LN.DAYS, countdown(LN.RELEASE_AT - now), when(LN.RELEASE_AT)))
+    elseif now < LN.SHOW_UNTIL then ui.clock:SetText("The lanterns have risen!  \194\183  Ends " .. when(LN.SHOW_UNTIL) .. ".")
     else ui.clock:SetText("The festival is over. Your keepsakes stay in your Collection.") end
 
     -- goals
@@ -497,6 +499,8 @@ function Panel:Paint_fortune(ui)
     ui.draw.label:SetText(drawn and "Come Back Tomorrow" or "Draw Today's Fortune")
     local n = LN:FortuneDays()
     ui.fdText:SetText(string.format("Fortunes drawn on %d of %d days", n, LN.DAYS))
+    ui.fdHint:SetText("Fortunes on " .. LN.FORTUNE_GOAL .. " days earn the Golden Goat. A new one each day at "
+        .. GuildOS:BothTimes(LN.SHOW_FROM, true) .. ".")
     for i, p in ipairs(ui.pips) do
         if m.fortunes[i] then p:SetVertexColor(0.90, 0.22, 0.14, 1)
         elseif day == i then p:SetVertexColor(0.98, 0.78, 0.30, 0.9)

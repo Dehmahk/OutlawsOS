@@ -1396,6 +1396,52 @@ function GuildOS:LocalDate(fmt, timestamp)
 end
 
 ----------------------------------------------------------------------
+-- Server time and the player's own. Guild events run on the server's clock (the minimap clock: Central,
+-- UTC-6, on this realm); every time shown says it in server time and, when the player's computer runs on
+-- another zone, in theirs too.
+----------------------------------------------------------------------
+GuildOS.SERVER_UTC_OFFSET = -360   -- minutes; the fallback before the game clock is read
+
+local function wrapMinutes(d)
+    if d > 720 then d = d - 1440 elseif d < -720 then d = d + 1440 end
+    return math.floor(d / 30 + 0.5) * 30
+end
+-- The server clock minus UTC, in minutes (from the game clock, so it is right on any realm).
+function GuildOS:ServerUtcOffset()
+    if not (GetGameTime and GetServerTime) then return self.SERVER_UTC_OFFSET end
+    local sh, sm = GetGameTime()
+    if not sh or (sh == 0 and sm == 0) then return self.SERVER_UTC_OFFSET end
+    local u = date("!*t", GetServerTime())
+    return wrapMinutes((sh * 60 + sm) - (u.hour * 60 + u.min))
+end
+-- The player's computer clock minus UTC, in minutes, at `ts` (summer time included).
+function GuildOS:LocalUtcOffset(ts)
+    ts = ts or (GetServerTime and GetServerTime()) or time()
+    local l, u = date("*t", ts), date("!*t", ts)
+    local d = (l.hour * 60 + l.min) - (u.hour * 60 + u.min)
+    if l.yday ~= u.yday then d = d + ((l.year > u.year or (l.year == u.year and l.yday > u.yday)) and 1440 or -1440) end
+    return wrapMinutes(d)
+end
+local function clock12(t)
+    local s = date("!%I:%M %p", t):gsub("^0", ""):gsub(":00 ", " ")
+    return s
+end
+local function day(t) local s = date("!%b %d", t); return (s:gsub(" 0", " ")) end
+-- "Feb 20, 12:00 AM server (1:00 AM yours)". `noDate`: the clock alone. Same zone: the server time alone.
+function GuildOS:BothTimes(ts, noDate)
+    local so, lo = self:ServerUtcOffset() * 60, self:LocalUtcOffset(ts) * 60
+    local st, lt = ts + so, ts + lo
+    local server = (noDate and "" or (day(st) .. ", ")) .. clock12(st) .. " server"
+    if so == lo then return server .. " time" end
+    local mine = clock12(lt) .. " yours"
+    if day(st) ~= day(lt) then
+        if noDate then mine = mine .. (lt < st and ", the day before" or ", the next day")
+        else mine = day(lt) .. ", " .. mine end
+    end
+    return server .. " (" .. mine .. ")"
+end
+
+----------------------------------------------------------------------
 -- Feature toggles (Rule 8 — never read db.settings.modules directly).
 -- Keys are the feature ids from UI/FeatureRegistry.lua. Default is ON:
 -- an absent key means "never touched", not "off". `core` features can

@@ -15,9 +15,10 @@ local LV = {}
 GuildOS.LoveIsInTheAir = LV
 
 LV.YEAR       = 2027
-LV.SHOW_FROM  = 1801458000   -- Mon Feb 1 2027 00:00 EST: the tab appears, valentines can be sent
-LV.REVEAL_AT  = 1802581200   -- Sun Feb 14 00:00 EST: sending closes, every card opens, the admirers are named
-LV.SHOW_UNTIL = 1802667600   -- Mon Feb 15 00:00 EST: the tab goes (the keepsake stays)
+-- All on the server's clock (Central, UTC-6): midnight server time is 1 AM Eastern.
+LV.SHOW_FROM  = 1801461600   -- Mon Feb 1 2027 00:00 server: the tab appears, valentines can be sent
+LV.REVEAL_AT  = 1802584800   -- Sun Feb 14 00:00 server: sending closes, every card opens, the admirers are named
+LV.SHOW_UNTIL = 1802671200   -- Mon Feb 15 00:00 server: the tab goes (the keepsake stays)
 LV.MAX_SENT   = 10
 LV.NOTE_MAX   = 100
 

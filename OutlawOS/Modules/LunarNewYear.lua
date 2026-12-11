@@ -21,9 +21,10 @@ local LN = {}
 GuildOS.LunarNewYear = LN
 
 LN.YEAR        = 2027
-LN.SHOW_FROM   = 1801890000   -- Sat Feb 6 2027 00:00 EST: the festival starts, the tab appears
-LN.RELEASE_AT  = 1803099600   -- Sat Feb 20 00:00 EST: wishes close and the lanterns rise
-LN.SHOW_UNTIL  = 1803186000   -- Sun Feb 21 00:00 EST: the tab goes (keepsakes stay)
+-- All on the server's clock (Central, UTC-6): midnight server time is 1 AM Eastern.
+LN.SHOW_FROM   = 1801893600   -- Sat Feb 6 2027 00:00 server: the festival starts, the tab appears
+LN.RELEASE_AT  = 1803103200   -- Sat Feb 20 00:00 server: wishes close and the lanterns rise
+LN.SHOW_UNTIL  = 1803189600   -- Sun Feb 21 00:00 server: the tab goes (keepsakes stay)
 LN.DAYS        = 15
 LN.MAX_SENT    = 8
 LN.NOTE_MAX    = 60
@@ -171,7 +172,7 @@ function LN:Visible()
 end
 function LN:Running() local t = self:Now(); return t >= self.SHOW_FROM and t < self.SHOW_UNTIL end
 function LN:Released() return self:Now() >= self.RELEASE_AT end
--- Day 1 to 15 of the festival (EST midnights), or nil outside it.
+-- Day 1 to 15 of the festival (server midnights), or nil outside it.
 function LN:Day()
     local t = self:Now()
     if t < self.SHOW_FROM then return nil end

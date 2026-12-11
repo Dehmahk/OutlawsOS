@@ -128,11 +128,15 @@ function Panel:Build(panel)
                 else ui.previewStage = STAGE[i]; WV:Preview(STAGE[i]) end
             end
         end)
+        -- Everyone: when this stage starts, on the server's clock and their own. The Guild Master: its preview too.
+        local STAGE_AT = { { WV.SHOW_FROM, "Sign-ups open" }, { WV.JOIN_UNTIL, "Sign-ups close and the draw runs" },
+            { WV.WRAP_UNTIL, "Wrapping closes" }, { WV.OPEN_AT, "Globes open" } }
         b:SetScript("OnEnter", function(self_)
-            if not WV:MayPreview() then return end
             GameTooltip:SetOwner(self_, "ANCHOR_BOTTOM"); GameTooltip:ClearLines()
-            GameTooltip:AddLine("Preview: " .. STAGE_NAME[i], 1, 0.82, 0.3)
-            GameTooltip:AddLine("Only you see this. Nobody else's screen changes.", 1, 1, 1, true)
+            GameTooltip:AddLine(STAGE_NAME[i], 1, 0.82, 0.3)
+            GameTooltip:AddLine(STAGE_AT[i][2] .. ": " .. GuildOS:BothTimes(STAGE_AT[i][1]), 1, 1, 1, true)
+            if i == 4 then GameTooltip:AddLine("Open yours by " .. GuildOS:BothTimes(WV.CLAIM_UNTIL - 60) .. ".", 0.8, 0.8, 0.8, true) end
+            if WV:MayPreview() then GameTooltip:AddLine("Click to preview this screen. Only you see it.", 0.6, 0.9, 0.6, true) end
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -510,7 +514,7 @@ function Panel:_Right(ph, ch)
     if ph == "joining" or ph == "closed" then
         holder = "You write your note after the draw on Dec 15."
         hint = "40+ chars = +1 rarity tier!"
-        tip = "Wrapping opens after the draw on Dec 15."
+        tip = "Wrapping opens after the draw: " .. GuildOS:BothTimes(WV.JOIN_UNTIL) .. "."
     elseif ph == "wrapping" then
         if not inDraw then
             holder, hint, big = "You're not in this year's draw.", "", nil
@@ -527,7 +531,7 @@ function Panel:_Right(ph, ch)
         if inDraw and mine then
             show, title, noteRead = "gift", "A gift for " .. WV:NameOf(WV:MyReceiver()) .. "!", mine.note
         elseif inDraw then holder = "Wrapping closed before you wrapped." else holder = "You're not in this year's draw." end
-        hint, big, tip = "Opens in " .. countdown(WV.OPEN_AT - WV:Now()), "Opens Dec 25", "Globes open on Dec 25."
+        hint, big, tip = "Opens in " .. countdown(WV.OPEN_AT - WV:Now()), "Opens Dec 25", "Globes open " .. GuildOS:BothTimes(WV.OPEN_AT) .. "."
     else -- open
         local g = WV:Received()
         if not g then
@@ -601,7 +605,7 @@ function Panel:Refresh()
     if not ui then return end
     local ph, ch = WV:Phase(), WV:Chimney()
     local may = WV:MayPreview()
-    for _, st in ipairs(ui.steps) do if st.hit then st.hit:SetShown(may) end end
+    for _, st in ipairs(ui.steps) do if st.hit then st.hit:Show() end end   -- everyone: the stage times; the GM: its preview
     if ui.pvBar then ui.pvBar:SetShown(WV.demo ~= nil) end
     if not WV.demo then ui.previewStage = nil end
     self:_Left(ph, ch)
