@@ -615,6 +615,14 @@ SlashCmdList.OUTLAWOSVEIL = function(msg)
     local cmd, arg = strtrim(msg or ""):match("^(%S*)%s*(.-)$")
     cmd = (cmd or ""):lower()
     if cmd == "preview" then WV:Preview((arg or ""):lower())
+    elseif cmd == "ceremony" then
+        -- The Guild Master rehearses an opening: /veil ceremony common | rare | epic | legendary
+        local r = (arg or ""):lower()
+        local P = GuildOS.WinterVeilPanel
+        if not WV:MayPreview() then GuildOS:Print("The rehearsal is for the Guild Master.")
+        elseif not (r == "common" or r == "rare" or r == "epic" or r == "legendary") then GuildOS:Print("/veil ceremony common | rare | epic | legendary")
+        elseif not (P and P.ui and P.ui.c and P.ui.c:IsVisible()) then GuildOS:Print("Open the Winter Veil tab first.")
+        else P:Ceremony(r) end
     elseif cmd == "pull" then WV:Pull(); GuildOS:Print("Asked the guild for the Winter Veil event.")
     elseif cmd == "draw" then
         if WV:Draw() then GuildOS:Print("Drew the Winter Veil circle.") else GuildOS:Print("The draw needs an officer, sign-ups closed and at least 4 Outlaws.") end
@@ -622,7 +630,7 @@ SlashCmdList.OUTLAWOSVEIL = function(msg)
         local c = WV:Chimney()
         GuildOS:Print(string.format("Winter Veil: %s, %d joined, %s.", WV:Phase(), #WV:Entrants(),
             c.pairs > 0 and string.format("Chimney %d%% (%d of %d)", math.floor((c.share or 0) * 100), c.wrapped, c.pairs) or "not drawn yet"))
-        if GuildOS:IsOfficer() then GuildOS:Print("/veil draw (after sign-ups close), /veil pull" .. (WV:MayPreview() and ", /veil preview <phase>" or "")) end
+        if GuildOS:IsOfficer() then GuildOS:Print("/veil draw (after sign-ups close), /veil pull" .. (WV:MayPreview() and ", /veil preview <phase>, /veil ceremony <rarity>" or "")) end
     end
 end
 

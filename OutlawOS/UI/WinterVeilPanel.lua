@@ -233,6 +233,17 @@ function Panel:Build(panel)
     ui.ribbon:SetPoint("CENTER", c, "TOPLEFT", 1480, -282)
     ui.ribbonLbl = txt(c, 26, "capsBold", { 1, 0.88, 0.50 }, "CENTER"); ui.ribbonLbl:SetSize(260, 32); ui.ribbonLbl:SetPoint("CENTER", c, "TOPLEFT", 1480, -284)
     ui.ribbonLbl:SetDrawLayer("OVERLAY", 7)
+    -- The opening's effects (Panel:Ceremony): a dimmer over the column, turning light rays, a tinted glow and
+    -- sparks. Hidden until a globe is opened; the rarer the globe, the more of them play.
+    ui.fxDim = c:CreateTexture(nil, "BACKGROUND", nil, 7); ui.fxDim:SetColorTexture(0, 0, 0, 1)
+    ui.fxDim:SetPoint("TOPLEFT", c, "TOPLEFT", P.right[1], -P.right[2]); ui.fxDim:SetSize(P.right[3], 300); ui.fxDim:SetAlpha(0)
+    ui.fxRays = c:CreateTexture(nil, "ARTWORK", nil, 1); ui.fxRays:SetTexture(MEDIA .. "rays"); ui.fxRays:SetBlendMode("ADD")
+    ui.fxRays:SetSize(460, 460); ui.fxRays:SetPoint("CENTER", c, "TOPLEFT", 1480, -395); ui.fxRays:SetAlpha(0)
+    ui.fxTint = c:CreateTexture(nil, "ARTWORK", nil, 1); ui.fxTint:SetTexture(MEDIA .. "glow_white"); ui.fxTint:SetBlendMode("ADD")
+    ui.fxTint:SetSize(360, 360); ui.fxTint:SetPoint("CENTER", c, "TOPLEFT", 1480, -395); ui.fxTint:SetAlpha(0)
+    ui.fxFlash = c:CreateTexture(nil, "OVERLAY", nil, 5); ui.fxFlash:SetTexture(MEDIA .. "glow_white"); ui.fxFlash:SetBlendMode("ADD")
+    ui.fxFlash:SetSize(560, 560); ui.fxFlash:SetPoint("CENTER", c, "TOPLEFT", 1480, -390); ui.fxFlash:SetAlpha(0)
+    ui.sparks = {}
     -- the note card's title, over a patch of its own clean parchment
     ui.titlePatch = c:CreateTexture(nil, "ARTWORK", nil, 3); ui.titlePatch:SetTexture(MEDIA .. "right")
     ui.titlePatch:SetTexCoord(40 / 512, 300 / 512, 345 / 1024, 375 / 1024); ui.titlePatch:SetSize(260, 30); at(ui.titlePatch, c, 1349, 560)
@@ -532,8 +543,14 @@ function Panel:_Right(ph, ch)
             big, bigAct = "Collection", "collection"
         end
     end
-    if show == "globe" and ui.cer then show = "gift" end
-    ui.right:SetShown(show == "globe"); ui.rightEmpty:SetShown(show ~= "globe")
+    local cer = ui.cer
+    if cer and cer.phase ~= "reveal" then
+        -- Nothing gives the globe away before it opens: no rarity, no sender, no note.
+        show, ribbon, noteRead, title, holder, hint, big = "gift", nil, nil, "A gift for you!", "Something is stirring inside...", "", nil
+    end
+    if cer and cer.phase == "reveal" and cer.g.rehearsal then show, ribbon = "globe", cer.g.rarity end
+    local revealing = cer and cer.phase == "reveal"
+    ui.right:SetShown(show == "globe" and not revealing); ui.rightEmpty:SetShown(show ~= "globe" or revealing)
     ui.globe:SetShown(show == "globe"); ui.globe:SetTexture(MEDIA .. "globe_" .. (ui.scene or "cabin"))
     ui.gift:SetShown(show == "gift"); ui.giftGlow:SetShown(show == "gift"); ui.giftGlow:SetAlpha(ph == "open" and 0.9 or 0.5)
     ui.ribbon:SetShown(ribbon ~= nil); ui.ribbonLbl:SetShown(ribbon ~= nil)
@@ -593,52 +610,142 @@ function Panel:Refresh()
     self:_Right(ph, ch)
 end
 
--- The opening: the gift shakes, a flash, the globe and its ribbon come up.
-function Panel:Ceremony()
+-- The opening. The globe's rarity is known the moment it is opened, and the show grows with it:
+--   common     a short shake and a warm flash
+--   rare       a longer shake, the gift lifts, a blue glow and a burst of sparks
+--   epic       the column dims, purple light rays turn, the shake builds, a bigger burst, the ribbon bounces in
+--   legendary  a drumroll, the column goes dark, the gift rises and trembles, orange rays, a double flash,
+--              a shower of sparks and the ribbon slams in
+local CER = {
+    common    = { build = 1.2, amp = 7,  lift = 0,  dim = 0,    rays = 0,    sparks = 0,  tint = { 1.00, 0.85, 0.60 }, bounce = 0,    reveal = 1.0, sound = 878 },
+    rare      = { build = 1.7, amp = 8,  lift = 8,  dim = 0.25, rays = 0,    sparks = 16, tint = { 0.40, 0.70, 1.00 }, bounce = 0.15, reveal = 1.3, sound = 878 },
+    epic      = { build = 2.3, amp = 10, lift = 16, dim = 0.50, rays = 0.55, sparks = 30, tint = { 0.75, 0.40, 1.00 }, bounce = 0.30, reveal = 1.7, sound = 888 },
+    legendary = { build = 3.3, amp = 13, lift = 26, dim = 0.75, rays = 0.85, sparks = 48, tint = { 1.00, 0.58, 0.12 }, bounce = 0.45, reveal = 2.3, sound = 888,
+                  drum = true, double = true },
+}
+local GIFT_X, GIFT_Y = 1480, -400
+local DRUMROLL = "Interface\\AddOns\\OutlawOS\\Media\\Sounds\\drumroll.mp3"
+
+-- `force`: the Guild Master's rehearsal of one rarity (/veil ceremony <rarity>). Nothing is opened or sent.
+function Panel:Ceremony(force)
     local ui = self.ui
     if ui.cer then return end
-    local g = WV:Open()
-    if not g then return end
-    ui.cer = { t = 0, g = g }
-    pcall(PlaySound, 862)
+    local g
+    if force then
+        if not CER[force] then return end
+        g = { rarity = force, scene = ui.scene or "cabin", from = WV.HOST, rehearsal = true }
+    else
+        g = WV:Open()
+        if not g then return end
+    end
+    local p = CER[g.rarity] or CER.common
+    ui.cer = { t = 0, g = g, p = p, phase = "build" }
+    local tint = p.tint
+    ui.fxTint:SetVertexColor(tint[1], tint[2], tint[3]); ui.fxRays:SetVertexColor(tint[1], tint[2], tint[3])
+    ui.fxFlash:SetVertexColor(math.min(1, tint[1] + 0.3), math.min(1, tint[2] + 0.3), math.min(1, tint[3] + 0.3))
+    if p.drum then pcall(PlaySoundFile, DRUMROLL, "Master") else pcall(PlaySound, 862) end
     self:Refresh()
 end
+
+local function spark(ui, i)
+    local s = ui.sparks[i]
+    if not s then
+        s = ui.c:CreateTexture(nil, "OVERLAY", nil, 6); s:SetTexture(MEDIA .. "glow_white"); s:SetBlendMode("ADD")
+        ui.sparks[i] = s
+    end
+    return s
+end
+
 function Panel:_CeremonyStep(e)
     local ui = self.ui
     local k = ui.cer
     k.t = k.t + e
-    local t = k.t
-    if t < 1.2 then
-        local shake = math.sin(t * 38) * 7 * (1 - t / 1.2 * 0.3)
-        ui.gift:ClearAllPoints(); ui.gift:SetPoint("CENTER", ui.c, "TOPLEFT", 1480 + shake, -400)
-        pcall(ui.gift.SetRotation, ui.gift, math.sin(t * 30) * 0.08)
-    elseif t < 1.7 then
-        local a = (t - 1.2) / 0.5
-        ui.flash:SetAlpha(a); ui.gift:SetAlpha(1 - a)
-    elseif not k.shown then
-        k.shown = true
-        ui.cer = nil
-        ui.gift:SetAlpha(1); pcall(ui.gift.SetRotation, ui.gift, 0); ui.gift:ClearAllPoints(); ui.gift:SetPoint("CENTER", ui.c, "TOPLEFT", 1480, -400)
-        self:Refresh()
-        ui.cerOut = 0
-        pcall(PlaySound, (k.g.rarity == "legendary" or k.g.rarity == "epic") and 888 or 878)
-        ui.c:SetScript("OnUpdate", nil)
-        local fade = 0
-        ui.c:SetScript("OnUpdate", function(_, el)
-            fade = fade + el
-            ui.flash:SetAlpha(math.max(0, 1 - fade / 0.9))
-            local a = math.min(1, fade / 0.7)
-            ui.globe:SetAlpha(a); ui.ribbon:SetAlpha(a); ui.ribbonLbl:SetAlpha(a)
-            if fade > 1 then
-                ui.c:SetScript("OnUpdate", nil)
-                local ticker = 0
-                ui.c:SetScript("OnUpdate", function(_, e2)
-                    ticker = ticker + e2
-                    if ticker > 30 then ticker = 0; Panel:Refresh() end
-                    if ui.cer then Panel:_CeremonyStep(e2) end
-                end)
+    local t, p = k.t, k.p
+    local D = p.build
+    if k.phase == "build" then
+        local x = math.min(1, t / D)
+        -- the shake grows as it goes; the rarer, the higher the gift lifts
+        local amp = p.amp * (0.35 + 0.65 * x)
+        local freq = 30 + 20 * x
+        local dx = math.sin(t * freq) * amp
+        local dy = -p.lift * x + math.cos(t * freq * 0.7) * amp * 0.25
+        ui.gift:ClearAllPoints(); ui.gift:SetPoint("CENTER", ui.c, "TOPLEFT", GIFT_X + dx, GIFT_Y - dy)
+        pcall(ui.gift.SetRotation, ui.gift, math.sin(t * freq * 0.8) * 0.06 * (0.5 + x))
+        ui.fxDim:SetAlpha(p.dim * math.min(1, t / 0.6))
+        ui.fxTint:SetAlpha((0.25 + 0.55 * x) * (0.75 + 0.25 * math.sin(t * (6 + 10 * x))))
+        ui.fxTint:SetSize(300 + 120 * x, 300 + 120 * x)
+        if p.rays > 0 then
+            ui.fxRays:SetAlpha(p.rays * x); pcall(ui.fxRays.SetRotation, ui.fxRays, t * 0.6)
+        end
+        if t >= D then k.phase, k.t = "flash", 0 end
+    elseif k.phase == "flash" then
+        local a = math.min(1, t / 0.35)
+        ui.fxFlash:SetAlpha(a); ui.flash:SetAlpha(a * 0.6); ui.gift:SetAlpha(1 - a)
+        ui.fxFlash:SetSize(420 + 220 * a, 420 + 220 * a)
+        if t >= 0.35 then
+            k.phase, k.t = "reveal", 0
+            ui.gift:SetAlpha(1); pcall(ui.gift.SetRotation, ui.gift, 0)
+            ui.gift:ClearAllPoints(); ui.gift:SetPoint("CENTER", ui.c, "TOPLEFT", GIFT_X, GIFT_Y)
+            self:Refresh()
+            ui.globe:SetAlpha(0); ui.ribbon:SetAlpha(0); ui.ribbonLbl:SetAlpha(0)
+            pcall(PlaySound, p.sound)
+            if p.double then pcall(PlaySound, 8959) end
+            -- sparks: out from the centre, then falling
+            k.sp = {}
+            for i = 1, p.sparks do
+                local ang = math.random() * math.pi * 2
+                local v = 140 + math.random() * (p.double and 300 or 200)
+                k.sp[i] = { vx = math.cos(ang) * v, vy = math.sin(ang) * v + 60, x = 0, y = 0, size = 8 + math.random() * 14, life = 0.8 + math.random() * 1.0 }
+                local s = spark(ui, i)
+                local tt = p.tint
+                s:SetVertexColor(math.min(1, tt[1] + 0.25), math.min(1, tt[2] + 0.25), math.min(1, tt[3] + 0.25))
+                s:SetSize(k.sp[i].size, k.sp[i].size); s:Show()
             end
-        end)
-        GuildOS:Print(string.format("You opened a |cffffd36a%s|r %s globe from %s!", WV.RARITY_NAME[k.g.rarity], WV.SCENE_NAME[k.g.scene], k.g.from))
+        end
+    elseif k.phase == "reveal" then
+        local R = p.reveal
+        -- the flash fades (a legendary flashes twice), the globe comes up
+        local f = math.max(0, 1 - t / 0.9)
+        if p.double and t > 0.25 and t < 0.75 then f = math.max(f, 1 - math.abs(t - 0.45) / 0.3) end
+        ui.fxFlash:SetAlpha(f); ui.flash:SetAlpha(f * 0.5)
+        local a = math.min(1, t / 0.6)
+        ui.globe:SetAlpha(a)
+        -- the ribbon drops in after the globe, with a bounce for the rarer ones
+        local rb = math.max(0, math.min(1, (t - 0.35) / 0.5))
+        ui.ribbon:SetAlpha(rb); ui.ribbonLbl:SetAlpha(rb)
+        local sc = 1 + p.bounce * math.sin(math.pi * rb) + (p.double and (1 - rb) * 0.6 or 0) * (rb > 0 and 1 or 0)
+        ui.ribbon:SetSize(316 * sc, 79 * sc)
+        font(ui.ribbonLbl, math.floor(26 * sc + 0.5), "capsBold")
+        -- rays keep turning, then fade; the dimmer lifts
+        local out = math.max(0, math.min(1, (t - (R - 0.7)) / 0.7))
+        if p.rays > 0 then ui.fxRays:SetAlpha(p.rays * (1 - out)); pcall(ui.fxRays.SetRotation, ui.fxRays, (D + t) * 0.6) end
+        ui.fxTint:SetAlpha(0.6 * (1 - out))
+        ui.fxDim:SetAlpha(p.dim * (1 - out))
+        for i, sp in ipairs(k.sp or {}) do
+            local s = ui.sparks[i]
+            sp.x = sp.x + sp.vx * e; sp.y = sp.y + sp.vy * e
+            sp.vy = sp.vy - 260 * e; sp.vx = sp.vx * (1 - 0.8 * e)
+            local life = 1 - t / sp.life
+            if life <= 0 then s:Hide()
+            else
+                s:ClearAllPoints(); s:SetPoint("CENTER", ui.c, "TOPLEFT", GIFT_X + sp.x, GIFT_Y + 10 + sp.y)
+                s:SetAlpha(life)
+            end
+        end
+        if t >= R then
+            -- done: everything back as it was
+            for _, s in ipairs(ui.sparks) do s:Hide() end
+            ui.fxDim:SetAlpha(0); ui.fxRays:SetAlpha(0); ui.fxTint:SetAlpha(0); ui.fxFlash:SetAlpha(0); ui.flash:SetAlpha(0)
+            ui.globe:SetAlpha(1); ui.ribbon:SetAlpha(1); ui.ribbonLbl:SetAlpha(1)
+            ui.ribbon:SetSize(316, 79); font(ui.ribbonLbl, 26, "capsBold")
+            local g = k.g
+            ui.cer = nil
+            self:Refresh()
+            if g.rehearsal then
+                GuildOS:Print("Rehearsal: " .. (g.rarity == "epic" and "an " or "a ") .. WV.RARITY_NAME[g.rarity] .. " opening. Nothing was opened or sent.")
+            else
+                GuildOS:Print(string.format("You opened %s |cffffd36a%s|r %s globe from %s!", g.rarity == "epic" and "an" or "a", WV.RARITY_NAME[g.rarity], WV.SCENE_NAME[g.scene], g.from))
+            end
+        end
     end
 end
