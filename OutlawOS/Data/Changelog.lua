@@ -9,7 +9,7 @@ GuildOS.RELEASE_NOTES = {
     text = [[
 - Raid leader ranks are now one guild-wide list, so a leader's roster and Sync rosters reach everyone. Tick ranks in Cores > Config.
 - Winter Veil: the Guild Master can preview Draw, Wrapping and Opening; globes open until Jan 1; screens tidied.
-- Leaving the guild takes someone off raid cores and sign-ups; leaders' addons do it, and catch up at login.
+- Leaving the guild takes you off raid cores and sign-ups; leaders' addons do it.
 - Crafts: the recipe card lists every online crafter, with View all for the full list.
 - No "Looking to join?" for members whose guild was still loading, or for a member's guildless alts.
 - My Toon: Event Collection, 33 keepsakes; officers and Event Organizers hand out the event ones. Shift-click to link, right-click to pin three.
