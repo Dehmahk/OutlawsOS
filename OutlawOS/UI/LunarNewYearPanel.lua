@@ -231,6 +231,34 @@ function Panel:Build(panel)
         child:SetSize(640, 10)
         ui.inSF, ui.inChild, ui.inRows = sf, child, {}
         ui.inEmpty = txt(v, 16, "italic", DIM); ui.inEmpty:SetWidth(620); at(ui.inEmpty, v, 594, 100)
+        ui.openAll = primary(UI:CreateButton(v, "Open All", 140, 30), 15); at(ui.openAll, v, 1100, 56)
+        ui.openAll:SetScript("OnClick", function()
+            for _, e in ipairs(LN:Inbox()) do if not e.opened then Panel:Play(e.from, true) end end
+        end)
+
+        -- The opening: the envelope pops up over the list and trembles, bursts open in a gold flash, and lucky
+        -- coins spill out while the count runs up to its total; then the sender and the note. Open All plays
+        -- them one after another, a little quicker. A click skips to the reveal, a second closes it.
+        local fx = CreateFrame("Frame", nil, v); fx:SetFrameLevel(v:GetFrameLevel() + 20)
+        fx:SetPoint("TOPLEFT", v, "TOPLEFT", 576, -10); fx:SetSize(700, 540); fx:EnableMouse(true); fx:Hide()
+        fx.dim = fill(fx, 0.04, 0.01, 0.01, 0.88, "BACKGROUND"); fx.dim:SetAllPoints()
+        local GLOW = "Interface\\AddOns\\OutlawOS\\Media\\Veil\\glow_white"
+        fx.glow = fx:CreateTexture(nil, "ARTWORK", nil, 1); fx.glow:SetTexture(GLOW); fx.glow:SetBlendMode("ADD")
+        fx.glow:SetVertexColor(1, 0.45, 0.15); fx.glow:SetPoint("CENTER", fx, "TOPLEFT", 350, -200); fx.glow:SetSize(420, 420)
+        fx.env = fx:CreateTexture(nil, "ARTWORK", nil, 3); fx.env:SetPoint("CENTER", fx, "TOPLEFT", 350, -200); fx.env:SetSize(230, 230)
+        fx.flash = fx:CreateTexture(nil, "OVERLAY", nil, 4); fx.flash:SetTexture(GLOW); fx.flash:SetBlendMode("ADD")
+        fx.flash:SetVertexColor(1, 0.85, 0.45); fx.flash:SetPoint("CENTER", fx, "TOPLEFT", 350, -200); fx.flash:SetSize(560, 560)
+        fx.count = txt(fx, 34, "serifBold", GOLD, "CENTER"); fx.count:SetWidth(660); at(fx.count, fx, 20, 330)
+        fx.name = txt(fx, 24, "serifBold", CREAM, "CENTER"); fx.name:SetWidth(660); at(fx.name, fx, 20, 378)
+        fx.note = txt(fx, 19, "italic", CREAM, "CENTER"); fx.note:SetWidth(620); fx.note:SetWordWrap(true); at(fx.note, fx, 40, 414)
+        fx.coins = {}
+        for i = 1, 24 do
+            local cn = fx:CreateTexture(nil, "OVERLAY", nil, 5); cn:SetTexture(MEDIA .. "coin_small"); cn:Hide()
+            fx.coins[i] = cn
+        end
+        fx:SetScript("OnMouseDown", function() if ui.cur then ui.cur.skip = true end end)
+        ui.fx, ui.queue = fx, {}
+        v:SetScript("OnUpdate", function(_, e) if ui.cur or #ui.queue > 0 then pcall(Panel._Step, Panel, e) end end)
     end
 
     -- Lantern Wishes --------------------------------------------------
@@ -396,6 +424,7 @@ function Panel:Paint_envelopes(ui)
     local sealed = 0
     for _, e in ipairs(list) do if not e.opened then sealed = sealed + 1 end end
     ui.inboxCount:SetText(#list == 0 and "" or string.format("%d envelope%s, %d sealed.", #list, #list == 1 and "" or "s", sealed))
+    ui.openAll:SetShown(sealed > 1)
     ui.inEmpty:SetText(#list == 0 and "No envelopes yet. When a guildmate sends you one, it waits here, sealed." or "")
     local UI = GuildOS.UI
     local ROW = 96
@@ -425,7 +454,7 @@ function Panel:Paint_envelopes(ui)
             r.coins:SetText("")
             r.open:Show()
             local from = e.from
-            r.open:SetScript("OnClick", function() LN:OpenEnvelope(from); Panel:Refresh() end)
+            r.open:SetScript("OnClick", function() Panel:Play(from) end)
         end
         r:Show()
     end
@@ -545,4 +574,88 @@ function Panel:Paint_fortune(ui)
         end
     end
     ui.fPast:SetText(#past > 0 and table.concat(past, "\n") or "None yet.")
+end
+
+----------------------------------------------------------------------
+-- Opening an envelope
+----------------------------------------------------------------------
+function Panel:Play(from, quick)
+    local ui = self.ui
+    if not ui or not ui.queue then return end
+    if ui.cur and ui.cur.from == from then return end
+    for _, q in ipairs(ui.queue) do if q.from == from then return end end
+    ui.queue[#ui.queue + 1] = { from = from, quick = quick }
+end
+
+local function ease(x) return 1 - (1 - x) * (1 - x) end
+
+function Panel:_Step(e)
+    local ui = self.ui
+    local fx = ui.fx
+    if not ui.cur then
+        local q = table.remove(ui.queue, 1)
+        if not q then return end
+        local me = string.lower(LN.Me() or "")
+        local env = LN:Store().env[q.from] and LN:Store().env[q.from][me]
+        if not env then return end
+        ui.cur = { from = q.from, e = env, t = 0, speed = q.quick and 1.6 or 1, coins = LN.Coins(q.from, me) }
+        fx.env:SetTexture(MEDIA .. "env_" .. (LN.DESIGN_SET[env.d] and env.d or "goat")); fx.env:SetAlpha(0)
+        fx.flash:SetAlpha(0); fx.glow:SetAlpha(0)
+        for _, f in ipairs({ fx.count, fx.name, fx.note }) do f:SetText(""); f:SetAlpha(0) end
+        for _, c in ipairs(fx.coins) do c:Hide() end
+        fx:SetAlpha(1); fx:Show()
+        pcall(PlaySound, 862)
+    end
+    local k = ui.cur
+    if k.skip and k.t < 0.9 then k.t, k.skip = 0.9, false end
+    k.t = k.t + e * k.speed
+    local t = k.t
+    if t < 0.35 then                                     -- the envelope pops in
+        local x = ease(t / 0.35)
+        fx.env:SetAlpha(x); fx.env:SetSize(130 + 100 * x, 130 + 100 * x); fx.glow:SetAlpha(0.45 * x)
+    elseif t < 0.9 then                                  -- it trembles, the glow pulses
+        local x = (t - 0.35) / 0.55
+        fx.env:ClearAllPoints(); fx.env:SetPoint("CENTER", fx, "TOPLEFT", 350 + math.sin(t * 45) * 6 * x, -200)
+        pcall(fx.env.SetRotation, fx.env, math.sin(t * 38) * 0.08 * x)
+        fx.glow:SetAlpha(0.45 + 0.4 * x * (0.6 + 0.4 * math.sin(t * 20)))
+        fx.flash:SetAlpha(x * x * 0.9)
+    elseif not k.opened then                             -- it bursts open: coins fly, the sender is named
+        k.opened = true
+        LN:OpenEnvelope(k.from)
+        fx.env:ClearAllPoints(); fx.env:SetPoint("CENTER", fx, "TOPLEFT", 350, -200); pcall(fx.env.SetRotation, fx.env, 0)
+        fx.name:SetText("From " .. tostring(k.e.fn or k.from))
+        fx.note:SetText(k.e.n ~= "" and ("\"" .. k.e.n .. "\"") or "")
+        pcall(PlaySound, 888)
+        k.cs = {}
+        local n = math.min(#fx.coins, 8 + math.floor(k.coins / 6))
+        for i = 1, n do
+            local c = fx.coins[i]
+            local ang = -math.pi / 2 + (math.random() - 0.5) * 2.6
+            local v = 180 + math.random() * 220
+            local sz = 18 + math.random() * 14
+            k.cs[i] = { x = 0, y = 0, vx = math.cos(ang) * v, vy = math.sin(ang) * v, spin = (math.random() - 0.5) * 12, life = 1.0 + math.random() * 0.7 }
+            c:SetSize(sz, sz); c:Show()
+        end
+    else                                                 -- coins fall, the count runs up, the words fade in
+        local r = t - 0.9
+        fx.flash:SetAlpha(math.max(0, 0.9 - r * 1.8))
+        local shown = math.min(k.coins, math.floor(k.coins * math.min(1, r / 0.8)))
+        fx.count:SetText("+" .. shown .. " lucky coins"); fx.count:SetAlpha(math.min(1, r / 0.2))
+        fx.name:SetAlpha(math.min(1, math.max(0, (r - 0.3) / 0.3))); fx.note:SetAlpha(math.min(1, math.max(0, (r - 0.45) / 0.35)))
+        for i, cs in ipairs(k.cs or {}) do
+            local c = fx.coins[i]
+            cs.x = cs.x + cs.vx * e * k.speed; cs.y = cs.y + cs.vy * e * k.speed; cs.vy = cs.vy + 520 * e * k.speed
+            local life = 1 - r / cs.life
+            if life <= 0 then c:Hide() else
+                c:ClearAllPoints(); c:SetPoint("CENTER", fx, "TOPLEFT", 350 + cs.x, -200 - cs.y)
+                pcall(c.SetRotation, c, r * cs.spin); c:SetAlpha(life)
+            end
+        end
+        local hold = k.speed > 1 and 1.7 or 2.8
+        if r > hold then fx:SetAlpha(math.max(0, 1 - (r - hold) / 0.35)) end
+        if r > hold + 0.35 or (k.skip and r > 0.5) then
+            fx:Hide(); ui.cur = nil
+            self:Refresh()
+        end
+    end
 end
