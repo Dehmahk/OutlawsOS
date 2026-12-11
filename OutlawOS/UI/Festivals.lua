@@ -106,7 +106,9 @@ function P:Build(panel)
             b:SetShown(on)
             if on then
                 b:ClearAllPoints()
-                if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", bar, "LEFT", 4, 0) end
+                -- The Outlaw look's crest hangs over the bar's left end: the first sub-tab starts clear of it.
+                local x0 = (GuildOS.Art and GuildOS.Art.Active and GuildOS.Art.Active()) and 172 or 4
+                if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", bar, "LEFT", x0, 0) end
                 prev = b
             end
         end
