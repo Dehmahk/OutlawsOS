@@ -282,6 +282,9 @@ function Panel:Build(panel)
         ui.ground = {}
         for i = 1, 24 do
             local t = v:CreateTexture(nil, "ARTWORK"); t:SetTexture(MEDIA .. "lantern_dark"); t:SetSize(80, 80)
+            -- waiting on the ground: unlit, until Feb 20
+            if t.SetDesaturated then t:SetDesaturated(true) end
+            t:SetVertexColor(0.75, 0.45, 0.40, 0.85)
             at(t, v, 30 + ((i - 1) % 12) * 100, 300 + math.floor((i - 1) / 12) * 100)
             ui.ground[i] = t
         end
@@ -466,7 +469,10 @@ function Panel:Paint_lanterns(ui, now)
     local released = LN:Released()
     local lanterns = LN:Lanterns()
     local mine = LN:MyWish()
-    ui.lnBig:SetTexture(MEDIA .. (released and "lantern" or (mine and "lantern" or "lantern_dark")))
+    local lit = released or mine ~= nil
+    ui.lnBig:SetTexture(MEDIA .. (lit and "lantern" or "lantern_dark"))
+    if ui.lnBig.SetDesaturated then ui.lnBig:SetDesaturated(not lit) end
+    if lit then ui.lnBig:SetVertexColor(1, 1, 1, 1) else ui.lnBig:SetVertexColor(0.75, 0.45, 0.40, 0.85) end
     local open = LN:Running() and not released
     ui.wish:SetShown(open); ui.wishSave:SetShown(open)
     if released then
