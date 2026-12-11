@@ -8,7 +8,8 @@
 --
 -- Like the Winter Veil seal, the secret is kept on screen, not against someone reading the addon's files.
 -- Wire: SyncService domain "love", guild only. Every act is about its sender: "card" (a valentine they sent),
--- "open" (one they opened), "pull" and "snap" (one client answers with the whole event).
+-- "open" (one they opened), "pull" and "snap" (one client answers with the whole event), "mine" (at login each
+-- client sends again its own cards and opens, so a card sent while nobody else was online still gets out).
 ----------------------------------------------------------------------
 local LV = {}
 GuildOS.LoveIsInTheAir = LV
@@ -18,10 +19,11 @@ LV.SHOW_FROM  = 1801458000   -- Mon Feb 1 2027 00:00 EST: the tab appears, valen
 LV.REVEAL_AT  = 1802581200   -- Sun Feb 14 00:00 EST: sending closes, every card opens, the admirers are named
 LV.SHOW_UNTIL = 1802667600   -- Mon Feb 15 00:00 EST: the tab goes (the keepsake stays)
 LV.MAX_SENT   = 10
-LV.NOTE_MAX   = 80
+LV.NOTE_MAX   = 100
 
-LV.DESIGNS = { "rose", "heart", "candy" }
-LV.DESIGN_NAME = { rose = "Red Rose", heart = "Golden Heart", candy = "Candy Heart" }
+LV.DESIGNS = { "rose", "heart", "candy", "arrow", "letter", "chocolate", "lock", "hearts", "moon", "bouquet" }
+LV.DESIGN_NAME = { rose = "Red Rose", heart = "Golden Heart", candy = "Candy Heart", arrow = "Cupid's Arrow", letter = "Love Letter",
+    chocolate = "Chocolates", lock = "Heart Lock", hearts = "Three Hearts", moon = "Moonlit", bouquet = "Bouquet" }
 local DESIGN_SET = {}
 for _, d in ipairs(LV.DESIGNS) do DESIGN_SET[d] = true end
 LV.DESIGN_SET = DESIGN_SET
@@ -225,6 +227,11 @@ function LV:OnSync(env, sender)
         if d.k == sk then any = takeCard(d.k, d.to, d.c) end
     elseif act == "open" then
         if d.k == sk then any = takeOpen(d.k, d.from, d.at) end
+    elseif act == "mine" then
+        if d.k == sk then
+            for to, c in pairs(type(d.cards) == "table" and d.cards or {}) do any = takeCard(sk, to, c) or any end
+            for from, at in pairs(type(d.opens) == "table" and d.opens or {}) do any = takeOpen(sk, from, at) or any end
+        end
     elseif act == "pull" then
         self:_AnswerPull()
     elseif act == "snap" then
@@ -247,6 +254,14 @@ function LV:_AnswerPull()
 end
 function LV:Pull() publish("pull", {}) end
 
+-- This character's own cards and opens, sent again: what it sent while alone online reaches the guild.
+function LV:PushMine()
+    local s, k = self:Store(), keyOf(me())
+    local cards, opens = s.cards[k], s.opens[k]
+    if not (cards and next(cards)) and not (opens and next(opens)) then return end
+    publish("mine", { k = k, cards = cards or {}, opens = opens or {} })
+end
+
 function LV:Initialize()
     if GuildOS.SyncService then
         GuildOS.SyncService.GUILD_ONLY_DOMAINS.love = true
@@ -257,6 +272,7 @@ function LV:Initialize()
     f:SetScript("OnEvent", function(_, _, isLogin, isReload)
         if not LV:Visible() or not (isLogin or isReload) then return end
         GuildOS.Compat.After(28 + math.random() * 10, function() LV:Pull() end)
+        GuildOS.Compat.After(45 + math.random() * 15, function() pcall(LV.PushMine, LV) end)
         GuildOS.Compat.After(50, function()
             local n = LV:AdmirerCount()
             if n == 0 then return end

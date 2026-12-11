@@ -117,19 +117,20 @@ function Panel:Build(panel)
     local l2 = txt(area, 16, "serif", CREAM); at(l2, area, 32, 168); l2:SetText("Card")
     ui.designBtns = {}
     for i, d in ipairs(LV.DESIGNS) do
-        local b = CreateFrame("Button", nil, area); b:SetSize(110, 120); at(b, area, 26 + (i - 1) * 124, 190)
+        local col, row = (i - 1) % 5, math.floor((i - 1) / 5)
+        local b = CreateFrame("Button", nil, area); b:SetSize(100, 100); at(b, area, 26 + col * 104, 188 + row * 104)
         b.sel = fill(b, 1, 0.6, 0.75, 0.25); b.sel:SetAllPoints()
-        local im = b:CreateTexture(nil, "ARTWORK"); im:SetTexture(MEDIA .. "card_" .. d); im:SetSize(92, 92); im:SetPoint("TOP", 0, -2)
-        local nm = txt(b, 13, "serif", CREAM, "CENTER"); nm:SetWidth(110); nm:SetPoint("BOTTOM", 0, 4); nm:SetText(LV.DESIGN_NAME[d])
+        local im = b:CreateTexture(nil, "ARTWORK"); im:SetTexture(MEDIA .. "card_" .. d); im:SetSize(78, 78); im:SetPoint("TOP", 0, -2)
+        local nm = txt(b, 12, "serif", CREAM, "CENTER"); nm:SetWidth(100); nm:SetPoint("BOTTOM", 0, 3); nm:SetText(LV.DESIGN_NAME[d])
         local hl = b:CreateTexture(nil, "HIGHLIGHT"); hl:SetTexture(WHITE); hl:SetVertexColor(1, 0.9, 0.9, 0.12); hl:SetAllPoints()
         b:SetScript("OnClick", function() ui.design = d; Panel:Refresh() end)
         ui.designBtns[d] = b
     end
-    local l3 = txt(area, 16, "serif", CREAM); at(l3, area, 32, 324); l3:SetText("Note (up to " .. LV.NOTE_MAX .. " characters, unsigned)")
-    ui.note = UI:CreateInput(area, 480, 28, { max = LV.NOTE_MAX, placeholder = "Roses are red..." }); at(ui.note, area, 32, 348)
-    ui.send = primary(UI:CreateButton(area, "Send Valentine", 200, 34)); at(ui.send, area, 32, 392)
-    ui.sendMsg = txt(area, 15, "italic", DIM); ui.sendMsg:SetWidth(480); ui.sendMsg:SetWordWrap(true); at(ui.sendMsg, area, 32, 436)
-    ui.sentList = txt(area, 14, "serif", DIM); ui.sentList:SetWidth(480); ui.sentList:SetWordWrap(true); at(ui.sentList, area, 32, 480)
+    local l3 = txt(area, 16, "serif", CREAM); at(l3, area, 32, 400); l3:SetText("Note (up to " .. LV.NOTE_MAX .. " characters, unsigned)")
+    ui.note = UI:CreateInput(area, 510, 28, { max = LV.NOTE_MAX, placeholder = "Roses are red..." }); at(ui.note, area, 32, 424)
+    ui.send = primary(UI:CreateButton(area, "Send Valentine", 200, 34)); at(ui.send, area, 32, 462)
+    ui.sendMsg = txt(area, 15, "italic", DIM); ui.sendMsg:SetWidth(290); ui.sendMsg:SetWordWrap(true); at(ui.sendMsg, area, 246, 464)
+    ui.sentList = txt(area, 14, "serif", DIM); ui.sentList:SetWidth(510); ui.sentList:SetWordWrap(true); at(ui.sentList, area, 32, 508)
     ui.send:SetScript("OnClick", function()
         local ok, why = LV:SendCard(ui.to:GetText() or "", ui.design, ui.note:GetText() or "")
         if ok then
@@ -145,7 +146,9 @@ function Panel:Build(panel)
     local t2 = txt(area, 26, "serifBold", PINK); at(t2, area, 590, 24); t2:SetText("Your Valentines")
     ui.inCount = txt(area, 16, "serif", DIM); ui.inCount:SetWidth(640); at(ui.inCount, area, 592, 60)
     ui.openAll = primary(UI:CreateButton(area, "Open All", 140, 30), 15); at(ui.openAll, area, 1100, 54)
-    ui.openAll:SetScript("OnClick", function() LV:OpenAll(); Panel:Refresh() end)
+    ui.openAll:SetScript("OnClick", function()
+        for _, e in ipairs(LV:Inbox()) do if not e.opened then Panel:Play(e.from, true) end end
+    end)
     -- before the reveal: the stack of sealed cards
     ui.stack = {}
     for i = 1, 6 do
@@ -158,6 +161,27 @@ function Panel:Build(panel)
     local sf, child = UI:CreateScrollFrame(area)
     sf:SetSize(660, 450); at(sf, area, 590, 96); child:SetSize(640, 10)
     ui.sf, ui.child, ui.rows = sf, child, {}
+
+    -- the opening: a card pops up over the list, shakes, bursts in a pink flash and turns to show its design,
+    -- its sender and its note while hearts float up. Open All plays them one after another, a little quicker.
+    local fx = CreateFrame("Frame", nil, area); fx:SetFrameLevel(area:GetFrameLevel() + 20)
+    fx:SetPoint("TOPLEFT", area, "TOPLEFT", 576, -10); fx:SetSize(700, 540); fx:EnableMouse(true); fx:Hide()
+    fx.dim = fill(fx, 0.05, 0.0, 0.02, 0.85, "BACKGROUND"); fx.dim:SetAllPoints()
+    fx.glow = fx:CreateTexture(nil, "ARTWORK", nil, 1); fx.glow:SetTexture("Interface\\AddOns\\OutlawOS\\Media\\Veil\\glow_white")
+    fx.glow:SetBlendMode("ADD"); fx.glow:SetVertexColor(1, 0.45, 0.65); fx.glow:SetPoint("CENTER", fx, "TOPLEFT", 350, -210); fx.glow:SetSize(420, 420)
+    fx.card = fx:CreateTexture(nil, "ARTWORK", nil, 3); fx.card:SetPoint("CENTER", fx, "TOPLEFT", 350, -210); fx.card:SetSize(240, 240)
+    fx.flash = fx:CreateTexture(nil, "OVERLAY", nil, 4); fx.flash:SetTexture("Interface\\AddOns\\OutlawOS\\Media\\Veil\\glow_white")
+    fx.flash:SetBlendMode("ADD"); fx.flash:SetVertexColor(1, 0.75, 0.85); fx.flash:SetPoint("CENTER", fx, "TOPLEFT", 350, -210); fx.flash:SetSize(560, 560)
+    fx.name = txt(fx, 26, "serifBold", PINK, "CENTER"); fx.name:SetWidth(660); at(fx.name, fx, 20, 360)
+    fx.note = txt(fx, 19, "italic", CREAM, "CENTER"); fx.note:SetWidth(620); fx.note:SetWordWrap(true); at(fx.note, fx, 40, 400)
+    fx.hearts = {}
+    for i = 1, 18 do
+        local h = fx:CreateTexture(nil, "OVERLAY", nil, 5); h:SetTexture(MEDIA .. "heart_small"); h:Hide()
+        fx.hearts[i] = h
+    end
+    fx:SetScript("OnMouseDown", function() if ui.cur then ui.cur.skip = true end end)
+    ui.fx, ui.queue = fx, {}
+    c:SetScript("OnUpdate", function(_, e) if ui.cur or #ui.queue > 0 then pcall(Panel._Step, Panel, e) end end)
 
     LV:Listen(function() if ui.c:IsVisible() then Panel:Refresh() end end)
     c:SetScript("OnShow", function() Panel.ui = ui; Panel:Refresh() end)
@@ -234,10 +258,89 @@ function Panel:Refresh()
             r.body:SetText("|cffd9a0b0Sealed with a kiss. Open it to see who.|r")
             r.open:Show()
             local from = e.from
-            r.open:SetScript("OnClick", function() LV:OpenCard(from); Panel:Refresh() end)
+            r.open:SetScript("OnClick", function() Panel:Play(from) end)
         end
         r:Show()
     end
     for i = #list + 1, #ui.rows do ui.rows[i]:Hide() end
     ui.child:SetHeight(math.max(10, #list * ROW))
+end
+
+----------------------------------------------------------------------
+-- The opening animation
+----------------------------------------------------------------------
+function Panel:Play(from, quick)
+    local ui = self.ui
+    if not ui or not LV:Revealed() then return end
+    if ui.cur and ui.cur.from == from then return end
+    for _, q in ipairs(ui.queue) do if q.from == from then return end end
+    ui.queue[#ui.queue + 1] = { from = from, quick = quick }
+end
+
+local function ease(x) return 1 - (1 - x) * (1 - x) end
+
+function Panel:_Step(e)
+    local ui = self.ui
+    local fx = ui.fx
+    if not ui.cur then
+        local q = table.remove(ui.queue, 1)
+        if not q then return end
+        local s = LV:Store().cards[q.from]
+        local c = s and s[string.lower(LV.Me() or "")]
+        if not c then return end
+        ui.cur = { from = q.from, c = c, t = 0, speed = q.quick and 1.6 or 1 }
+        fx.card:SetTexture(MEDIA .. "card_sealed"); fx.card:SetAlpha(0); fx.flash:SetAlpha(0); fx.glow:SetAlpha(0)
+        fx.name:SetText(""); fx.note:SetText(""); fx.name:SetAlpha(0); fx.note:SetAlpha(0)
+        for _, h in ipairs(fx.hearts) do h:Hide() end
+        fx:SetAlpha(1); fx:Show()
+        pcall(PlaySound, 862)
+    end
+    local k = ui.cur
+    if k.skip and k.t < 0.9 then k.t, k.skip = 0.9, false end   -- a click skips to the reveal; a second closes it
+    k.t = k.t + e * k.speed
+    local t = k.t
+    if t < 0.35 then                                     -- the card pops in
+        local x = ease(t / 0.35)
+        fx.card:SetAlpha(x); fx.card:SetSize(140 + 100 * x, 140 + 100 * x); fx.glow:SetAlpha(0.4 * x)
+    elseif t < 0.9 then                                  -- it trembles, the glow pulses
+        local x = (t - 0.35) / 0.55
+        fx.card:ClearAllPoints(); fx.card:SetPoint("CENTER", fx, "TOPLEFT", 350 + math.sin(t * 45) * 6 * x, -210)
+        pcall(fx.card.SetRotation, fx.card, math.sin(t * 38) * 0.08 * x)
+        fx.glow:SetAlpha(0.4 + 0.4 * x * (0.6 + 0.4 * math.sin(t * 20)))
+        fx.flash:SetAlpha(x * x * 0.9)
+    elseif not k.opened then                             -- the burst: it opens, the sender is named
+        k.opened = true
+        LV:OpenCard(k.from)
+        fx.card:ClearAllPoints(); fx.card:SetPoint("CENTER", fx, "TOPLEFT", 350, -210); pcall(fx.card.SetRotation, fx.card, 0)
+        fx.card:SetTexture(MEDIA .. "card_" .. (LV.DESIGN_SET[k.c.d] and k.c.d or "heart"))
+        fx.name:SetText("From " .. tostring(k.c.fn or k.from) .. "!")
+        fx.note:SetText(k.c.n ~= "" and ("\"" .. k.c.n .. "\"") or "(no note, just love)")
+        pcall(PlaySound, 888)
+        k.hs = {}
+        for i, h in ipairs(fx.hearts) do
+            local ang = -math.pi / 2 + (math.random() - 0.5) * 2.4
+            local v = 120 + math.random() * 160
+            local sz = 16 + math.random() * 22
+            k.hs[i] = { x = 0, y = 0, vx = math.cos(ang) * v, vy = -math.sin(ang) * v, life = 1.0 + math.random() * 0.8 }
+            h:SetSize(sz, sz); h:SetVertexColor(1, 0.35 + math.random() * 0.4, 0.55 + math.random() * 0.3); h:Show()
+        end
+    else                                                 -- hearts rise, the words fade in, then it all goes
+        local r = t - 0.9
+        fx.flash:SetAlpha(math.max(0, 0.9 - r * 1.8))
+        fx.name:SetAlpha(math.min(1, r / 0.3)); fx.note:SetAlpha(math.min(1, math.max(0, (r - 0.15) / 0.35)))
+        for i, hs in ipairs(k.hs or {}) do
+            local h = fx.hearts[i]
+            hs.x = hs.x + hs.vx * e * k.speed; hs.y = hs.y + hs.vy * e * k.speed; hs.vy = hs.vy + 40 * e
+            local life = 1 - r / hs.life
+            if life <= 0 then h:Hide() else
+                h:ClearAllPoints(); h:SetPoint("CENTER", fx, "TOPLEFT", 350 + hs.x + math.sin((r + i) * 4) * 8, -210 + hs.y); h:SetAlpha(life)
+            end
+        end
+        local hold = k.speed > 1 and 1.6 or 2.6
+        if r > hold then fx:SetAlpha(math.max(0, 1 - (r - hold) / 0.35)) end
+        if r > hold + 0.35 or (k.skip and r > 0.5) then
+            fx:Hide(); ui.cur = nil
+            self:Refresh()
+        end
+    end
 end

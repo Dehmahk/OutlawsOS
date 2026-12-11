@@ -380,11 +380,13 @@ local function myProgress()
     return { el = #el, e8 = el[LN.ELDERS_GOAL] and el[LN.ELDERS_GOAL].at or nil, e20 = el[LN.ELDERS_JADE] and el[LN.ELDERS_JADE].at or nil,
         fd = #fd, f7 = fd[LN.FORTUNE_GOAL] }
 end
-function LN:PublishProgress()
+-- `force`: send even when nothing changed here (at login, for guildmates who were offline when it did).
+function LN:PublishProgress(force)
     local k = keyOf(me())
     local p = myProgress()
     local any = takeProg(k, p)
-    if any then publish("prog", { k = k, p = p }); changed() end
+    if any or (force and (p.el > 0 or p.fd > 0)) then publish("prog", { k = k, p = p }) end
+    if any then changed() end
 end
 
 -- An NPC the player is speaking to. A Lunar Festival elder's name starts with "Elder".
@@ -488,6 +490,12 @@ function LN:OnSync(env, sender)
         if d.k == sk then any = takeWish(d.k, d.w) end
     elseif act == "prog" then
         if d.k == sk then any = takeProg(d.k, d.p) end
+    elseif act == "mine" then
+        if d.k == sk then
+            for to, e in pairs(type(d.env) == "table" and d.env or {}) do any = takeEnv(sk, to, e) or any end
+            for from, at in pairs(type(d.op) == "table" and d.op or {}) do any = takeOpen(sk, from, at) or any end
+            if type(d.wi) == "table" then any = takeWish(sk, d.wi) or any end
+        end
     elseif act == "pull" then
         self:_AnswerPull()
     elseif act == "snap" then
@@ -511,6 +519,15 @@ function LN:_AnswerPull()
 end
 function LN:Pull() publish("pull", {}) end
 
+-- This character's own envelopes, opens and wish, sent again at login: what it did while alone online
+-- reaches the guild.
+function LN:PushMine()
+    local s, k = self:Store(), keyOf(me())
+    local data = { k = k, env = s.env[k], op = s.opens[k], wi = s.wishes[k] }
+    if not (data.env or data.op or data.wi) then return end
+    publish("mine", data)
+end
+
 function LN:Initialize()
     if GuildOS.SyncService then
         GuildOS.SyncService.GUILD_ONLY_DOMAINS.lunar = true
@@ -528,7 +545,8 @@ function LN:Initialize()
             if not LN:Visible() then return end
             if isLogin or isReload then
                 GuildOS.Compat.After(25 + math.random() * 10, function() LN:Pull() end)
-                GuildOS.Compat.After(40, function() pcall(LN.PublishProgress, LN) end)
+                GuildOS.Compat.After(40, function() pcall(LN.PublishProgress, LN, true) end)
+                GuildOS.Compat.After(48 + math.random() * 15, function() pcall(LN.PushMine, LN) end)
                 GuildOS.Compat.After(45, function()
                     local n = LN:SealedCount()
                     if n > 0 then GuildOS:Print(string.format("|cffff4040Lunar New Year:|r you have %d sealed red envelope%s waiting. /lunar", n, n == 1 and "" or "s")) end
