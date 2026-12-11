@@ -121,7 +121,7 @@ function Mesh:PresenceSuffix(name)
     local labels = {}
     for tag in pairs(p.addons) do
         if tag ~= self.TAG then
-            labels[#labels + 1] = self.ADDON_LABELS[tag] or tag
+            labels[#labels + 1] = GuildOS:SanitizeUserText(self.ADDON_LABELS[tag] or tag, 32)
         end
     end
     if #labels == 0 then return "" end

@@ -2431,6 +2431,11 @@ local function DecodeUntilEndOfBlock(state, lcodes_huffman_bitlens,
 
     if buffer_size >= 65536 then
       result_buffer[#result_buffer + 1] = table_concat(buffer, "", 1, 32768)
+      -- Output limit (optional, set by DecompressDeflate's second argument).
+      if state.max_out then
+        state.out_bytes = (state.out_bytes or 0) + 32768
+        if state.out_bytes > state.max_out then return 3 end -- output too large
+      end
       for i = 32769, buffer_size do buffer[i - 32768] = buffer[i] end
       buffer_size = buffer_size - 32768
       buffer[buffer_size + 1] = nil
@@ -2645,8 +2650,9 @@ end
 
 -- @see LibDeflate:DecompressDeflate(str)
 -- @see LibDeflate:DecompressDeflateWithDict(str, dictionary)
-local function DecompressDeflateInternal(str, dictionary)
+local function DecompressDeflateInternal(str, dictionary, max_out)
   local state = CreateDecompressState(str, dictionary)
+  state.max_out = max_out
   local result, status = Inflate(state)
   if not result then return nil, status end
 
@@ -2739,12 +2745,12 @@ end
 -- If the decompression fails (The first return value of this function is nil),
 -- this return value is undefined.
 -- @see LibDeflate:CompressDeflate
-function LibDeflate:DecompressDeflate(str)
+function LibDeflate:DecompressDeflate(str, max_out)
   local arg_valid, arg_err = IsValidArguments(str)
   if not arg_valid then
     error(("Usage: LibDeflate:DecompressDeflate(str): " .. arg_err), 2)
   end
-  return DecompressDeflateInternal(str)
+  return DecompressDeflateInternal(str, nil, max_out)
 end
 
 --- Decompress a raw deflate compressed data with a preset dictionary.

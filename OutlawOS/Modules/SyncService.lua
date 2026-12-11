@@ -306,6 +306,11 @@ end
 function SyncService:Validate(env, sender, channel)
     if type(env) ~= "table" then return false end
     if not env.v or not env.id or not env.dom or not env.act then return false end
+    -- The envelope's fields are plain values of known types: a table or a text where a number belongs
+    -- would raise below, and an id or domain that is not text would be a bad table key.
+    if type(env.v) ~= "number" or env.v ~= env.v then return false end
+    if type(env.id) ~= "string" and type(env.id) ~= "number" then return false end
+    if type(env.dom) ~= "string" or type(env.act) ~= "string" then return false end
     if env.v > self.PROTOCOL_VERSION then return false end   -- newer protocol than we speak
     if self.GUILD_ONLY_DOMAINS[env.dom] and channel ~= "GUILD" then return false end
     if self.OFFICER_DOMAINS[env.dom] then

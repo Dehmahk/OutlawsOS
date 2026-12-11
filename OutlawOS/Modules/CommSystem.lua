@@ -53,7 +53,12 @@ function CommSystem:Initialize()
             -- Timed by the type it carried (issue #324); a chunk still waiting for the rest says "chunk".
             local st, t = GuildOS.State.comm, GuildOS.Perf:Start()
             st.recvKind = nil
-            CommSystem:OnMessageReceived(msg, channel, sender)
+            -- A packet that breaks a handler is dropped, not raised: anyone can whisper this prefix.
+            local ok, err = pcall(CommSystem.OnMessageReceived, CommSystem, msg, channel, sender)
+            if not ok then
+                st.recvErrors = (st.recvErrors or 0) + 1
+                st.lastRecvError = tostring(err)
+            end
             GuildOS.Perf:Stop("guild sync in " .. (st.recvKind or "chunk"), t, #msg)
         end
     end)
@@ -238,6 +243,26 @@ function CommSystem:SendRaw(msg, target, priority)
 end
 
 ----------------------------------------------------------------------
+-- Limits on what can arrive (a whisper can come from anyone)
+----------------------------------------------------------------------
+CommSystem.MAX_PARTS         = 64          -- parts in one message, over GUILD
+CommSystem.MAX_PARTS_WHISPER = 24          -- ... and over a whisper
+CommSystem.MAX_OPEN          = 3           -- messages one sender can have half-received
+CommSystem.MAX_ENCODED       = 64 * 255    -- bytes of parts held for one message
+CommSystem.MAX_INFLATE       = 2 * 1024 * 1024   -- bytes a GUILD message may expand to
+CommSystem.MAX_INFLATE_WHISPER = 512 * 1024      -- ... and a whisper
+CommSystem.openBySender      = CommSystem.openBySender or {}
+
+function CommSystem:_MaxInflate(channel)
+    return (channel == "GUILD") and self.MAX_INFLATE or self.MAX_INFLATE_WHISPER
+end
+
+function CommSystem:_ReleaseOpen(sender)
+    local n = (self.openBySender[sender] or 0) - 1
+    self.openBySender[sender] = n > 0 and n or nil
+end
+
+----------------------------------------------------------------------
 -- Receive a message
 ----------------------------------------------------------------------
 -- channel is the addon-message distribution ("GUILD", "WHISPER", "PARTY", ...)
@@ -264,23 +289,40 @@ function CommSystem:OnMessageReceived(msg, channel, sender)
         if not msgId then return end
         idx = tonumber(idx)
         total = tonumber(total)
+        -- A message is at most MAX_PARTS parts and a part is one of them. A whisper, which anyone can send,
+        -- gets fewer, and each sender has one message open per kind of channel, so a stranger can
+        -- not fill the table (the 30s timeout frees each).
+        local maxParts = (channel == "GUILD") and self.MAX_PARTS or self.MAX_PARTS_WHISPER
+        if not idx or not total or total < 1 or total > maxParts or idx < 1 or idx > total then return end
 
         local key = sender .. ":" .. msgId
         if not self.pendingMessages[key] then
-            local started = { chunks = {}, total = total, received = 0 }
+            local open = self.openBySender[sender] or 0
+            if open >= self.MAX_OPEN then return end
+            self.openBySender[sender] = open + 1
+            local started = { chunks = {}, total = total, received = 0, bytes = 0, sender = sender }
             self.pendingMessages[key] = started
             -- Timeout: clean up after 30s. Still waiting then, a chunk was lost: counted, not
             -- silent (issue #312). A finished message has left the table already.
             C_Timer.After(30, function()
                 if self.pendingMessages[key] == started then
                     self.pendingMessages[key] = nil
+                    self:_ReleaseOpen(sender)
                     self:_CountPayload(sender, "dropped", "chunks")
                 end
             end)
         end
 
         local pending = self.pendingMessages[key]
+        if pending.total ~= total then return end   -- a part that disagrees about the size is not part of it
         if not pending.chunks[idx] then
+            pending.bytes = pending.bytes + #chunkData
+            if pending.bytes > self.MAX_ENCODED then
+                self.pendingMessages[key] = nil
+                self:_ReleaseOpen(sender)
+                self:_CountPayload(sender, "dropped", "size")
+                return
+            end
             pending.chunks[idx] = chunkData
             pending.received = pending.received + 1
         end
@@ -296,6 +338,7 @@ function CommSystem:OnMessageReceived(msg, channel, sender)
         end
         encoded = table.concat(parts)
         self.pendingMessages[key] = nil
+        self:_ReleaseOpen(sender)
     else
         -- Legacy (untagged) message — treat as single
         encoded = msg
@@ -306,7 +349,8 @@ function CommSystem:OnMessageReceived(msg, channel, sender)
     local decoded = LibDeflate:DecodeForWoWAddonChannel(encoded)
     if not decoded then self:_CountPayload(sender, "dropped", "decode"); return end
 
-    local decompressed = LibDeflate:DecompressDeflate(decoded)
+    -- A packet that expands past the limit is not read: 255 bytes can inflate to many megabytes.
+    local decompressed = LibDeflate:DecompressDeflate(decoded, self:_MaxInflate(channel))
     if not decompressed then self:_CountPayload(sender, "dropped", "decompress"); return end
 
     -- Parse message type
@@ -319,7 +363,7 @@ function CommSystem:OnMessageReceived(msg, channel, sender)
     elseif msgType == CommSystem.MSG_TYPES.REQUEST then
         self:HandleRequest(sender, data)
     elseif msgType == CommSystem.MSG_TYPES.RESPONSE then
-        self:HandleResponse(sender, data)
+        self:HandleResponse(sender, data, channel)
     elseif msgType == CommSystem.MSG_TYPES.PING then
         self:HandlePing(sender)
     elseif msgType == CommSystem.MSG_TYPES.SYNC_NOW then
@@ -510,6 +554,15 @@ end
 function CommSystem:HandleBroadcast(sender, data, channel)
     local ok, playerData = LibSerialize:Deserialize(data)
     if not ok or type(playerData) ~= "table" then self:_CountPayload(sender, "dropped", "decode"); return end
+
+    -- Only a guildmate's data is taken. A GUILD message can come from nobody else; a whisper (the answer to a
+    -- request) can come from anyone, so its sender has to be on the roster.
+    if type(sender) ~= "string" or sender == "" then self:_CountPayload(sender, "dropped", "rejected"); return end
+    if channel ~= "GUILD" and not GuildOS:IsGuildmate(GuildOS:KeyOfRosterName(sender)) then
+        self:_CountPayload(sender, "dropped", "rejected")
+        return
+    end
+    if type(playerData.realm) ~= "string" then playerData.realm = nil end
 
     -- Build player key: the payload's realm, else the client's, as in 0.53.0. Only a client with no
     -- realm at all takes the sender's own suffix, so it agrees with a roster that suffixes names (issue #8).
@@ -724,9 +777,9 @@ end
 ----------------------------------------------------------------------
 -- Handle data response
 ----------------------------------------------------------------------
-function CommSystem:HandleResponse(sender, data)
+function CommSystem:HandleResponse(sender, data, channel)
     -- Same as broadcast handling
-    self:HandleBroadcast(sender, data)
+    self:HandleBroadcast(sender, data, channel)
 end
 
 ----------------------------------------------------------------------

@@ -611,13 +611,80 @@ function DataCollector:CollectStats()
 end
 
 ----------------------------------------------------------------------
+-- What came off the wire is checked before it is stored: a copy with plain values only, no more than
+-- a record can hold, numbers that are real numbers, and the core fields the right type. A table
+-- that is too big or too deep is refused whole.
+----------------------------------------------------------------------
+local RX_MAX_NODES, RX_MAX_DEPTH, RX_MAX_STR = 40000, 8, 600
+
+local function rxClean(v, depth, budget)
+    local t = type(v)
+    if t == "number" then return GuildOS.Finite(v)
+    elseif t == "boolean" then return v
+    elseif t == "string" then
+        if #v > RX_MAX_STR then return nil end
+        return v
+    elseif t == "table" then
+        if depth > RX_MAX_DEPTH then return nil end
+        local out = {}
+        for k, x in pairs(v) do
+            budget.n = budget.n + 1
+            if budget.n > RX_MAX_NODES then budget.over = true; return nil end
+            local kt = type(k)
+            if kt == "string" and #k <= 64 then
+                out[k] = rxClean(x, depth + 1, budget)
+            elseif kt == "number" and GuildOS.Finite(k) then
+                out[k] = rxClean(x, depth + 1, budget)
+            end
+            if budget.over then return nil end
+        end
+        return out
+    end
+    return nil   -- functions, userdata and the like never come off the wire
+end
+
+-- The core fields a record is read by, and the type each must be.
+local RX_FIELD_TYPE = {
+    name = "string", realm = "string", class = "string", race = "string", raceToken = "string",
+    guildRank = "string", addonVersion = "string",
+    level = "number", sex = "number", avgIlvl = "number", lastUpdate = "number",
+    recipes = "table", gear = "table", professions = "table", stats = "table", spec = "table", resistances = "table",
+    attunements = "table", absent = "table", mplus = "table", vault = "table",
+}
+
+-- Returns a clean copy of `data`, or nil when it cannot be one.
+function DataCollector:SanitizeReceived(data)
+    if type(data) ~= "table" then return nil end
+    local budget = { n = 0 }
+    local clean = rxClean(data, 1, budget)
+    if type(clean) ~= "table" or budget.over then return nil end
+    for field, want in pairs(RX_FIELD_TYPE) do
+        local v = clean[field]
+        if v ~= nil and type(v) ~= want then clean[field] = nil end
+    end
+    if type(clean.name) ~= "string" or clean.name == "" or #clean.name > 48 then return nil end
+    if type(clean.class) ~= "string" or clean.class == "" or #clean.class > 32 then return nil end
+    clean.name  = GuildOS:SanitizeUserText(clean.name, 48)
+    clean.class = GuildOS:SanitizeUserText(clean.class, 32)
+    if clean.name == "" or clean.class == "" then return nil end
+    -- A record's own clock: a real, positive time no later than tomorrow. Anything else is the time it
+    -- arrived, so it never sits in the table as a value the departed-member cleanup passes over.
+    local now = time()
+    local lu = clean.lastUpdate
+    if not lu or lu <= 0 or lu > now + 86400 then clean.lastUpdate = now end
+    clean.lastSync = nil
+    return clean
+end
+
+----------------------------------------------------------------------
 -- Store data received from another player
 ----------------------------------------------------------------------
 -- Returns true once stored, else false and why ("rejected", "stale"): CommSystem counts both
 -- (issue #312).
 function DataCollector:StoreReceivedData(playerKey, data)
     if not data or type(data) ~= "table" then return false, "rejected" end
-    if not data.name or not data.class then return false, "rejected" end
+    data = self:SanitizeReceived(data)
+    if not data then return false, "rejected" end
 
     -- Timestamp check: skip if incoming data is older than what we have
     local existing = GuildOS.db.members[playerKey] or {}

@@ -463,7 +463,7 @@ function Alliance.Decode(str)
     if not packed then
         return nil
     end
-    local ser = LibDeflate:DecompressDeflate(packed)
+    local ser = LibDeflate:DecompressDeflate(packed, 2 * 1024 * 1024)
     if not ser then
         return nil
     end

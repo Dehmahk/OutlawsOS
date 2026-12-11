@@ -502,8 +502,39 @@ function Wishlist:HandleWishlistBroadcast(sender, data, channel)
         if type(sender) ~= "string" or sender == "" or channel ~= "GUILD" then return end
         name, me = GuildOS:KeyOfRosterName(sender), GuildOS:GetPlayerKey(me)
         if not GuildOS:IsGuildmate(name) then return end
+    else
+        -- Forever and Anniversary: a GUILD message can only come from a guildmate; anything else (a whisper)
+        -- must be from someone on the roster. The list is filed under its sender's own name, never one it
+        -- carries for someone else.
+        if type(sender) ~= "string" or sender == "" then return end
+        if channel ~= "GUILD" and not GuildOS:IsGuildmate(GuildOS:KeyOfRosterName(sender)) then return end
+        if type(name) ~= "string" then return end
+        local sShort = strlower(sender:match("^([^-]+)") or sender)
+        local nl = strlower(name)
+        if nl ~= strlower(sender) and (nl:match("^([^-]+)") or nl) ~= sShort then return end
     end
     if type(name) ~= "string" then return end
+    name = GuildOS:SanitizeUserText(name, 48)
+    if name == "" then return end
+    if type(class) ~= "string" then class = "" end
+    class = GuildOS:SanitizeUserText(class, 24)
+
+    -- Keep only well-formed entries, and no more than a list can hold.
+    local clean = {}
+    for i = 1, math.min(#wishlist, 100) do
+        local it = wishlist[i]
+        if type(it) == "table" then
+            local id = GuildOS.Finite(it.itemId)
+            if id and id > 0 and id < 10000000 then
+                clean[#clean + 1] = {
+                    itemId    = id,
+                    order     = GuildOS.Finite(it.order),
+                    isOffspec = it.isOffspec and true or nil,
+                }
+            end
+        end
+    end
+    wishlist = clean
 
     -- Don't overwrite our own data with a stale broadcast of ourselves
     if strlower(name) == strlower(me) then return end
