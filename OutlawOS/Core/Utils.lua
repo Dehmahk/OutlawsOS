@@ -1371,6 +1371,10 @@ function GuildOS:DropDeparted()
     if self.CoreManager and self.CoreManager.DropDeparted then
         pcall(self.CoreManager.DropDeparted, self.CoreManager, present)
     end
+    -- and the sign-ups of upcoming calendar events
+    if self.Calendar and self.Calendar.DropDeparted then
+        pcall(self.Calendar.DropDeparted, self.Calendar, present)
+    end
     -- A members row their own client never published is an inspect (SpecChecker): a pug, or on
     -- retail a cross-guild core member whose scanned spec picks their role. Not a guildmate's sheet.
     for key, rec in pairs(self.db.members or {}) do

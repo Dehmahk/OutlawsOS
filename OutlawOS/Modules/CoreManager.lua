@@ -1407,7 +1407,7 @@ function CoreManager:DropDeparted(present)
     if type(ev) == "table" then
         local since = (GetServerTime and GetServerTime() or time()) - 60 * 86400
         for _, e in ipairs(ev) do
-            if e.action == "leave" and type(e.target) == "string" and (tonumber(e.timestamp) or 0) >= since then
+            if (e.action == "leave" or e.action == "kick") and type(e.target) == "string" and (tonumber(e.timestamp) or 0) >= since then
                 local ok, key = pcall(GuildOS.GetPlayerKey, GuildOS, e.target)
                 if ok and key then left[key] = true end
             end

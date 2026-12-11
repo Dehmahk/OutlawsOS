@@ -379,6 +379,28 @@ end
 
 function Calendar:GetEvents() return GuildOS.db.calendar.events end
 
+-- Someone who left the guild (quit or kicked) comes off the sign-ups of every upcoming event, on this client.
+-- Past events keep theirs, as history; an allied guild's seat is not a guildmate's and stays. Twelve or more
+-- at once looks like a roster that has not loaded, so nothing is taken then.
+function Calendar:DropDeparted(present)
+    local cal = GuildOS.db and GuildOS.db.calendar
+    if type(present) ~= "table" or not cal or type(cal.events) ~= "table" then return 0 end
+    local now = (GetServerTime and GetServerTime()) or time()
+    local plan = {}
+    for _, e in pairs(cal.events) do
+        if type(e) == "table" and type(e.rsvps) == "table" and (tonumber(e.when) or 0) > now then
+            for key, r in pairs(e.rsvps) do
+                if type(key) == "string" and not present[key] and not (type(r) == "table" and r.ally) then
+                    plan[#plan + 1] = { e = e, key = key }
+                end
+            end
+        end
+    end
+    if #plan == 0 or #plan > 12 then return 0 end
+    for _, p in ipairs(plan) do p.e.rsvps[p.key] = nil end
+    return #plan
+end
+
 -- Deletion tombstones: a small id->timestamp set so a hard delete cannot be
 -- undone by a straggling create/update for the same event still in flight on
 -- the guild channel, and so old events truly disappear instead of lingering
