@@ -1,3 +1,13 @@
+## 1.52.16 — Shared raid leader ranks, Winter Veil preview
+
+- **"Looking to join?" no longer shows to a member whose guild had not loaded yet.** It looks again 7 seconds later, and closes itself if the guild turns up while it is open.
+- **"Looking to join?" no longer shows on a member's guildless alt.** The check for an Outlaws character on the same account was missing from this one prompt.
+- **No "version might be outdated" pop-up for the Guild Master.** It still shows for everyone else.
+- **Raid leader ranks are shared.** Each client used to keep its own list of ranks that count as raid leaders, so a leader's roster was thrown away on any client whose list lacked their rank, and Sync rosters did nothing. The officers' list now goes to everyone (record "raidranks", caught up at login), and the Guild Master's current list is shared once automatically. Tick a rank in Cores > Config and it applies to the whole guild. The Sync rosters message no longer hides behind the button.
+- **Winter Veil: claim by Friday, January 1.** The Opening screen says so, and a globe not opened by the end of Jan 1 can't be opened after. The big button now reads Open Globe and fits between its snowflakes.
+- **Winter Veil screens.** A long "You drew" name and class no longer runs into the line below, and the black box where the big button sits after sign-ups is now a real button (Wrap It, Wrapped, Opens Dec 25, Open Your Globe).
+- **Winter Veil preview, Guild Master only.** Click Sign-ups Open, Draw, Wrapping or Opening on the timeline to see that screen with made-up Outlaws. It runs on your client alone and nothing is sent. A red bar at the top right exits it.
+
 ## 1.52.15 — Twenty new keepsakes
 
 - **Event Collection grows to 33.** Five new in each tab. Seasonal: Pilgrim's Bounty Cornucopia, Lunar Festival Firecracker, Love Is in the Air Locket, Midsummer Flame Shard, Brewfest Ram Horseshoe. Contests: Golden Spyglass, Fishing Derby Trophy Fish, Transmog Runway Sash, Trivia Quill, Movie Critic's Monocle. Raffle: Lucky Horseshoe, Gambler's Dice, Golden Ticket Stub, Generous Purse, Near Miss Clover. Milestones: Veteran's Medal, Outlaw for a Year Banner, Mentee's Compass, Dungeon Crawler's Map, Raid Core Pin.
@@ -6,13 +16,6 @@
 - **New art needs a full game restart** (not just /reload) to show.
 - **Awards reach everyone, including anyone who was offline.** At login every client now asks for the newest keepsake awards, as it does for the raffle and the Bounty Board, so an award handed out while you were away is on every screen once an officer is online.
 - **Founding Outlaw Badge date.** The Guild Master's badge shows the founding day; other founders show their guild-log join date.
-- **"Looking to join?" no longer shows to a member whose guild had not loaded yet.** It looks again 7 seconds later, and closes itself if the guild turns up while it is open.
-- **"Looking to join?" no longer shows on a member's guildless alt.** The check for an Outlaws character on the same account was missing from this one prompt.
-- **No "version might be outdated" pop-up for the Guild Master.** It still shows for everyone else.
-- **Raid leader ranks are shared.** Each client used to keep its own list of ranks that count as raid leaders, so a leader's roster was thrown away on any client whose list lacked their rank, and Sync rosters did nothing. The officers' list now goes to everyone (record "raidranks", caught up at login), and the Guild Master's current list is shared once automatically. Tick a rank in Cores > Config and it applies to the whole guild. The Sync rosters message no longer hides behind the button.
-- **Winter Veil: claim by Friday, January 1.** The Opening screen says so, and a globe not opened by the end of Jan 1 can't be opened after. The big button now reads Open Globe and fits between its snowflakes.
-- **Winter Veil screens.** A long "You drew" name and class no longer runs into the line below, and the black box where the big button sits after sign-ups is now a real button (Wrap It, Wrapped, Opens Dec 25, Open Your Globe).
-- **Winter Veil preview, Guild Master only.** Click Sign-ups Open, Draw, Wrapping or Opening on the timeline to see that screen with made-up Outlaws. It runs on your client alone and nothing is sent. A red bar at the top right exits it.
 
 ## 1.52.10 — Better Submissions, and tooltip fixes
 
