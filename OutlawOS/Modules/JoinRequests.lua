@@ -961,6 +961,28 @@ function JR:Approve(id)
     return true
 end
 
+-- The secure Approve button (UI/JoinRequests.lua) runs "/ginvite <name>" as the game's own macro, so the game
+-- lets it through; this is its bookkeeping, after the click: the row waits for the game's word that the
+-- invite went, a minute at most.
+function JR:ApproveSent(id)
+    local r = store()[id]
+    if not r or r.status ~= "open" then return false end
+    pending[id] = now() + 50
+    if now() - (r.seen or 0) >= self.ONLINE_SECONDS and r.source ~= "site" then
+        local Import = GuildOS.CompanionImport
+        local name = Import and Import.PlainName(r.character) or r.character
+        GuildOS:Print(name .. " may be offline. If they're not on, the request stays open.")
+    end
+    return true
+end
+-- The name the invite goes to.
+function JR:InviteName(id)
+    local r = store()[id]
+    if not r then return nil end
+    local Import = GuildOS.CompanionImport
+    return Import and Import.PlainName(r.character) or r.character
+end
+
 -- "You have invited X to join your guild.": the only word the game gives that an invite went. A line the
 -- client keeps secret, one for another name or one that comes late closes nothing: the error is always
 -- toward not claiming what did not happen (the ingest closes the row as joined when the roster has them).

@@ -347,6 +347,7 @@ function GuildOS:BuildJoinRequestsList(host, count, scrollName, top, left, right
         row.invite = UI:CreateButton(row, "Approve", 76, 24)
         row.invite:SetPoint("RIGHT", row.whisper, "LEFT", -6, 0)
         UI:SetButtonVariant(row.invite, "primary")
+        row.invite:HookScript("OnEnter", function(self_) GuildOS.SecureInviteOver(self_) end)
         row.stage = UI:CreateButton(row, "", 150, 22)
         row.stage:SetPoint("TOPLEFT", 10, -80)
         row.claim = UI:CreateButton(row, "", 120, 22)
@@ -413,6 +414,10 @@ function GuildOS:BuildJoinRequestsList(host, count, scrollName, top, left, right
             row.invite.label:SetText(r.kind == "alliance" and L["Accept"] or "Approve")
             row.invite:SetEnabled(isOpen)
             row.invite:SetScript("OnClick", function() JR():Approve(r.id) end)
+            -- Where only the game may invite, the click goes to the secure invite button laid over this one on hover.
+            row.invite.secureName = r.kind ~= "alliance" and isOpen and officer and not GuildOS.Compat.AddonMayInvite()
+                and JR():InviteName(r.id) or nil
+            row.invite.secureId = r.id
             row.decline:SetScript("OnClick", function(self) showMenu(self, declineItems(r)) end)
             row.remove:SetScript("OnClick", function() JR():Remove(r.id) end)
             row.whisper:SetScript("OnClick", function() ChatFrame_OpenChat("/w " .. GuildOS:WhisperTarget(r.character) .. " ") end)
@@ -585,4 +590,54 @@ function GuildOS:JoinRequestsHeard(r)
     GuildOS.Compat.After(TOAST_SECONDS, function()
         if toast and toast.shownAt == shownAt then toast:Hide() end
     end)
+end
+
+----------------------------------------------------------------------
+-- The secure invite button. The game lets no addon invite into a guild, and a /ginvite typed into a chat box
+-- the addon opened is blocked as the addon's too. One secure button runs "/ginvite <name>" as the game's own
+-- macro on the officer's click, which the game allows. It is not a child of the window (that would lock the
+-- window in combat): it sits on UIParent and is laid over an Approve button when the mouse comes onto it, and
+-- taken away when the mouse leaves or a fight starts. In a fight the Approve button keeps its old way.
+----------------------------------------------------------------------
+local secure
+local function secureButton()
+    if secure then return secure end
+    local b = CreateFrame("Button", "OutlawOSSecureInvite", UIParent, "SecureActionButtonTemplate")
+    b:SetFrameStrata("FULLSCREEN_DIALOG")
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b:SetAttribute("type", "macro")
+    b:Hide()
+    local last = 0
+    b:SetScript("PostClick", function(self_)
+        local t = GetTime and GetTime() or 0
+        if t - last < 0.5 then return end   -- the down and the up of one click
+        last = t
+        local JRm = GuildOS.JoinRequests
+        if JRm and self_.rid then JRm:ApproveSent(self_.rid) end
+    end)
+    b:SetScript("OnLeave", function(self_)
+        local over = self_.over
+        if over then local f = over:GetScript("OnLeave"); if f then pcall(f, over) end end
+        if not InCombatLockdown() then self_:Hide() end
+    end)
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("PLAYER_REGEN_DISABLED")   -- the last moment it may still be hidden before the fight
+    ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ev:SetScript("OnEvent", function() if not InCombatLockdown() then b:Hide() end end)
+    secure = b
+    return b
+end
+
+function GuildOS.SecureInviteOver(btn)
+    if InCombatLockdown() or not btn or not btn.secureName or not btn:IsEnabled() or not btn:IsVisible() then return end
+    local b = secureButton()
+    local s = btn:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local l, bt, w, h = btn:GetLeft(), btn:GetBottom(), btn:GetWidth(), btn:GetHeight()
+    if not (l and bt) then return end
+    b:ClearAllPoints()
+    b:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l * s, bt * s)
+    b:SetSize(w * s, h * s)
+    b:SetAttribute("macrotext", "/ginvite " .. btn.secureName)
+    b.rid, b.over = btn.secureId, btn
+    b:Show()
 end
