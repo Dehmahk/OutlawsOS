@@ -498,6 +498,9 @@ function Market.Create(text, n, price, note, pickedIt, seek, extra)
   if type(extra) == "table" then
     if extra.tm and extra.tm > 0 and not it then o.tm = extra.tm end
     if extra.pin and GuildOS:IsOfficer() then o.pin = 1 end
+    if type(extra.recipe) == "table" and it and not seek then
+      o.rg, o.y = GuildOS.CraftOrders.CleanRecipeMaterials(extra.recipe.rg, extra.recipe.y)
+    end
   end
   g.offers[o.id] = o
   if Market.Plus and Market.Plus.Remember then Market.Plus.Remember(o) end
@@ -771,6 +774,9 @@ local function ValidOffer(o, sender, relay, allyGuild)
   if not OFFER_STATES[o.st] or not Num(o.n, 1, 1000) or not OptNum(o.it, 1, 1e7) then return false end
   if not OptNum(o.prc, 0, 1e12) then return false end
   if not OptNum(o.tm, 1, 4) or (o.tm ~= nil and o.it ~= nil) then return false end
+  if o.rg ~= nil then
+    if not o.it or Market.IsRequest(o) or not GuildOS.CraftOrders.CleanRecipeMaterials(o.rg, o.y) then return false end
+  elseif o.y ~= nil then return false end
   if o.rsv ~= nil and (not SafeName(o.rsv) or not Num(o.rsu, 0, Now() + 30 * DAY)) then return false end
   if o.pin ~= nil and (o.pin ~= 1 or not GuildOS:IsOfficerByName(o.by)) then return false end
   local soon = Now() + DAY
@@ -886,7 +892,7 @@ local function TrustRelay(author, old)
 end
 
 local FIELDS = {
-  M = { "id", "by", "it", "txt", "n", "pr", "prc", "note", "st", "c", "u", "rev", "ed", "mod", "tm", "rsv", "rsu", "pin" },
+  M = { "id", "by", "it", "txt", "n", "pr", "prc", "note", "st", "c", "u", "rev", "ed", "mod", "tm", "rsv", "rsu", "pin", "rg", "y" },
   W = { "id", "o", "who", "st", "q", "c", "u", "rev", "ed", "th" },
 }
 
