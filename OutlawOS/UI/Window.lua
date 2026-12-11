@@ -418,6 +418,28 @@ local function createWindow()
     end
     tip(bellBtn, f.bellTip)
     paintBell()
+
+    -- Settings: a cog and its name in the header, so the tab bar keeps its room.
+    local settingsBtn = UI:SetButtonVariant(UI:TitleBarButton(bar, "text", "OutlawOS Settings", 40, titleButtonH), "ghost")
+    if settingsBtn.underline then settingsBtn.underline:Hide() end
+    local cog = settingsBtn:CreateTexture(nil, "OVERLAY")
+    cog:SetTexture("Interface\\AddOns\\OutlawOS\\Media\\navicon_settings")
+    cog:SetSize(18, 18); cog:SetPoint("LEFT", settingsBtn, "LEFT", 2, 0)
+    if cog.SetDesaturated then cog:SetDesaturated(true) end
+    cog:SetVertexColor(0.95, 0.78, 0.46)
+    settingsBtn.cog = cog
+    settingsBtn.label:ClearAllPoints(); settingsBtn.label:SetPoint("LEFT", settingsBtn, "LEFT", 24, 0)
+    function settingsBtn:Fit(showLabel)
+        self.label:SetShown(showLabel ~= false)
+        self:SetWidth(showLabel == false and 24 or (math.ceil(self.label:GetStringWidth()) + 28))
+    end
+    settingsBtn:Fit()
+    settingsBtn:SetScript("OnClick", function() f:SetActiveTab("settings", true) end)
+    tip(settingsBtn, function(t)
+        t:AddLine("OutlawOS Settings", C.gold.r, C.gold.g, C.gold.b)
+        t:AddLine("Features, sounds, the window and more.", 1, 1, 1, true)
+    end)
+    f.settingsButton = settingsBtn
     f.bellButton = bellBtn
 
     local sync = text((GuildOS.Art and GuildOS.Art.Active()) and 13 or 10, "caption", C.label)
@@ -797,7 +819,8 @@ local function createWindow()
         local shown = {}
         for _, tab in ipairs(self.tabs) do
             tab:Hide()
-            if allowed(tab.key) then shown[#shown + 1] = tab end
+            -- Settings lives in the header (the cog), not on the bar.
+            if allowed(tab.key) and tab.key ~= "settings" then shown[#shown + 1] = tab end
         end
         UI:NarrowSort(shown, function(t) return t.key end)
         self.overflow = {}
@@ -828,14 +851,50 @@ local function createWindow()
         local tabMin = artTabs and 66 or TAB_MIN_W
         local tabPad = artTabs and 26 or TAB_TEXT_PAD
         local widths, active = {}, nil
-        for i, tab in ipairs(shown) do
-            -- Outlaw tabs use a 32px icon inset and a fixed single-line label. Measure the
-            -- unbounded string, not its currently constrained FontString width, or long names
+        local function measure(tab)
+            -- Measure the unbounded string, not its currently constrained FontString width, or long names
             -- such as Gilded Feather and Inner Circle are assigned a width that makes them wrap.
-            local labelW = tab.label.GetUnboundedStringWidth and tab.label:GetUnboundedStringWidth() or tab.label:GetStringWidth()
-            local artPad = tab.artIcon and 38 or 22
-            widths[i] = math.max(tabMin, math.ceil(labelW) + (artTabs and artPad or tabPad))
-            if tab.key == self.activeTab then active = i end
+            return math.ceil(tab.label.GetUnboundedStringWidth and tab.label:GetUnboundedStringWidth() or tab.label:GetStringWidth())
+        end
+        if artTabs then
+            -- Every tab stays on the bar: the font and the icons shrink, step by step, until they all fit.
+            -- { font, icon, icon inset, label inset, right pad, smallest tab }
+            local STEPS = {
+                { 14, 20, 9, 33, 5, 66 }, { 13, 18, 8, 30, 5, 58 }, { 12, 16, 7, 27, 5, 50 },
+                { 11, 14, 6, 24, 4, 44 }, { 10, 12, 5, 21, 4, 38 }, { 10, 0, 0, 7, 4, 30 }, { 9, 0, 0, 6, 3, 26 },
+            }
+            local room = w - navL - navR
+            local chosen
+            for _, st in ipairs(STEPS) do
+                local total = 0
+                for i, tab in ipairs(shown) do
+                    GuildOS.Art.RefFont(tab.label, st[1])
+                    local pad = tab.artIcon and (st[4] + st[5]) or 16   -- a tab with no icon centres its label
+                    widths[i] = math.max(st[6], measure(tab) + pad)
+                    total = total + widths[i]
+                end
+                chosen = st
+                if total <= room then break end
+            end
+            for _, tab in ipairs(shown) do
+                tab.navFontSize = chosen[1]
+                if tab.artIcon then
+                    tab.artIcon:SetShown(chosen[2] > 0)
+                    if chosen[2] > 0 then
+                        tab.artIcon:SetSize(chosen[2], chosen[2])
+                        tab.artIcon:ClearAllPoints(); tab.artIcon:SetPoint("LEFT", tab, "LEFT", chosen[3], 0)
+                    end
+                    tab.label:ClearAllPoints()
+                    tab.label:SetPoint("LEFT", tab, "LEFT", chosen[4], 0)
+                    tab.label:SetPoint("RIGHT", tab, "RIGHT", -chosen[5], 0)
+                end
+            end
+            for i, tab in ipairs(shown) do if tab.key == self.activeTab then active = i end end
+        else
+            for i, tab in ipairs(shown) do
+                widths[i] = math.max(tabMin, measure(tab) + tabPad)
+                if tab.key == self.activeTab then active = i end
+            end
         end
         local visible, hidden = UI:FitTabs(widths, w - navL - navR, tabGap, MORE_W, active)
         local x, placed = navL, {}
@@ -969,6 +1028,9 @@ local function createWindow()
             syncBtn.label:ClearAllPoints(); syncBtn.label:SetPoint("LEFT", syncBtn, "LEFT", 28, 0)
             discordBtn.label:ClearAllPoints(); discordBtn.label:SetPoint("LEFT", discordBtn, "LEFT", 30, 0)
             searchBtn.label:SetText("")
+            GuildOS.Art.RefFont(settingsBtn.label, 14)
+            settingsBtn.label:SetTextColor(0.906, 0.863, 0.773)
+            settingsBtn:Fit()
         else
             GuildOS:ApplyFont(wordmark, 36, "wordmark")
             syncBtn.label:SetText(L["Sync"]); discordBtn.label:SetText("Discord")
@@ -980,6 +1042,8 @@ local function createWindow()
                 b.baseBorder = C.lineHi; UI:_ButtonState(b, "rest")
                 b:SetWidth(math.max(40, math.ceil(b.label:GetStringWidth()) + 16))
             end
+            GuildOS:ApplyFont(settingsBtn.label, 13, "caption")
+            settingsBtn:Fit()
             if bar.placeCandle then bar.candleWide = false; bar.artCandle:Show(); bar.placeCandle(bar:GetWidth()) end
         end
         if bar.artPlank then bar.artPlank:SetShown(not wide) end
@@ -994,6 +1058,7 @@ local function createWindow()
         { key = "bell",   frame = bellBtn,   priority = 50 },
         { key = "search", frame = searchBtn, priority = 60 },
         { key = "sync",   frame = syncBtn,   priority = 80 },
+        { key = "settings", frame = settingsBtn, priority = 95 },
     }
     function f:LayoutTitle(w)
         w = w or self:GetWidth() or 0
@@ -1038,7 +1103,9 @@ local function createWindow()
             hdr.officers:SetText(offs .. " Officer" .. (offs == 1 and "" or "s"))
             local gW, oW, fW = math.ceil(hdr.guild:GetStringWidth()), math.ceil(hdr.online:GetStringWidth()) + 22,
                 math.ceil(hdr.officers:GetStringWidth()) + 28
-            local iconsW = 64 + 56   -- bell + Search + candle
+            settingsBtn:Fit()
+            local setW = settingsBtn:GetWidth() + 14
+            local iconsW = 64 + 56 + setW   -- bell + Search + candle + Settings
             local avail = roomRight - x0 - iconsW
             local showOnline, showOfficers = true, showOff
             if gW + 36 + oW + (showOff and fW + 24 or 0) > avail then showOfficers = false end
@@ -1065,7 +1132,7 @@ local function createWindow()
             local lastRight = (showOnline and showOfficers) and hdr.officers or (showOnline and hdr.online) or hdr.guild
             metaHit:SetPoint("BOTTOMRIGHT", lastRight, "BOTTOMRIGHT", 6, -14)
             -- Search and the bell: quiet icons just left of the pill; the candle stands beyond them
-            local fits = roomRight - x0 > 260
+            local fits = roomRight - x0 > 260 + setW
             for _, b in ipairs({ bellBtn, searchBtn }) do b:SetShown(fits) end
             hdr.searchIcon:SetShown(fits)
             if fits then
@@ -1073,11 +1140,19 @@ local function createWindow()
                 bellBtn:ClearAllPoints(); bellBtn:SetPoint("RIGHT", hdr.pill, "LEFT", -8, 0)
                 searchBtn:ClearAllPoints(); searchBtn:SetPoint("RIGHT", bellBtn, "LEFT", -4, 0)
             end
+            -- Settings always stays; on a tight header it keeps only its cog.
+            settingsBtn:Fit(roomRight - x0 > 200 + setW)
+            settingsBtn:SetHeight(28)
+            settingsBtn:ClearAllPoints()
+            if fits then settingsBtn:SetPoint("RIGHT", searchBtn, "LEFT", -12, 0)
+            else settingsBtn:SetPoint("RIGHT", hdr.pill, "LEFT", -10, 0) end
+            settingsBtn:Show()
+            local usedR = (fits and 64 or 0) + settingsBtn:GetWidth() + 12
             if bar.artCandle then
                 bar.candleWide = true
                 bar.artCandle:ClearAllPoints()
-                bar.artCandle:SetPoint("BOTTOMRIGHT", bar, "BOTTOMLEFT", pillLeft - (fits and 64 or 0) - 24, 0)
-                bar.artCandle:SetShown(roomRight - x0 > 320)
+                bar.artCandle:SetPoint("BOTTOMRIGHT", bar, "BOTTOMLEFT", pillLeft - usedR - 24, 0)
+                bar.artCandle:SetShown(roomRight - x0 > 320 + setW)
             end
             return
         end

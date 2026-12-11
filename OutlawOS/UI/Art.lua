@@ -678,7 +678,7 @@ function Art.DecorateTab(tab, icon, sub)
     end
     local function paintLabel(self, active)
         if not Art.Active() or not self.label then return end
-        Art.RefFont(self.label, fontSize)
+        Art.RefFont(self.label, self.navFontSize or fontSize)   -- the bar shrinks it so every tab fits
         self.label:Show()
         self.label:SetAlpha(1)
         self.label:SetDrawLayer("OVERLAY", 7)
