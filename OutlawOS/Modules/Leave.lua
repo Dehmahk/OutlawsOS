@@ -155,6 +155,14 @@ function Leave.Of(name)
                 if v then return v end
             end
         end
+        -- A report an officer relayed, for a member this client has no record of.
+        for key, r in pairs(GuildOS.db.leaveRelayed or {}) do
+            if type(key) == "string" and (key:match("^([^%-]+)") or key):lower() == short
+                and not (GuildOS.db.members[key] and GuildOS.db.members[key].leave ~= nil) then
+                local v = clean(r)
+                if v then return v end
+            end
+        end
     end
     local v = find(name)
     if v then return v end
@@ -185,8 +193,88 @@ function Leave.List()
             end
         end
     end
+    for key, r in pairs((GuildOS.db and GuildOS.db.leaveRelayed) or {}) do
+        local m = GuildOS.db.members and GuildOS.db.members[key]
+        local v = type(key) == "string" and not (type(m) == "table" and m.leave ~= nil) and clean(r)
+        if v then
+            local short = key:match("^([^%-]+)") or key
+            if not seen[short:lower()] then
+                seen[short:lower()] = true
+                local ack = GuildOS.db.leaveAck and GuildOS.db.leaveAck[short:lower()]
+                out[#out + 1] = { name = short, u = v.u, n = v.n, o = v.o, at = v.at, seen = ack ~= nil and ack >= v.at }
+            end
+        end
+    end
     table.sort(out, function(a, b) if a.seen ~= b.seen then return not a.seen end return a.u < b.u end)
     return out
+end
+
+----------------------------------------------------------------------
+-- Officers hand each other the reports they hold. A member's request goes out once, over GUILD, to
+-- whoever is online; an officer who was offline then would wait for the member to come back online. So
+-- an officer answering a sync request also sends the current reports it holds, and an officer receiving
+-- them files any it has not heard of. A member's own word wins: a cancelled request is never revived,
+-- and a newer request replaces an older one.
+----------------------------------------------------------------------
+local RELAY_MAX = 80
+
+function Leave.Relay()
+    if not (GuildOS.SyncService and GuildOS:IsOfficer()) then return false end
+    local list = {}
+    for key, m in pairs((GuildOS.db and GuildOS.db.members) or {}) do
+        if type(m) == "table" and m.leave and type(key) == "string" and #list < RELAY_MAX then
+            local v = clean(m.leave)
+            if v then list[#list + 1] = { k = key, u = v.u, n = v.n, o = v.o, at = v.at } end
+        end
+    end
+    for key, r in pairs((GuildOS.db and GuildOS.db.leaveRelayed) or {}) do
+        local m = GuildOS.db.members and GuildOS.db.members[key]
+        local v = type(key) == "string" and not (type(m) == "table" and m.leave ~= nil) and clean(r)
+        if v and #list < RELAY_MAX then list[#list + 1] = { k = key, u = v.u, n = v.n, o = v.o, at = v.at } end
+    end
+    if #list == 0 then return false end
+    GuildOS.SyncService:Publish("leaverelay", "sync", { l = list })
+    return true
+end
+
+-- A relayed batch from an officer (SyncService has checked the sender is one, over GUILD).
+function Leave.OnRelay(env, sender)
+    if not GuildOS:IsOfficer() then return end
+    local d = env and env.data
+    if type(d) ~= "table" or type(d.l) ~= "table" then return end
+    local me = GuildOS.Compat.PlayerName()
+    local got = 0
+    for i = 1, math.min(#d.l, RELAY_MAX) do
+        local e = d.l[i]
+        if type(e) == "table" and type(e.k) == "string" and e.k ~= "" and #e.k <= 64 then
+            local v = clean({ u = e.u, n = e.n, o = e.o, at = e.at })
+            local short = (e.k:match("^([^%-]+)") or e.k)
+            if v and short ~= me then
+                local m = GuildOS.db.members and GuildOS.db.members[e.k]
+                if type(m) == "table" then
+                    -- A record we hold keeps its own word: false is the member's cancel, a leave with a later
+                    -- request time is newer. Only a member we have no word from yet takes the relay.
+                    if m.leave == nil or (type(m.leave) == "table" and (tonumber(m.leave.at) or 0) < v.at) then
+                        m.leave = v
+                        got = got + 1
+                    end
+                else
+                    -- A member this client has no record of: kept apart, so no half-empty record appears.
+                    GuildOS.db.leaveRelayed = GuildOS.db.leaveRelayed or {}
+                    local held = GuildOS.db.leaveRelayed[e.k]
+                    if not (held and (tonumber(held.at) or 0) >= v.at) then
+                        GuildOS.db.leaveRelayed[e.k] = v
+                        got = got + 1
+                    end
+                end
+            end
+        end
+    end
+    if got > 0 and GuildOS.Leave.Refresh then pcall(GuildOS.Leave.Refresh) end
+end
+
+if GuildOS.SyncService then
+    GuildOS.SyncService:On("leaverelay", function(env, sender) Leave.OnRelay(env, sender) end)
 end
 
 function Leave.Acknowledge(name)

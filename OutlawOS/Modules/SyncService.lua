@@ -44,6 +44,7 @@ SyncService.ENVELOPE_MSGTYPE = "SV"   -- CommSystem wire tag carrying a v2 envel
 -- sender is the writer. Member-level actions inside an officer domain are
 -- whitelisted per domain in MEMBER_ACTIONS below.
 SyncService.OFFICER_DOMAINS = {
+    leaverelay = true, -- officers handing each other the leave reports they hold
     points   = true,   -- DKP / EPGP / loot council economy
     event    = true,   -- calendar event create/update/delete (rsvp is member-level)
     poll     = true,   -- poll create/close (vote is member-level)

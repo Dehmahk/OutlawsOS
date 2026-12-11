@@ -638,6 +638,11 @@ function CommSystem:_Answer()
         -- Everyone also re-sends its own My Toon record, so a member who logged in after it was saved gets it.
         if GuildOS.MySpecs then GuildOS:SafeCall(GuildOS.MySpecs.PublishOwn) end
 
+        -- Officers hand each other the leave reports they hold, so one who was offline still gets them.
+        if GuildOS:IsOfficer() and GuildOS.Leave and GuildOS.Leave.Relay then
+            C_Timer.After(4 + math.random() * 4, function() pcall(GuildOS.Leave.Relay) end)
+        end
+
         -- OutlawOS: the leaders' shared records and the check-in lists (UI/EKO.lua).
         if GuildOS.EKO and GuildOS.EKO.AnswerRequest then GuildOS:SafeCall(GuildOS.EKO.AnswerRequest, GuildOS.EKO) end
 
