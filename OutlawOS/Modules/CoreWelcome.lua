@@ -237,9 +237,9 @@ function W:ForceSync()
     end
     C_Timer.After(1, function() GuildOS:SafeCall(function() W:Ask() end) end)
     if sent > 0 then
-        return true, string.format("Sent %d roster%s and asked for newer ones. Rosters arrive within about 15 seconds.", sent, sent == 1 and "" or "s")
+        return true, string.format("Sent %d roster%s, asked for newer ones. About 15 seconds.", sent, sent == 1 and "" or "s")
     end
-    return true, "Asked the raid leaders online for the newest rosters. They arrive within about 15 seconds."
+    return true, "Asked the leaders for newer rosters. About 15 seconds."
 end
 
 local ev = CreateFrame("Frame")
@@ -253,5 +253,11 @@ ev:SetScript("OnEvent", function()
         C_Timer.After(25 + math.random() * 15, function() GuildOS:SafeCall(function() W:Ask() end) end)
     end
     C_Timer.After(15, function() GuildOS:SafeCall(function() W:Check() end) end)
+    -- The Guild Master's list of raid leader ranks becomes the shared one, once, so every client counts the same leaders.
+    C_Timer.After(50, function() GuildOS:SafeCall(function()
+        local CM, E = GuildOS.CoreManager, GuildOS.EKO
+        if not (CM and E and E.GetShared and GuildOS.Compat and GuildOS.Compat.IsGuildLeader and GuildOS.Compat.IsGuildLeader()) then return end
+        if E:GetShared("raidranks") == nil and next(CM:GetRaidLeaderRanks()) ~= nil then CM:ShareLeaderRanks() end
+    end) end)
     if C_Timer.NewTicker then C_Timer.NewTicker(60, function() GuildOS:SafeCall(function() W:Check() end) end) end
 end)

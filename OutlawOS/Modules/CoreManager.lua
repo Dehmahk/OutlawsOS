@@ -930,6 +930,36 @@ function CoreManager:SetRaidLeaderRank(rankName, enabled)
     if enabled then t[rankName] = true else t[rankName] = nil end
 end
 
+-- The ranks the officers chose, as every client holds them: the shared record "raidranks" (1.52.16). Before it,
+-- each client kept its own list and counted a raid leader only by that, so a leader's roster was dropped on any
+-- client whose list did not carry the leader's rank.
+function CoreManager:SharedLeaderRanks()
+    local E = GuildOS.EKO
+    local r = E and E.GetShared and E:GetShared("raidranks")
+    local out = {}
+    if type(r) == "table" and type(r.r) == "string" then
+        for name in r.r:gmatch("[^,]+") do out[name] = true end
+    end
+    return out
+end
+
+function CoreManager:IsLeaderRank(rank)
+    return rank ~= nil and (self:GetRaidLeaderRanks()[rank] == true or self:SharedLeaderRanks()[rank] == true)
+end
+
+-- An officer ticks or unticks a rank: the list goes to everyone, this client's own list and the shared one together.
+function CoreManager:ShareLeaderRanks(rankName, enabled)
+    local E = GuildOS.EKO
+    if not (E and E.SetShared and GuildOS:IsOfficer()) then return end
+    local set = self:SharedLeaderRanks()
+    for rn, on in pairs(self:GetRaidLeaderRanks()) do if on == true then set[rn] = true end end
+    if rankName then set[rankName] = enabled and true or nil end
+    local names = {}
+    for rn in pairs(set) do if not rn:find(",", 1, true) then names[#names + 1] = rn end end
+    table.sort(names)
+    E:SetShared("raidranks", { r = table.concat(names, ",") }, "NORMAL")
+end
+
 function CoreManager:IsRaidLeader()
     if GuildOS:IsOfficer() then return true end
     local ranks = self:GetRaidLeaderRanks()
@@ -938,7 +968,7 @@ function CoreManager:IsRaidLeader()
     for i = 1, n do
         local name, rank = GetGuildRosterInfo(i)
         if name and strsplit("-", name) == myName then
-            return ranks[rank] == true
+            return self:IsLeaderRank(rank)
         end
     end
     return false
@@ -949,14 +979,13 @@ end
 function CoreManager:IsRaidLeaderByName(fullName)
     if type(fullName) ~= "string" or fullName == "" then return false end
     if GuildOS:IsOfficerByName(fullName) then return true end
-    local ranks = self:GetRaidLeaderRanks()
-    if next(ranks) == nil then return false end
+    if next(self:GetRaidLeaderRanks()) == nil and next(self:SharedLeaderRanks()) == nil then return false end
     local short = fullName:match("^([^-]+)") or fullName
     local n = GetNumGuildMembers and GetNumGuildMembers() or 0
     for i = 1, n do
         local name, rank = GetGuildRosterInfo(i)
         if name and (name:match("^([^-]+)") or name) == short then
-            return ranks[rank] == true
+            return self:IsLeaderRank(rank)
         end
     end
     return false

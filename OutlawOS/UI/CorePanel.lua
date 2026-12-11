@@ -1779,10 +1779,11 @@ function GuildOS:CreateGuildCoresPanel(panel)
                 -- Its box flush with the content's edge, as the labels above (#371).
                 local rlCk = track(UI:CreateCheckbox(rightContent, rn, 14))
                 rlCk:SetPoint("TOPLEFT", 0, y - 4)
-                rlCk.checkbox:SetChecked(CM:GetRaidLeaderRanks()[rn] == true)
+                rlCk.checkbox:SetChecked(CM:IsLeaderRank(rn))
                 local captureRank = rn
                 rlCk.checkbox.onChanged = function(_, checked)
                     CM:SetRaidLeaderRank(captureRank, checked and true or false)
+                    CM:ShareLeaderRanks(captureRank, checked and true or false)
                 end
                 y = y - 22
             end
