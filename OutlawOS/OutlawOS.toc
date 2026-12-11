@@ -136,6 +136,7 @@ Modules\Polls.lua
 Modules\Calendar.lua
 Modules\WinterVeil.lua
 Modules\LunarNewYear.lua
+Modules\LoveIsInTheAir.lua
 Modules\OutlawExport.lua
 Modules\RaidSignup.lua
 Modules\AllianceRaids.lua
@@ -207,6 +208,8 @@ Modules\Mentorship.lua
 UI\MentorshipPanel.lua
 UI\WinterVeilPanel.lua
 UI\LunarNewYearPanel.lua
+UI\LoveIsInTheAirPanel.lua
+UI\Festivals.lua
 Modules\Keepsakes.lua
 UI\KeepsakesPanel.lua
 Modules\Newsroom.lua

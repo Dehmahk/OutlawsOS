@@ -304,7 +304,7 @@ function Panel:Build(panel)
     end
 
     LN:Listen(function() if ui.c:IsVisible() then Panel:Refresh() end end)
-    c:SetScript("OnShow", function() Panel:Refresh() end)
+    c:SetScript("OnShow", function() Panel.ui = ui; Panel:Refresh() end)   -- built twice (own tab, Festivals): the shown one paints
     if C_Timer and C_Timer.NewTicker then
         C_Timer.NewTicker(30, function() if ui.c:IsVisible() then pcall(Panel.Refresh, Panel) end end)
     end

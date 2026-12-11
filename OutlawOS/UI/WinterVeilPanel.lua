@@ -312,7 +312,7 @@ function Panel:Build(panel)
         Panel:Refresh()
     end)
     WV:Listen(function() if panel:IsVisible() then Panel:Refresh() end end)
-    panel:HookScript("OnShow", function() Panel:Refresh() end)
+    panel:HookScript("OnShow", function() Panel.ui = ui; Panel:Refresh() end)
     local ticker = 0
     c:SetScript("OnUpdate", function(_, e)
         ticker = ticker + e

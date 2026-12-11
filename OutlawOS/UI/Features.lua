@@ -174,17 +174,30 @@ UI:RegisterFeature({
     build = function(c) return GuildOS.Newsroom:BuildTab(c) end,
 })
 
--- Lunar New Year (2027): Feb 6 to Feb 20, or the Guild Master's preview.
+-- Festivals (UI/Festivals.lua): a festival running alone has its own tab; two or more at once share the
+-- Festivals tab, a sub-tab each.
+local function ownTab(id) return GuildOS.Festivals and GuildOS.Festivals:IsRunning(id) and not GuildOS.Festivals:Shared() end
+UI:RegisterFeature({
+    id = "festivals", label = "Festivals", order = 6,
+    condition = function() return GuildOS.Festivals ~= nil and GuildOS.Festivals:Shared() end,
+    build = function(c) return GuildOS.FestivalsPanel:Build(c) end,
+})
+-- Love Is in the Air (2027): Feb 1 to Feb 14.
+UI:RegisterFeature({
+    id = "love", label = "Love Is in the Air", order = 6,
+    condition = function() return ownTab("love") end,
+    build = function(c) return GuildOS.LoveIsInTheAirPanel:Build(c) end,
+})
+-- Lunar New Year (2027): Feb 6 to Feb 20.
 UI:RegisterFeature({
     id = "lunar", label = "Lunar New Year", order = 6,
-    condition = function() return GuildOS.LunarNewYear ~= nil and GuildOS.LunarNewYear:Visible() end,
+    condition = function() return ownTab("lunar") end,
     build = function(c) return GuildOS.LunarNewYearPanel:Build(c) end,
 })
-
--- Winter Veil Secret Santa (1.51.55): from Dec 1 to mid-January, or the test build's preview.
+-- Winter Veil Secret Santa (1.51.55): from Dec 1 to mid-January.
 UI:RegisterFeature({
     id = "winterveil", label = "Winter Veil", order = 7,
-    condition = function() return GuildOS.WinterVeil ~= nil and GuildOS.WinterVeil:Visible() end,
+    condition = function() return ownTab("winterveil") end,
     build = function(c) return GuildOS.WinterVeilPanel:Build(c) end,
 })
 

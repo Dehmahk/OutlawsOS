@@ -612,7 +612,7 @@ end
 
 local function openTab()
     if not LN:Visible() then GuildOS:Print("The Lunar New Year festival runs Feb 6 to Feb 20."); return end
-    if GuildOS.UI and GuildOS.UI.OpenWindow then pcall(GuildOS.UI.OpenWindow, GuildOS.UI, "lunar") end
+    if GuildOS.Festivals then pcall(GuildOS.Festivals.Open, GuildOS.Festivals, "lunar") end
 end
 LN.OpenTab = openTab
 

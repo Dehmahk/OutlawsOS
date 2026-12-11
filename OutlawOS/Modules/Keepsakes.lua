@@ -75,7 +75,7 @@ K.CATALOG = {
     { id = "goldgoat", name = "Golden Goat", cat = "seasonal", rarity = "epic", icon = "ks_goldgoat", src = "Lunar New Year",
       flavor = "Stubborn, lucky, and always climbing.", how = "Draw your zodiac fortune on 7 days of Lunar New Year." },
     { id = "locket", name = "Love Is in the Air Locket", cat = "seasonal", rarity = "rare", icon = "ks_locket", src = "Love Is in the Air", give = true,
-      flavor = "One rose petal, kept all year.", how = "Join the guild's Love Is in the Air event. An officer hands these out." },
+      flavor = "One rose petal, kept all year.", how = "Send a Secret Admirer valentine (Feb 1 to 13), or join the guild's Love Is in the Air event." },
     { id = "flameshard", name = "Midsummer Flame Shard", cat = "seasonal", rarity = "uncommon", icon = "ks_flameshard", src = "Midsummer", give = true,
       flavor = "Still warm from the bonfire.", how = "Join the guild's Midsummer bonfire night. An officer hands these out." },
     { id = "ramshoe", name = "Brewfest Ram Horseshoe", cat = "seasonal", rarity = "epic", icon = "ks_ramshoe", src = "Brewfest", give = true,
@@ -195,6 +195,14 @@ AUTO[#AUTO + 1] = function(fam, out)   -- Lunar New Year: envelopes, a wish, the
             if g.f7 then take(out, "goldgoat", g.f7) end
             if g.all then take(out, "firecracker", g.all, { label = "Lunar Festival Firecracker (" .. tostring(LN.YEAR) .. ")" }) end
         end
+    end
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- Love Is in the Air: a valentine sent
+    local LV = GuildOS.LoveIsInTheAir
+    if not LV or not LV.FirstSent then return end
+    for k in pairs(fam.shorts) do
+        local okF, at = pcall(LV.FirstSent, LV, k)
+        if okF and at then take(out, "locket", at, { label = "Love Is in the Air Locket (" .. tostring(LV.YEAR) .. ")" }) end
     end
 end
 AUTO[#AUTO + 1] = function(fam, out)   -- raffle wins

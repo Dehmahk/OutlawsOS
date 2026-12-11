@@ -344,6 +344,8 @@ local MODULE_START = {
     { "WinterVeil" },
     -- Lunar New Year (2027): envelopes, lantern wishes, the elder passport and fortunes.
     { "LunarNewYear" },
+    -- Love Is in the Air (2027): Secret Admirer valentines.
+    { "LoveIsInTheAir" },
     -- What OutlawBot and the Companion read (1.51.61): written at /reload and logout.
     { "OutlawExport" },
     { "Milestones" },
