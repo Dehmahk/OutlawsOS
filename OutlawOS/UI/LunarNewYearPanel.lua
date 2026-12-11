@@ -294,6 +294,8 @@ function Panel:Build(panel)
         ui.draw = UI:CreateButton(v, "Draw Today's Fortune", 250, 38); at(ui.draw, v, 40, 296)
         primary(ui.draw)
         ui.draw:SetScript("OnClick", function() LN:DrawFortune(); Panel:Refresh() end)
+        -- once today's is drawn: when the next one comes, in place of the button
+        ui.drawNext = txt(v, 17, "serifBold", GOLD, "CENTER"); ui.drawNext:SetWidth(290); at(ui.drawNext, v, 20, 300)
         ui.fdText = txt(v, 16, "serif", CREAM, "CENTER"); ui.fdText:SetWidth(290); at(ui.fdText, v, 20, 346)
         ui.pips = {}
         for i = 1, LN.DAYS do
@@ -504,8 +506,13 @@ function Panel:Paint_fortune(ui)
     local day = LN:Day()
     local m = LN:Mine()
     local drawn = LN:TodayDrawn()
-    ui.draw:SetEnabled(day ~= nil and not drawn)
-    ui.draw.label:SetText(drawn and "Come Back Tomorrow" or "Draw Today's Fortune")
+    ui.draw:SetShown(day ~= nil and not drawn)
+    local nextAt = day and (LN.SHOW_FROM + day * 86400)
+    if drawn and day and day < LN.DAYS then
+        ui.drawNext:SetText("Next fortune in " .. countdown(nextAt - LN:Now()))
+    elseif drawn then
+        ui.drawNext:SetText("That was the last fortune of the year.")
+    else ui.drawNext:SetText("") end
     local n = LN:FortuneDays()
     ui.fdText:SetText(string.format("Fortunes drawn on %d of %d days", n, LN.DAYS))
     ui.fdHint:SetText("Fortunes on " .. LN.FORTUNE_GOAL .. " days earn the Golden Goat. A new one each day at "
