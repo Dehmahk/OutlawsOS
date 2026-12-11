@@ -72,6 +72,8 @@ K.CATALOG = {
       flavor = "Eight elders, eight stamps, a lot of walking.", how = "Speak to 8 Lunar Festival elders during Lunar New Year." },
     { id = "jadeseal", name = "Jade Elder Seal", cat = "seasonal", rarity = "epic", icon = "ks_jadeseal", src = "Lunar New Year",
       flavor = "The elders only hand this to the truly well-traveled.", how = "Speak to 20 Lunar Festival elders during Lunar New Year." },
+    { id = "prosperity", name = "Prosperity Coin", cat = "seasonal", rarity = "rare", icon = "ks_prosperity", src = "Lunar New Year",
+      flavor = "The guild filled the pot. You helped.", how = "Send a red envelope, and help the Lucky Coin pot reach 1,000 coins." },
     { id = "goldgoat", name = "Golden Goat", cat = "seasonal", rarity = "epic", icon = "ks_goldgoat", src = "Lunar New Year",
       flavor = "Stubborn, lucky, and always climbing.", how = "Draw your zodiac fortune on 7 days of Lunar New Year." },
     { id = "locket", name = "Love Is in the Air Locket", cat = "seasonal", rarity = "rare", icon = "ks_locket", src = "Love Is in the Air", give = true,
@@ -193,6 +195,8 @@ AUTO[#AUTO + 1] = function(fam, out)   -- Lunar New Year: envelopes, a wish, the
             if g.e8 then take(out, "passport", g.e8) end
             if g.e20 then take(out, "jadeseal", g.e20) end
             if g.f7 then take(out, "goldgoat", g.f7) end
+            local okP, pa = pcall(LN.ProsperityAt, LN, k)
+            if okP and pa then take(out, "prosperity", pa) end
             if g.all then take(out, "firecracker", g.all, { label = "Lunar Festival Firecracker (" .. tostring(LN.YEAR) .. ")" }) end
         end
     end

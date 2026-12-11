@@ -161,10 +161,10 @@ function Panel:Build(panel)
 
     ------------------------------------------------------------------ the view buttons
     ui.tabs = {}
-    local VIEWS = { { "envelopes", "Red Envelopes" }, { "lanterns", "Lantern Wishes" }, { "passport", "Elder Passport" }, { "fortune", "Zodiac Fortune" } }
+    local VIEWS = { { "envelopes", "Red Envelopes" }, { "lanterns", "Lantern Wishes" }, { "passport", "Elder Passport" }, { "fortune", "Zodiac Fortune" }, { "pot", "Lucky Coins" } }
     for i, v in ipairs(VIEWS) do
-        local b = bigLabel(UI:CreateButton(c, v[2], 300, 36), 19); at(b, c, 14 + (i - 1) * 320, 148)
-        b.mark = fill(c, 0.98, 0.78, 0.30, 1, "ARTWORK"); b.mark:SetSize(300, 3); at(b.mark, c, 14 + (i - 1) * 320, 186)
+        local b = bigLabel(UI:CreateButton(c, v[2], 246, 36), 18); at(b, c, 14 + (i - 1) * 256, 148)
+        b.mark = fill(c, 0.98, 0.78, 0.30, 1, "ARTWORK"); b.mark:SetSize(246, 3); at(b.mark, c, 14 + (i - 1) * 256, 186)
         b:SetScript("OnClick", function() ui.view = v[1]; Panel:Refresh() end)
         ui.tabs[v[1]] = b
     end
@@ -341,8 +341,75 @@ function Panel:Build(panel)
         ui.fTitle = txt(v, 26, "serifBold", GOLD); at(ui.fTitle, v, 360, 26)
         ui.fText = txt(v, 26, "italic", CREAM); ui.fText:SetWidth(870); ui.fText:SetWordWrap(true); at(ui.fText, v, 360, 80)
         ui.fLucky = txt(v, 18, "serif", GOLD); ui.fLucky:SetWidth(870); at(ui.fLucky, v, 360, 200)
+        -- Blessed fortunes (the pot's second tier): a gold frame and a blessing line
+        ui.fBless = txt(v, 17, "italic", { 1.0, 0.85, 0.40 }); ui.fBless:SetWidth(870); at(ui.fBless, v, 360, 232)
+        ui.fFrame = {}
+        for _, e in ipairs({ { 346, 66, 900, 2 }, { 346, 254, 900, 2 }, { 346, 66, 2, 190 }, { 1244, 66, 2, 190 } }) do
+            local t = fill(v, 0.98, 0.78, 0.30, 0.9, "ARTWORK"); t:SetSize(e[3], e[4]); at(t, v, e[1], e[2])
+            ui.fFrame[#ui.fFrame + 1] = t
+        end
         local pt = txt(v, 18, "serifBold", DIM); at(pt, v, 360, 260); pt:SetText("Earlier fortunes")
         ui.fPast = txt(v, 15, "serif", DIM); ui.fPast:SetWidth(870); ui.fPast:SetWordWrap(true); ui.fPast:SetSpacing(6); at(ui.fPast, v, 360, 290)
+    end
+
+    -- Lucky Coins: the guild pot, its three tiers, the sender raffle and the Omen runs ------------
+    do
+        local v = view("pot")
+        local t = txt(v, 26, "serifBold", GOLD); at(t, v, 30, 22); t:SetText("The Lucky Coin Pot")
+        local d = txt(v, 15, "serif", CREAM); d:SetWidth(860); d:SetWordWrap(true); at(d, v, 32, 58)
+        d:SetText("Every red envelope sent puts its lucky coins in the guild pot. Each tier the pot passes unlocks rewards for everyone.")
+        ui.potTotal = txt(v, 30, "serifBold", GOLD, "RIGHT"); ui.potTotal:SetWidth(340); at(ui.potTotal, v, 900, 24)
+        ui.potTrack = fill(v, 0, 0, 0, 0.5, "ARTWORK"); ui.potTrack:SetSize(1200, 18); at(ui.potTrack, v, 32, 96)
+        ui.potFill = fill(v, 0.95, 0.70, 0.20, 1, "ARTWORK", 1); ui.potFill:SetHeight(18); at(ui.potFill, v, 32, 96)
+        local MAXP = LN.TIERS[#LN.TIERS].at
+        for _, tr in ipairs(LN.TIERS) do
+            local mk = fill(v, 1, 1, 1, 0.9, "ARTWORK", 2); mk:SetSize(3, 26); at(mk, v, 32 + math.floor(1200 * tr.at / MAXP) - 2, 92)
+        end
+        ui.tierCards = {}
+        for i, tr in ipairs(LN.TIERS) do
+            local x = 32 + (i - 1) * 404
+            local cd = CreateFrame("Frame", nil, v); cd:SetSize(392, 178); at(cd, v, x, 128)
+            cd.bg = fill(cd, 0.20, 0.04, 0.02, 0.6); cd.bg:SetAllPoints()
+            cd.edge = fill(cd, 0.98, 0.78, 0.30, 0.5, "BORDER"); cd.edge:SetPoint("TOPLEFT"); cd.edge:SetPoint("TOPRIGHT"); cd.edge:SetHeight(3)
+            cd.title = txt(cd, 19, "serifBold", GOLD); cd.title:SetWidth(370); at(cd.title, cd, 12, 10)
+            cd.title:SetText(string.format("%s coins  \194\183  %s", tostring(tr.at):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""), tr.name))
+            cd.body = txt(cd, 14, "serif", CREAM); cd.body:SetWidth(368); cd.body:SetWordWrap(true); cd.body:SetSpacing(4); at(cd.body, cd, 12, 40)
+            cd.body:SetText("- " .. table.concat(tr.rewards, "\n- "))
+            cd.status = txt(cd, 15, "serifBold", DIM); cd.status:SetWidth(370); at(cd.status, cd, 12, 150)
+            ui.tierCards[i] = cd
+        end
+        -- the sender raffle
+        local rb = CreateFrame("Frame", nil, v); rb:SetSize(596, 200); at(rb, v, 32, 320)
+        local rbg = fill(rb, 0, 0, 0, 0.3); rbg:SetAllPoints()
+        local rt = txt(rb, 20, "serifBold", GOLD); at(rt, rb, 12, 10); rt:SetText("Sender Raffle")
+        ui.raffle = txt(rb, 15, "serif", CREAM); ui.raffle:SetWidth(570); ui.raffle:SetWordWrap(true); ui.raffle:SetSpacing(4); at(ui.raffle, rb, 12, 42)
+        ui.drawBtn = primary(UI:CreateButton(rb, "Draw the Winner", 180, 30), 15); ui.drawBtn:SetPoint("BOTTOMRIGHT", -12, 12)
+        ui.drawBtn:SetScript("OnClick", function() LN:RunDraw(); Panel:Refresh() end)
+        -- Omen runs
+        local ob = CreateFrame("Frame", nil, v); ob:SetSize(596, 200); at(ob, v, 640, 320)
+        local obg = fill(ob, 0, 0, 0, 0.3); obg:SetAllPoints()
+        local ot = txt(ob, 20, "serifBold", GOLD); at(ot, ob, 12, 10); ot:SetText("Omen Runs")
+        ui.omenList = txt(ob, 14, "serif", CREAM); ui.omenList:SetWidth(570); ui.omenList:SetWordWrap(true); ui.omenList:SetSpacing(3); at(ui.omenList, ob, 12, 40)
+        ui.omenDays, ui.omenHours, ui.omenDay, ui.omenHour = {}, {}, nil, 20
+        for i = 11, 16 do
+            local b = UI:CreateButton(ob, "Feb " .. i, 58, 24); b:SetPoint("BOTTOMLEFT", 12 + (i - 11) * 62, 46)
+            b:SetScript("OnClick", function() ui.omenDay = i; Panel:Refresh() end)
+            ui.omenDays[i] = b
+        end
+        for j, h in ipairs({ 18, 19, 20, 21, 22 }) do
+            local lab = (h > 12 and (h - 12) or h) .. " PM"
+            local b = UI:CreateButton(ob, lab, 58, 24); b:SetPoint("BOTTOMLEFT", 12 + (j - 1) * 62, 14)
+            b:SetScript("OnClick", function() ui.omenHour = h; Panel:Refresh() end)
+            ui.omenHours[h] = b
+        end
+        ui.omenGo = primary(UI:CreateButton(ob, "Schedule Omen Run", 190, 30), 14); ui.omenGo:SetPoint("BOTTOMRIGHT", -12, 14)
+        ui.omenMsg = txt(ob, 13, "italic", DIM, "RIGHT"); ui.omenMsg:SetWidth(200); ui.omenMsg:SetWordWrap(true); ui.omenMsg:SetPoint("BOTTOMRIGHT", -12, 52)
+        ui.omenGo:SetScript("OnClick", function()
+            local ok, why = LN:ScheduleOmen(ui.omenDay, ui.omenHour)
+            if ok then ui.omenMsg:SetText("|cff73d973On the calendar: " .. GuildOS:BothTimes(why) .. ".|r")
+            else ui.omenMsg:SetText("|cffff6650" .. tostring(why) .. "|r") end
+            Panel:Refresh()
+        end)
     end
 
     LN:Listen(function() if ui.c:IsVisible() then Panel:Refresh() end end)
@@ -398,6 +465,10 @@ function Panel:Refresh()
     ui.fcIcon:SetDesaturated(not g.all)
     ui.fcIcon:SetAlpha(g.all and 1 or 0.55)
     ui.fcText:SetText(g.all and "|cff73d973Earned!|r" or "Firecracker")
+    local pot = LN:Pot()
+    local ni, nt = LN:NextTier()
+    ui.goalHint:SetText(string.format("Lucky Coin pot: %d%s  \194\183  Finish all four goals for the Firecracker.",
+        pot.total, nt and (" / " .. nt.at) or " (all tiers!)"))
 
     -- view buttons
     local sealed = LN:SealedCount()
@@ -476,7 +547,8 @@ function Panel:Paint_lanterns(ui, now)
     local open = LN:Running() and not released
     ui.wish:SetShown(open); ui.wishSave:SetShown(open)
     if released then
-        ui.lnTitle:SetText("The Lanterns Have Risen")
+        ui.lnTitle:SetText(LN:GoldenSky() and "The Golden Lanterns Have Risen" or "The Lanterns Have Risen")
+        Panel:Fireworks(LN:GoldenSky())
         ui.lnDesc:SetText(string.format("%d lantern%s rose over the guild on Feb 20. Every wish is below.", #lanterns, #lanterns == 1 and "" or "s"))
         ui.wishMsg:SetText("")
         ui.myWish:SetText(mine and ("Your wish: \"" .. mine.w .. "\"") or "")
@@ -487,6 +559,7 @@ function Panel:Paint_lanterns(ui, now)
         ui.myWish:SetText(mine and ("Your lantern: \"" .. mine.w .. "\"  |cffb9ab8e(you can change it until Feb 20)|r") or "")
         ui.wishSave.label:SetText(mine and "Change Wish" or "Light Lantern")
     end
+    if not released then Panel:Fireworks(false) end
     -- ground lanterns before, the sky after
     for i, t in ipairs(ui.ground) do t:SetShown(not released and i <= #lanterns) end
     ui.skySF:SetShown(released)
@@ -504,6 +577,8 @@ function Panel:Paint_lanterns(ui, now)
             end
             cd:ClearAllPoints()
             cd:SetPoint("TOPLEFT", ((i - 1) % 3) * CARD_W, -math.floor((i - 1) / 3) * CARD_H)
+            -- the Golden Sky (the pot's second tier): gold lanterns
+            if LN:GoldenSky() then cd.icon:SetVertexColor(1, 0.85, 0.35) else cd.icon:SetVertexColor(1, 1, 1) end
             cd.name:SetText("|cff" .. classHex(l.c) .. tostring(l.n) .. "|r")
             cd.wish:SetText("\"" .. tostring(l.w) .. "\"")
             cd:Show()
@@ -563,6 +638,7 @@ function Panel:Paint_fortune(ui)
         ui.fTitle:SetText("Your Fortune for Day " .. day)
         ui.fText:SetText("\"" .. f.text .. "\"")
         ui.fLucky:SetText(string.format("Lucky number %d  \194\183  Lucky color %s  \194\183  Lucky place %s", f.number, f.color, f.place))
+        if LN:Blessed() then ui.fBless:SetText(LN.BLESSINGS[(f.number % #LN.BLESSINGS) + 1]) else ui.fBless:SetText("") end
     elseif day then
         ui.fTitle:SetText("Day " .. day .. " of the Year of the Goat")
         ui.fText:SetText("Your fortune for today is still sealed. Draw it when you're ready.")
@@ -572,6 +648,8 @@ function Panel:Paint_fortune(ui)
         ui.fText:SetText("Fortunes are drawn during the festival, Feb 6 to Feb 20.")
         ui.fLucky:SetText("")
     end
+    if not (day and drawn) then ui.fBless:SetText("") end
+    for _, t in ipairs(ui.fFrame) do t:SetShown(LN:Blessed() and day ~= nil and drawn) end
     local past = {}
     for d = (day or (LN.DAYS + 1)) - 1, 1, -1 do
         if m.fortunes[d] and #past < 4 then
@@ -664,4 +742,114 @@ function Panel:_Step(e)
             self:Refresh()
         end
     end
+end
+
+----------------------------------------------------------------------
+-- Lucky Coins
+----------------------------------------------------------------------
+function Panel:Paint_pot(ui)
+    local p = LN:Pot()
+    local MAXP = LN.TIERS[#LN.TIERS].at
+    ui.potTotal:SetText(string.format("%d coins", p.total))
+    ui.potFill:SetWidth(math.max(1, math.floor(1200 * math.min(p.total, MAXP) / MAXP)))
+    for i, cd in ipairs(ui.tierCards) do
+        local at_ = p.reached[i]
+        if at_ then
+            cd.status:SetText("|cff73d973Unlocked " .. date("%b %d", at_):gsub(" 0", " ") .. "!|r")
+            cd.edge:SetVertexColor(0.45, 0.85, 0.45, 1)
+        else
+            cd.status:SetText(string.format("%d / %d coins", p.total, LN.TIERS[i].at))
+            cd.edge:SetVertexColor(0.98, 0.78, 0.30, 0.5)
+        end
+    end
+    -- raffle
+    local mineT = p.senders[(LN.Me() or ""):lower()] or 0
+    local dr = LN:Draw()
+    local lines = {}
+    if dr then
+        lines[#lines + 1] = string.format("|cffffd200Winner: %s|r, %s from a pot of %d coins (%d tickets).", dr.wn or dr.w, LN.MoneyText(dr.prize or 0), dr.pot or 0, dr.n or 0)
+        lines[#lines + 1] = "Drawn by " .. tostring(dr.by) .. ". An officer mails the gold."
+    else
+        lines[#lines + 1] = string.format("Your tickets: %d (one per envelope you sent). Tickets in the draw: %d.", mineT, p.tickets)
+        lines[#lines + 1] = string.format("Prize if the pot reaches %d: the pot as gold, %s right now.", MAXP, LN.MoneyText(LN:PrizeSilver()))
+        lines[#lines + 1] = "Drawn when the lanterns rise: " .. GuildOS:BothTimes(LN.RELEASE_AT) .. "."
+        if LN:Released() and not LN:TierReached(#LN.TIERS) then lines[#lines + 1] = "|cffb9ab8eThe pot didn't reach the last tier, so there's no raffle this year.|r" end
+    end
+    ui.raffle:SetText(table.concat(lines, "\n"))
+    ui.drawBtn:SetShown(LN:MayDraw())
+    -- Omen runs
+    local runs = LN:OmenRuns()
+    local ol = {}
+    for _, e in ipairs(runs) do
+        local Cal = GuildOS.Calendar
+        local yes = 0
+        if Cal and Cal.GetComposition then local ok, comp = pcall(Cal.GetComposition, Cal, e); if ok then yes = comp.yes end end
+        ol[#ol + 1] = string.format("|cffffd200%s|r  \194\183  %d going", GuildOS:BothTimes(e.when), yes)
+    end
+    local may = LN:MayScheduleOmen()
+    if #ol == 0 then
+        ol[1] = "None scheduled yet. " .. (may and "Pick a day and a time (server) below." or "Officers and Event Organizers add them; they show on the Calendar.")
+    else
+        ol[#ol + 1] = "|cffb9ab8eSign up on the Calendar. Loot is free-roll for envelope senders.|r"
+    end
+    ui.omenList:SetText("The game's Lunar Festival ends Feb 16, so Omen runs are Feb 11 to 16.\n" .. table.concat(ol, "\n"))
+    local open = may and LN:Now() < LN.OMEN_UNTIL
+    for d, b in pairs(ui.omenDays) do
+        b:SetShown(open)
+        b.label:SetTextColor(ui.omenDay == d and 1 or 0.85, ui.omenDay == d and 0.82 or 0.85, ui.omenDay == d and 0.3 or 0.82)
+    end
+    for h, b in pairs(ui.omenHours) do
+        b:SetShown(open)
+        b.label:SetTextColor(ui.omenHour == h and 1 or 0.85, ui.omenHour == h and 0.82 or 0.85, ui.omenHour == h and 0.3 or 0.82)
+    end
+    ui.omenGo:SetShown(open); ui.omenGo:SetEnabled(ui.omenDay ~= nil)
+    if not open then ui.omenMsg:SetText("") end
+end
+
+-- Fireworks over the lantern sky when the Golden Sky tier is reached: bursts that bloom and fade, on a loop.
+function Panel:Fireworks(on)
+    local ui = self.ui
+    local v = ui.views and ui.views.lanterns
+    if not v then return end
+    if not ui.fw then
+        if not on then return end
+        local GLOW = "Interface\\AddOns\\OutlawOS\\Media\\Veil\\glow_white"
+        ui.fw = { bursts = {}, t = 0 }
+        for i = 1, 5 do
+            local b = { sparks = {} }
+            for j = 1, 14 do
+                local sp = v:CreateTexture(nil, "OVERLAY", nil, 6); sp:SetTexture(GLOW); sp:SetBlendMode("ADD"); sp:SetSize(10, 10); sp:Hide()
+                b.sparks[j] = sp
+            end
+            b.delay = (i - 1) * 0.7
+            ui.fw.bursts[i] = b
+        end
+        ui.fw.frame = CreateFrame("Frame", nil, v)
+        ui.fw.frame:SetScript("OnUpdate", function(_, e)
+            local fw = ui.fw
+            fw.t = fw.t + e
+            for _, b in ipairs(fw.bursts) do
+                local bt = fw.t - b.delay
+                if bt >= 0 then
+                    local cycle = bt % 3.5
+                    if cycle < e * 1.5 or not b.cx then
+                        b.cx, b.cy = 300 + math.random() * 700, -(30 + math.random() * 90)
+                        local hue = math.random(3)
+                        b.r, b.g, b.b = hue == 1 and 1 or 1, hue == 2 and 0.85 or (hue == 1 and 0.5 or 0.35), hue == 3 and 0.2 or 0.3
+                    end
+                    local x = math.min(1, cycle / 1.4)
+                    for j, sp in ipairs(b.sparks) do
+                        if cycle < 1.6 then
+                            local ang = j / #b.sparks * math.pi * 2
+                            local rr = 70 * (1 - (1 - x) * (1 - x))
+                            sp:ClearAllPoints(); sp:SetPoint("CENTER", v, "TOPLEFT", b.cx + math.cos(ang) * rr, b.cy + math.sin(ang) * rr - 20 * x * x)
+                            sp:SetVertexColor(b.r, b.g, b.b); sp:SetAlpha(1 - x); sp:Show()
+                        else sp:Hide() end
+                    end
+                end
+            end
+        end)
+    end
+    ui.fw.frame:SetShown(on)
+    if not on then for _, b in ipairs(ui.fw.bursts) do for _, sp in ipairs(b.sparks) do sp:Hide() end end end
 end

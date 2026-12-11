@@ -3243,6 +3243,8 @@ function UpdateRosterRow(row, data)
     row.nameText:SetText((founder and (data.name .. " " .. GuildOS.Founding.BADGE) or data.name)
         .. (isMentor and " |TInterface\\AddOns\\OutlawOS\\Media\\rank_mentor:14:14|t" or "")
         .. ((GuildOS.Newsroom and GuildOS.Newsroom:RoleOf(data.name)) and " |TInterface\\AddOns\\OutlawOS\\Media\\navicon_news:14:14|t" or "")
+        -- Lunar New Year: a gold coin for every red envelope sender once the Lucky Coin pot passed its first tier
+        .. ((GuildOS.LunarNewYear and GuildOS.LunarNewYear.HasFlair and GuildOS.LunarNewYear:HasFlair(data.name)) and " |TInterface\\AddOns\\OutlawOS\\Media\\Lunar\\coin_small:13:13|t" or "")
         .. (onLeave and (" |cff66dd66[" .. string.format(GuildOS.L["leave %s"], date("%m/%d", onLeave.u)) .. "]|r") or ""))
     row.nameText:SetTextColor(nr, ng, nb)
 

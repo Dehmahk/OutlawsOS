@@ -33,6 +33,33 @@ LN.ELDERS_GOAL = 8
 LN.ELDERS_JADE = 20
 LN.FORTUNE_GOAL = 7
 
+-- The Lucky Coin pot: every envelope sent puts its lucky coins in one guild pot. Each tier the pot passes
+-- unlocks rewards for everyone (Feb 2027).
+LN.TIERS = {
+    { at = 1000, name = "Prosperity", rewards = {
+        "Prosperity Coin keepsake for everyone who sent an envelope",
+        "A gold coin beside every sender's name in the Ledger, until March 1" } },
+    { at = 2500, name = "Golden Sky", rewards = {
+        "The lanterns rise gold on Feb 20, with fireworks",
+        "Blessed fortunes for everyone",
+        "Repair week: guild bank repairs open to all for 7 days" } },
+    { at = 4000, name = "Fortune of the Goat", rewards = {
+        "Sender raffle on Feb 20: one envelope sender wins the pot as gold",
+        "Each envelope you sent is one ticket (1 coin = 1 silver)" } },
+}
+LN.SILVER_PER_COIN = 1
+LN.FLAIR_UNTIL = 1803880800   -- Mon Mar 1 2027 00:00 server: the Ledger coins come off
+-- The game's own Lunar Festival ends Feb 16, and Omen with it: Omen runs are scheduled Feb 11 to 16.
+LN.OMEN_FROM   = 1802325600   -- Thu Feb 11 00:00 server
+LN.OMEN_UNTIL  = 1802844000   -- Wed Feb 17 00:00 server
+LN.OMEN_TITLE  = "Omen Run (Lunar Festival)"
+LN.BLESSINGS = {
+    "Blessed by the guild's prosperity: your luck counts twice today.",
+    "The Lucky Coin pot shines on you. Expect a good drop.",
+    "The Golden Sky favors you. Roll on everything (politely).",
+    "Prosperity flows to the generous. Today, that's you.",
+}
+
 LN.DESIGNS = { "goat", "coin", "lantern", "blossom" }
 LN.DESIGN_NAME = { goat = "Golden Goat", coin = "Lucky Coin", lantern = "Red Lantern", blossom = "Plum Blossom" }
 local DESIGN_SET = {}
@@ -78,7 +105,9 @@ LN.LUCKY_PLACE = { "Moonglade", "Ironforge", "Stormwind", "Goldshire", "Booty Ba
 local listeners = {}
 function LN:Listen(fn) listeners[#listeners + 1] = fn end
 local function changed()
+    LN._pot = nil
     if GuildOS.Keepsakes and GuildOS.Keepsakes.Forget then pcall(GuildOS.Keepsakes.Forget, GuildOS.Keepsakes) end
+    if LN._CheckTiers then pcall(LN._CheckTiers, LN) end
     for _, fn in ipairs(listeners) do pcall(fn) end
 end
 LN._changed = changed
@@ -458,11 +487,173 @@ function LN:Goals(k)
 end
 
 ----------------------------------------------------------------------
+-- The Lucky Coin pot, its tiers, the Ledger flair and the sender raffle
+----------------------------------------------------------------------
+-- { total, reached = { [tier] = time }, senders = { [key] = envelopes }, tickets }
+function LN:Pot()
+    if self._pot then return self._pot end
+    local all = {}
+    for from, list in pairs(self:Store().env) do
+        if type(list) == "table" then
+            for to, e in pairs(list) do all[#all + 1] = { from = from, at = tonumber(e.at) or 0, coins = LN.Coins(from, to) } end
+        end
+    end
+    table.sort(all, function(a, b) if a.at ~= b.at then return a.at < b.at end return a.from < b.from end)
+    local p = { total = 0, reached = {}, senders = {}, tickets = 0 }
+    for _, e in ipairs(all) do
+        p.total = p.total + e.coins
+        p.senders[e.from] = (p.senders[e.from] or 0) + 1
+        p.tickets = p.tickets + 1
+        for i, t in ipairs(self.TIERS) do
+            if not p.reached[i] and p.total >= t.at then p.reached[i] = e.at end
+        end
+    end
+    self._pot = p
+    return p
+end
+function LN:TierReached(i) return self:Pot().reached[i] ~= nil end
+function LN:NextTier()
+    local p = self:Pot()
+    for i, t in ipairs(self.TIERS) do if not p.reached[i] then return i, t end end
+    return nil
+end
+-- The Prosperity Coin keepsake: a sender, once the first tier is reached (whichever came later).
+function LN:ProsperityAt(k)
+    local p = self:Pot()
+    local t1 = p.reached[1]
+    if not t1 or not p.senders[k] then return nil end
+    local first
+    for _, e in pairs(self:Store().env[k] or {}) do if not first or e.at < first then first = e.at end end
+    return math.max(t1, first or t1)
+end
+-- A gold coin beside a sender's name in the Ledger, once the first tier is reached, until March 1.
+function LN:HasFlair(name)
+    if self:Now() >= self.FLAIR_UNTIL then return false end
+    local p = self:Pot()
+    if not p.reached[1] then return false end
+    local k = type(name) == "string" and (name:match("^([^-]+)") or name):lower()
+    return k and p.senders[k] ~= nil or false
+end
+function LN:Blessed() return self:TierReached(2) end
+function LN:GoldenSky() return self:TierReached(2) end
+function LN:PrizeSilver() return self:Pot().total * self.SILVER_PER_COIN end
+function LN.MoneyText(silver)
+    local g, sv = math.floor(silver / 100), silver % 100
+    if g > 0 and sv > 0 then return string.format("%dg %ds", g, sv) end
+    if g > 0 then return string.format("%dg", g) end
+    return string.format("%ds", sv)
+end
+
+-- Once per tier, on this client: say so when the pot passes it.
+function LN:_CheckTiers()
+    if self.demo or not GuildOS.db then return end
+    local p = self:Pot()
+    local m = self:Mine()
+    m.saidTier = m.saidTier or 0
+    for i = m.saidTier + 1, #self.TIERS do
+        if not p.reached[i] then break end
+        m.saidTier = i
+        local t = self.TIERS[i]
+        GuildOS:Print(string.format("|cffffd200Lucky Coin pot: %s reached (%d coins)!|r %s", t.name, t.at, table.concat(t.rewards, "; ") .. "."))
+    end
+end
+
+-- The sender raffle, drawn by an officer's client after the lanterns rise if the pot reached the last tier.
+-- The earliest draw any officer sends is the one every client keeps.
+function LN:Draw()
+    local s = self:Store()
+    return s.draw
+end
+local function takeDraw(d)
+    if type(d) ~= "table" then return false end
+    local w, wn, at, by = clip(d.w, 48), clip(d.wn, 48), num(d.at), clip(d.by, 48)
+    if not (w and at and by) or at < LN.RELEASE_AT then return false end
+    local s = LN:Store()
+    local cur = s.draw
+    if cur and (cur.at < at or (cur.at == at and cur.w <= w)) then return false end
+    s.draw = { w = w, wn = wn or w, at = at, by = by, pot = num(d.pot) or 0, prize = num(d.prize) or 0, n = num(d.n) or 0 }
+    return true
+end
+LN._take.draw = takeDraw
+function LN:MayDraw()
+    local s = self:Store()
+    return not s.draw and self:Released() and self:TierReached(#self.TIERS) and GuildOS:IsOfficer()
+end
+function LN:RunDraw()
+    if not self:MayDraw() then return false end
+    local p = self:Pot()
+    local keys = {}
+    for k in pairs(p.senders) do keys[#keys + 1] = k end
+    table.sort(keys)
+    local pool = {}
+    for _, k in ipairs(keys) do for _ = 1, p.senders[k] do pool[#pool + 1] = k end end
+    if #pool == 0 then return false end
+    local w = pool[math.random(#pool)]
+    local name = w
+    for _, e in pairs(self:Store().env[w] or {}) do if e.fn then name = e.fn break end end
+    local d = { w = w, wn = name, at = self:Now(), by = me(), pot = p.total, prize = self:PrizeSilver(), n = #pool }
+    if takeDraw(d) then
+        if not self.demo and GuildOS.SyncService then GuildOS.SyncService:Publish("lunar", "draw", { d = d }, { priority = "NORMAL" }) end
+        changed()
+        GuildOS:Print(string.format("|cffffd200Sender raffle:|r %s wins %s! Mail it to them.", name, LN.MoneyText(d.prize)))
+    end
+    return true
+end
+function LN:_AutoDraw()
+    if self.demo or not self:MayDraw() then return end
+    GuildOS.Compat.After(20 + math.random() * 60, function() if self:MayDraw() then self:RunDraw() end end)
+end
+
+-- Omen runs on the calendar (by their title, within Feb 11 to 16).
+function LN:OmenRuns()
+    local out = {}
+    local Cal = GuildOS.Calendar
+    local evs = Cal and Cal.GetEvents and Cal:GetEvents() or {}
+    for _, e in pairs(evs) do
+        if type(e) == "table" and not e.canceled and e.title == self.OMEN_TITLE
+            and (tonumber(e.when) or 0) >= self.OMEN_FROM and (tonumber(e.when) or 0) < self.OMEN_UNTIL then
+            out[#out + 1] = e
+        end
+    end
+    table.sort(out, function(a, b) return a.when < b.when end)
+    return out
+end
+-- Officers and Event Organizers schedule them.
+function LN:MayScheduleOmen()
+    if GuildOS:IsOfficer() then return true end
+    local K = GuildOS.Keepsakes
+    return K and K.IsOrganizer and K:IsOrganizer(me()) or false
+end
+-- `day` 11 to 16 (February), `hour` 0 to 23 on the server's clock.
+function LN:ScheduleOmen(day, hour)
+    if not self:MayScheduleOmen() then return false, "Only officers and Event Organizers schedule Omen runs." end
+    day, hour = tonumber(day), tonumber(hour)
+    if not day or day < 11 or day > 16 or not hour or hour < 0 or hour > 23 then return false, "Pick a day from Feb 11 to 16." end
+    local when = self.OMEN_FROM + (day - 11) * 86400 + hour * 3600
+    if when <= self:Now() then return false, "That time has already passed." end
+    for _, e in ipairs(self:OmenRuns()) do
+        if e.when == when then return false, "There's already an Omen run then." end
+    end
+    local Cal = GuildOS.Calendar
+    if not (Cal and Cal.Create) then return false, "The calendar isn't available." end
+    if Cal.MayCreateKind and not Cal:MayCreateKind("RAID") then
+        return false, "Your rank can't create raid events. An officer can open raid events to your rank in Calendar settings."
+    end
+    if self.demo then return true, when end
+    local e = Cal:Create(self.OMEN_TITLE, when, 40,
+        "Omen in Moonglade for the Lunar Festival. Level 60s. Loot is free-roll for everyone who sent a red envelope (Festivals > Lunar New Year).",
+        "RAID", false, { location = "Moonglade", level = 60 })
+    if not e then return false, "The calendar refused that time." end
+    changed()
+    return true, when
+end
+
+----------------------------------------------------------------------
 -- Receiving and catching up
 ----------------------------------------------------------------------
 function LN:Snapshot()
     local s = self:Store()
-    return { y = self.YEAR, env = s.env, op = s.opens, wi = s.wishes, pr = s.prog }
+    return { y = self.YEAR, env = s.env, op = s.opens, wi = s.wishes, pr = s.prog, dr = s.draw }
 end
 function LN:TakeSnapshot(d)
     if type(d) ~= "table" or d.y ~= self.YEAR then return false end
@@ -475,6 +666,8 @@ function LN:TakeSnapshot(d)
     end
     for k, w in pairs(type(d.wi) == "table" and d.wi or {}) do any = takeWish(k, w) or any end
     for k, p in pairs(type(d.pr) == "table" and d.pr or {}) do any = takeProg(k, p) or any end
+    -- a raffle draw is kept only when an officer made it
+    if type(d.dr) == "table" and type(d.dr.by) == "string" and GuildOS:IsOfficerByName(d.dr.by) then any = takeDraw(d.dr) or any end
     return any
 end
 
@@ -496,6 +689,11 @@ function LN:OnSync(env, sender)
             for to, e in pairs(type(d.env) == "table" and d.env or {}) do any = takeEnv(sk, to, e) or any end
             for from, at in pairs(type(d.op) == "table" and d.op or {}) do any = takeOpen(sk, from, at) or any end
             if type(d.wi) == "table" then any = takeWish(sk, d.wi) or any end
+        end
+    elseif act == "draw" then
+        if GuildOS:IsOfficerByName(sender) and type(d.d) == "table" then
+            d.d.by = (sender:match("^([^-]+)") or sender)
+            any = takeDraw(d.d)
         end
     elseif act == "pull" then
         self:_AnswerPull()
@@ -562,6 +760,7 @@ function LN:Initialize()
         C_Timer.NewTicker(60, function()
             local v = LN:Visible()
             if v ~= LN._wasVisible then LN._wasVisible = v; LN:_Tabs() end
+            pcall(LN._AutoDraw, LN)
         end)
     end
 end
@@ -617,7 +816,26 @@ function LN:Preview(phase)
         d.opens[mk] = { [self.DEMO_NAMES[1]:lower()] = at - 3600 }
         for i = 1, 6 do d.mine.elders[DEMO_ELDERS[i]] = at - 86400 * (7 - i) end
         for day = 1, 5 do d.mine.fortunes[day] = self.SHOW_FROM + 86400 * (day - 1) + 3600 * 20 end
+        -- envelopes between the made-up Outlaws, so the pot shows: past the first tier by day 9, all three by Feb 20
+        local pairsWanted = phase == "release" and 90 or 30
+        local made = 0
+        for a = 1, #self.DEMO_NAMES do
+            for b = 1, #self.DEMO_NAMES do
+                local fa, tb = self.DEMO_NAMES[a]:lower(), self.DEMO_NAMES[b]:lower()
+                if a ~= b and made < pairsWanted and fa ~= mk and tb ~= mk then
+                    d.env[fa] = d.env[fa] or {}
+                    if not d.env[fa][tb] then
+                        d.env[fa][tb] = { d = self.DESIGNS[(a + b) % 4 + 1], n = "Happy New Year!", at = self.SHOW_FROM + made * 9000, fn = self.DEMO_NAMES[a], tn = self.DEMO_NAMES[b], fc = DEMO_CLASSES[a] }
+                        made = made + 1
+                    end
+                end
+            end
+        end
         if phase == "release" then
+            d.draw = { w = self.DEMO_NAMES[3]:lower(), wn = self.DEMO_NAMES[3], at = self.RELEASE_AT + 600, by = "Korgran Ironborne", pot = 0, prize = 0, n = 0 }
+            self._pot = nil
+            local p = self:Pot()
+            d.draw.pot, d.draw.prize, d.draw.n = p.total, p.total * self.SILVER_PER_COIN, p.tickets
             for i = 7, #DEMO_ELDERS do d.mine.elders[DEMO_ELDERS[i]] = at - 3600 * (12 - i) end
             for day = 6, 12 do d.mine.fortunes[day] = self.SHOW_FROM + 86400 * (day - 1) + 3600 * 20 end
             d.wishes[mk] = { n = mine, w = "Another year of adventures with the best guild on the realm.", at = at - 86400 * 3, c = select(2, UnitClass("player")) }
