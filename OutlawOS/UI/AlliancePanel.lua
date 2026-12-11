@@ -492,7 +492,7 @@ local function BuildOverview(panel)
             for i = 1, math.min(#events, 8) do
                 local ev = events[i]
                 local size = tonumber(ev.size) or GuildOS.Client.defaultRaidSize   -- from another guild
-                local full = (ev.yes or 0) >= size
+                local full = size > 0 and (ev.yes or 0) >= size
                 local when = GuildOS:LocalDate("%a %H:%M", ev.when)
 
                 local row = CreateFrame("Frame", nil, content)
@@ -1927,7 +1927,7 @@ local function BuildEvents(panel)
             local c = getCard(i)
             local r, g, b = ally.GuildColor(ev.guild)
             local own = ev.own and true or false
-            local full = (ev.yes or 0) >= (ev.size or 0)
+            local full = (tonumber(ev.size) or 0) > 0 and (ev.yes or 0) >= ev.size
             local pending = ev.pending or {}
             local hosting = own and canAnswer
 
@@ -1943,7 +1943,7 @@ local function BuildEvents(panel)
             c.who:SetText(eyebrow)
             c.when:SetText(GuildOS:LocalDate("%a %b %d %H:%M", ev.when))
             c.ttl:SetText(ev.title or "")
-            c.spots:SetText(string.format(L["%d/%d spots"], ev.yes or 0, ev.size or 0))
+            c.spots:SetText((tonumber(ev.size) == 0) and string.format(L["%d going"], ev.yes or 0) or string.format(L["%d/%d spots"], ev.yes or 0, ev.size or 0))
 
             local y0 = 44
             if ev.note and ev.note ~= "" then
@@ -3538,8 +3538,8 @@ function GuildOS:CreateAlliancePanel(parent, _mainFrame)
                             or k == "DUNGEON" and "Interface\\Icons\\INV_Misc_Key_14" or "Interface\\Icons\\INV_Misc_Note_01")
                         r.t:SetText((e.title or "?") .. "  |cffb9ab8e" .. (e.guild or "") .. "|r"); r.t:SetWidth(math.max(80, (eW - 32) - 210 - 34 - 240))
                         local size = tonumber(e.size) or GuildOS.Client.defaultRaidSize or 40
-                        r.n:ClearAllPoints(); r.n:SetPoint("RIGHT", r, "RIGHT", -160, 0); r.n:SetText((e.yes or 0) .. " / " .. size)
-                        local full = (e.yes or 0) >= size
+                        r.n:ClearAllPoints(); r.n:SetPoint("RIGHT", r, "RIGHT", -160, 0); r.n:SetText(size == 0 and tostring(e.yes or 0) or ((e.yes or 0) .. " / " .. size))
+                        local full = size > 0 and (e.yes or 0) >= size
                         local plus = GuildOS.AlliancePlus
                         local req = plus and plus.Requested(e) and not e.own
                         r.b:SetShown(not e.own and not full and not req); r.st:SetShown(e.own or full or req and true or false)

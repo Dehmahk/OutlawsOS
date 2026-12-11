@@ -687,7 +687,7 @@ function AP.EventText(ev)
     if not ev then return "" end
     return string.format("%s (%s) - %s, %d/%s signed up",
         ev.title or "?", ev.guild or "?", date("%a %b %d, %H:%M", ev.when or 0),
-        ev.yes or 0, tostring(ev.size or "?"))
+        ev.yes or 0, (tonumber(ev.size) == 0) and "no limit" or tostring(ev.size or "?"))
 end
 
 function AP.CheckReminders()

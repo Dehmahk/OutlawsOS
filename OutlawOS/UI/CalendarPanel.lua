@@ -289,7 +289,7 @@ local function artifyEditor(f, R)
         local idx = 1
         for i, v in ipairs(sizes) do if v == sb.sizeVal then idx = i break end end
         sb.sizeVal = sizes[((idx - 1 + dir) % #sizes) + 1]
-        if sb.label then sb.label:SetText(tostring(sb.sizeVal)) end
+        if sb.label then sb.label:SetText(CAL().SizeText(sb.sizeVal)) end
         if R.preview then R.preview() end
     end
     local spin = CreateFrame("Frame", nil, f); spin:SetSize(20, 31); spin:SetPoint("LEFT", sb, "RIGHT", 2, 0)
@@ -493,7 +493,7 @@ local function buildEditor()
         local sizes = CAL().SizesFor(f.kind, SIZES)   -- a dungeon is five (issue #283)
         for i, v in ipairs(sizes) do if v == sizeBtn.sizeVal then idx = i break end end
         sizeBtn.sizeVal = sizes[(idx % #sizes) + 1]
-        sizeBtn.label:SetText(tostring(sizeBtn.sizeVal))
+        sizeBtn.label:SetText(CAL().SizeText(sizeBtn.sizeVal))
         refreshPreview()
     end)
 
@@ -538,7 +538,7 @@ local function buildEditor()
                 for _, v in ipairs(sizes) do if v == sizeBtn.sizeVal then fits = true end end
                 if not fits then
                     sizeBtn.sizeVal = (k == "DUNGEON") and sizes[1] or DEFAULT_SIZE
-                    sizeBtn.label:SetText(tostring(sizeBtn.sizeVal))
+                    sizeBtn.label:SetText(CAL().SizeText(sizeBtn.sizeVal))
                 end
                 refreshPreview()
             end)
@@ -855,7 +855,7 @@ local function buildEditor()
         local meta = {}
         meta[#meta + 1] = ts and (GuildOS:LocalDate("%a %d %b", ts) .. string.format(" %02d:%02d", hh, mm)) or L["Enter a date and time"]
         meta[#meta + 1] = kindLabel(f.kind)
-        meta[#meta + 1] = tostring(sizeBtn.sizeVal)
+        meta[#meta + 1] = CAL().SizeText(sizeBtn.sizeVal, true)
         if f.rep and f.rep ~= "none" and not f.editId then meta[#meta + 1] = repLabel(f.rep) end
         cardMeta:SetText(table.concat(meta, " - "))
 
@@ -924,7 +924,7 @@ local function buildEditor()
         refreshKinds()
         if t.size then
             sizeBtn.sizeVal = t.size
-            sizeBtn.label:SetText(tostring(t.size))
+            sizeBtn.label:SetText(CAL().SizeText(t.size))
         end
         setExtraForm(t.extra or {})
         refreshPreview()
@@ -1054,7 +1054,7 @@ local function buildEditor()
         dateBox:SetText(string.format("%04d-%02d-%02d", y, m, d))
         refreshRep()
         timeBox:SetText(string.format("%02d:%02d", hh, mm))
-        sizeBtn.sizeVal = size; sizeBtn.label:SetText(tostring(size))
+        sizeBtn.sizeVal = size; sizeBtn.label:SetText(CAL().SizeText(size))
         titleBox:SetText(title)
         descBox:SetText(note)
         setExtraForm(event and CAL().ExtraOf(event) or {})
@@ -1381,7 +1381,7 @@ function GuildOS:CreateCalendarSubArt(panel)
             guildTag = "  |cff" .. (GuildOS.Alliance.GuildColorHex(e.guild) or "ffffff") .. "<" .. e.guild .. ">|r"
         end
         c.head:SetText(clockWithServer(e.when) .. K.DOT .. hexOf(ec) .. kindLabel(e.kind) .. "|r" .. K.DOT
-            .. hexOf(ec) .. (e.title or "") .. " (" .. (e.size or DEFAULT_SIZE) .. ")|r"
+            .. hexOf(ec) .. (e.title or "") .. (e.size == 0 and "" or (" (" .. (e.size or DEFAULT_SIZE) .. ")")) .. "|r"
             .. (inSeries and ("  |cff9a9a9a" .. L["(repeats)"] .. "|r") or "")
             .. (e.allianceOnly and "  |cff9a9a9a[A only]|r" or e.shareAlliance and "  |cff9a9a9a[A]|r" or "") .. guildTag)
         -- the officer's buttons on the right, the head wrapping before them
@@ -1414,13 +1414,14 @@ function GuildOS:CreateCalendarSubArt(panel)
         c.dot2:ClearAllPoints(); c.dot2:SetPoint("TOPLEFT", 17, -(y + 4))
         c.dot2:SetVertexColor(0.75, 0.70, 0.60)
         local size = tonumber(e.size) or DEFAULT_SIZE
+        local function filled(n) return size == 0 and tostring(n) or string.format("%d / %d", n, size) end
         if ally then
-            c.comp:SetText(string.format("%d / %d", tonumber(e.yes) or 0, size) .. "  |cff9a9a9a(" .. string.format(L["%d going"], tonumber(e.yes) or 0) .. ")|r")
+            c.comp:SetText(filled(tonumber(e.yes) or 0) .. "  |cff9a9a9a(" .. string.format(L["%d going"], tonumber(e.yes) or 0) .. ")|r")
         else
             local comp = CAL():GetComposition(e)
             local roles = e.noRole and "" or ("  |cff9a9a9a\194\183  " .. string.format(L["Tanks %d, Heals %d, DPS %d"], comp.roles.TANK or 0,
                 comp.roles.HEALER or 0, comp.roles.DPS or 0) .. "|r")
-            c.comp:SetText(string.format("%d / %d", comp.yes, size) .. "  |cffb9ab8e(" .. string.format(L["%d going, %d tentative"], comp.yes, comp.tentative) .. ")|r" .. roles)
+            c.comp:SetText(filled(comp.yes) .. "  |cffb9ab8e(" .. string.format(L["%d going, %d tentative"], comp.yes, comp.tentative) .. ")|r" .. roles)
             ctx.comp = comp
         end
         y = y + 24
@@ -1751,7 +1752,7 @@ function GuildOS:CreateCalendarSubArt(panel)
             local x = type(t.extra) == "table" and t.extra or {}
             if x.location and x.location ~= "" then bits[#bits + 1] = x.location end
             if tonumber(x.remind) then bits[#bits + 1] = "reminder " .. math.floor(tonumber(x.remind) / 60) .. " min before" end
-            if tonumber(t.size) then bits[#bits + 1] = t.size .. " players" end
+            if tonumber(t.size) then bits[#bits + 1] = (tonumber(t.size) == 0) and "no size limit" or (t.size .. " players") end
             return table.concat(bits, "  \194\183  ")
         end
         for i, n in ipairs(names) do
@@ -2111,7 +2112,7 @@ function GuildOS:CreateCalendarSub(panel)
                 yy = yy + 10
             end
             local head = UI:CreateText(child, tint(timeWithServer(e.when) .. " ", C.gold) .. tag .. (e.title or "") .. "  "
-                .. tint("(" .. (e.size or DEFAULT_SIZE) .. ")", soft) .. shareMark .. repMark,
+                .. tint(e.size == 0 and "" or ("(" .. (e.size or DEFAULT_SIZE) .. ")"), soft) .. shareMark .. repMark,
                 12, C.text.r, C.text.g, C.text.b)
             head:SetPoint("TOPLEFT", 0, -yy)
             head:SetJustifyH("LEFT")   -- was centred in its box, so the title sat in from the left edge

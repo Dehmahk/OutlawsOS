@@ -315,7 +315,7 @@ local function rosterFromEvent(e)
         end
     end
     return {
-        title = e.title or "", instance = e.title or "", size = tonumber(e.size) or #members,
+        title = e.title or "", instance = e.title or "", size = (tonumber(e.size) or 0) > 0 and tonumber(e.size) or #members,
         startsAt = tonumber(e.when) or 0, members = members, signups = signups, fromCalendar = e.id,
     }
 end

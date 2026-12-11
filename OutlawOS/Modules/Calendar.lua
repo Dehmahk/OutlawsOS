@@ -17,7 +17,18 @@ Calendar.ROLES  = { "TANK", "HEALER", "DPS" }
 -- game's raid sizes.
 function Calendar.SizesFor(kind, raidSizes)
     if kind == "DUNGEON" then return { 5 } end
-    return raidSizes
+    -- The raid sizes, then 0: no player limit (a social night, a movie).
+    local out = {}
+    for i, v in ipairs(raidSizes) do out[i] = v end
+    out[#out + 1] = 0
+    return out
+end
+
+-- Size 0 is "no limit": it never fills up. The text a size is shown as (`long`: for a sentence).
+function Calendar.SizeText(n, long)
+    n = tonumber(n)
+    if n == 0 then return long and "no limit" or "None" end
+    return tostring(n)
 end
 
 -- The same character, whether or not a realm is written: on retail the whole key, as IsOfficerByName.
@@ -1595,7 +1606,8 @@ function Calendar._AllianceSlotDecision(event, yesCount, now)
     if (tonumber(event.when) or 0) <= (tonumber(now) or 0) then
         return "past"
     end
-    if (tonumber(yesCount) or 0) >= (tonumber(event.size) or GuildOS.Client.defaultRaidSize) then
+    local cap = tonumber(event.size) or GuildOS.Client.defaultRaidSize
+    if cap > 0 and (tonumber(yesCount) or 0) >= cap then
         return "full"
     end
     return "ok"
