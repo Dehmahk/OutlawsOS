@@ -114,6 +114,15 @@ function Panel:Build(panel)
     ui.sentCount = txt(area, 16, "serif", DIM); ui.sentCount:SetWidth(500); ui.sentCount:SetWordWrap(true); at(ui.sentCount, area, 32, 60)
     local l1 = txt(area, 16, "serif", CREAM); at(l1, area, 32, 104); l1:SetText("To (a guildmate's name)")
     ui.to = UI:CreateInput(area, 300, 28, { max = 48, placeholder = "Character name" }); at(ui.to, area, 32, 128)
+    -- names as you type (a preview's made-up Outlaws while it runs)
+    if GuildOS.Festivals and GuildOS.Festivals.AttachNameSuggest then
+        GuildOS.Festivals.AttachNameSuggest(ui.to, { source = function()
+            if not LV.demo then return nil end
+            local l = {}
+            for _, n in ipairs((GuildOS.LunarNewYear and GuildOS.LunarNewYear.DEMO_NAMES or {})) do l[#l + 1] = { name = n, cls = "MAGE", online = true } end
+            return l
+        end })
+    end
     local l2 = txt(area, 16, "serif", CREAM); at(l2, area, 32, 168); l2:SetText("Card")
     ui.designBtns = {}
     for i, d in ipairs(LV.DESIGNS) do

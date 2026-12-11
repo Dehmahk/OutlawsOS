@@ -141,3 +141,95 @@ function P:Build(panel)
     P.Select(current)
     return panel
 end
+
+----------------------------------------------------------------------
+-- Guildmate names as you type: a list under a name box, best matches first (a name that starts with the
+-- text, then any of its words; online before offline). Up and Down pick, Tab or Enter takes the picked one,
+-- a click takes any. `opts.source` can give the names instead of the roster (a preview's made-up Outlaws).
+----------------------------------------------------------------------
+function F.AttachNameSuggest(box, opts)
+    opts = opts or {}
+    local ROWS, ROW_H = 6, 24
+    local pop = CreateFrame("Frame", nil, box, "BackdropTemplate")
+    pop:SetFrameStrata("DIALOG")
+    pop:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -2); pop:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -2)
+    pop:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+    pop:SetBackdropColor(0.04, 0.05, 0.08, 0.97); pop:SetBackdropBorderColor(0.85, 0.66, 0.31, 0.9)
+    pop:Hide()
+    local rows, list, sel = {}, {}, 1
+    local function me() return (GuildOS.Compat and GuildOS.Compat.PlayerName and GuildOS.Compat.PlayerName() or ""):lower() end
+    local function names()
+        if opts.source then local ok, l = pcall(opts.source); if ok and type(l) == "table" then return l end end
+        local out = {}
+        for i = 1, (GetNumGuildMembers and GetNumGuildMembers() or 0) do
+            local full, _, _, _, _, _, _, _, online, _, cls = GetGuildRosterInfo(i)
+            if full then out[#out + 1] = { name = full:match("^([^-]+)") or full, cls = cls, online = online and true or false } end
+        end
+        return out
+    end
+    local function paint()
+        for i, r in ipairs(rows) do r.hl:SetShown(i == sel) end
+    end
+    local function take(i)
+        local e = list[i]
+        if not e then return end
+        box:SetText(e.name); box:SetCursorPosition(#e.name)
+        pop:Hide()
+        if opts.onPick then pcall(opts.onPick, e) end
+    end
+    for i = 1, ROWS do
+        local r = CreateFrame("Button", nil, pop)
+        r:SetHeight(ROW_H); r:SetPoint("TOPLEFT", 1, -1 - (i - 1) * ROW_H); r:SetPoint("TOPRIGHT", -1, -1 - (i - 1) * ROW_H)
+        r.hl = r:CreateTexture(nil, "BACKGROUND"); r.hl:SetAllPoints(); r.hl:SetTexture("Interface\\Buttons\\WHITE8x8"); r.hl:SetVertexColor(0.85, 0.66, 0.31, 0.25)
+        r.txt = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); r.txt:SetPoint("LEFT", 8, 0); r.txt:SetJustifyH("LEFT")
+        r.note = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); r.note:SetPoint("RIGHT", -8, 0)
+        r:SetScript("OnEnter", function() sel = i; paint() end)
+        r:SetScript("OnMouseDown", function() take(i) end)
+        rows[i] = r
+    end
+    local function refresh(text)
+        text = (text or ""):lower():gsub("^%s+", "")
+        list = {}
+        if text == "" then pop:Hide(); return end
+        local mine = me()
+        local starts, words = {}, {}
+        for _, e in ipairs(names()) do
+            local n = e.name:lower()
+            if n ~= mine and n ~= text then
+                if n:sub(1, #text) == text then starts[#starts + 1] = e
+                elseif n:find("%s" .. text:gsub("%p", "%%%0"), 1) then words[#words + 1] = e end
+            end
+        end
+        local function order(a, b)
+            if (a.online and true or false) ~= (b.online and true or false) then return a.online and true or false end
+            return a.name < b.name
+        end
+        table.sort(starts, order); table.sort(words, order)
+        for _, e in ipairs(starts) do if #list < ROWS then list[#list + 1] = e end end
+        for _, e in ipairs(words) do if #list < ROWS then list[#list + 1] = e end end
+        if #list == 0 then pop:Hide(); return end
+        sel = 1
+        for i, r in ipairs(rows) do
+            local e = list[i]
+            r:SetShown(e ~= nil)
+            if e then
+                local cc = e.cls and RAID_CLASS_COLORS and RAID_CLASS_COLORS[e.cls]
+                r.txt:SetText(cc and string.format("|cff%02x%02x%02x%s|r", cc.r * 255, cc.g * 255, cc.b * 255, e.name) or e.name)
+                r.note:SetText(e.online and "|cff73d973online|r" or "")
+            end
+        end
+        pop:SetHeight(#list * ROW_H + 2)
+        paint(); pop:Show()
+    end
+    box:HookScript("OnTextChanged", function(self_, user) if user then refresh(self_:GetText()) end end)
+    box:HookScript("OnEditFocusLost", function() C_Timer.After(0.15, function() pop:Hide() end) end)
+    box:HookScript("OnTabPressed", function() if pop:IsShown() then take(sel) end end)
+    box:HookScript("OnEnterPressed", function() if pop:IsShown() then take(sel) end end)
+    box:HookScript("OnArrowPressed", function(_, key)
+        if not pop:IsShown() then return end
+        if key == "DOWN" then sel = math.min(#list, sel + 1) elseif key == "UP" then sel = math.max(1, sel - 1) end
+        paint()
+    end)
+    box:HookScript("OnEscapePressed", function() pop:Hide() end)
+    return pop
+end
