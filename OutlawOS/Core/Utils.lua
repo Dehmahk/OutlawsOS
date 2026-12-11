@@ -1367,6 +1367,10 @@ function GuildOS:DropDeparted()
         present[key] = true
         names[key:lower()], names[(full:match("^([^-]+)") or full):lower()] = true, true
     end
+    -- Raid cores and sign-ups let go of them first, while first-seen still says they were guildmates (1.52.16).
+    if self.CoreManager and self.CoreManager.DropDeparted then
+        pcall(self.CoreManager.DropDeparted, self.CoreManager, present)
+    end
     -- A members row their own client never published is an inspect (SpecChecker): a pug, or on
     -- retail a cross-guild core member whose scanned spec picks their role. Not a guildmate's sheet.
     for key, rec in pairs(self.db.members or {}) do

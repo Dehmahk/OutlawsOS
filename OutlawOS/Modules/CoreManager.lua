@@ -1385,6 +1385,73 @@ function CoreManager:DeclineSignup(playerKey, coreName)
 end
 
 ----------------------------------------------------------------------
+-- Whoever leaves the guild leaves its raid cores and sign-ups (1.52.16). Called from GuildOS:DropDeparted on every
+-- roster update, with `present` = the whole guild's keys (only ever whole: see GuildOS:WholeRoster).
+--  * Sign-ups: dropped on every client; they are local and stale the moment the person is gone.
+--  * Core rosters: only a raid leader's or officer's client changes them, then sends the roster, so a leader who
+--    logs in later does the same on their own client from their own record, and every leader ends up with it.
+--    Nobody online who may? Nothing happens until one is: the check is made again at their login.
+-- Only someone this client saw in the guild (first-seen) or the roster log shows leaving is taken out, so a guest from
+-- another guild stays. A Discord core's roster is the Discord's, not touched. More than MASS_GONE at once is
+-- not acted on: that looks like a roster glitch, not a clear-out.
+----------------------------------------------------------------------
+CoreManager.MASS_GONE = 12
+function CoreManager:DropDeparted(present)
+    local db = GuildOS.db
+    local cores = db and db.cores
+    if type(present) ~= "table" or type(cores) ~= "table" then return end
+    local leader = self:IsRaidLeader()
+    local seen = db.firstSeen or {}
+    local left = {}
+    local ev = db.rosterLog and db.rosterLog.events
+    if type(ev) == "table" then
+        local since = (GetServerTime and GetServerTime() or time()) - 60 * 86400
+        for _, e in ipairs(ev) do
+            if e.action == "leave" and type(e.target) == "string" and (tonumber(e.timestamp) or 0) >= since then
+                local ok, key = pcall(GuildOS.GetPlayerKey, GuildOS, e.target)
+                if ok and key then left[key] = true end
+            end
+        end
+    end
+    local function wasGuildmate(key) return seen[key] ~= nil or left[key] == true end
+    local plan, total = {}, 0
+    for name, core in pairs(cores) do
+        if type(core) == "table" then
+            local m, su = {}, {}
+            if leader and not self:IsFromDiscord(name) then
+                for key in pairs(core.members or {}) do if not present[key] and wasGuildmate(key) then m[#m + 1] = key end end
+            end
+            for key in pairs(core.signups or {}) do if not present[key] and wasGuildmate(key) then su[#su + 1] = key end end
+            if #m > 0 or #su > 0 then plan[name] = { m = m, s = su }; total = total + #m + #su end
+        end
+    end
+    if total == 0 then return end
+    if total > self.MASS_GONE then
+        if not self._massWarned then
+            self._massWarned = true
+            GuildOS:Print(string.format("Raid cores: %d people look gone from the guild at once, so none were removed. Check the guild roster.", total))
+        end
+        return
+    end
+    for name, p in pairs(plan) do
+        for _, key in ipairs(p.s) do self:DeclineSignup(key, name) end
+        if #p.m > 0 then
+            local names = {}
+            for _, key in ipairs(p.m) do
+                names[#names + 1] = (key:match("^([^-]+)") or key)
+                self:RemoveMember(key, name)
+            end
+            GuildOS:Print(string.format("%s left the guild and came off the %s raid core.", table.concat(names, ", "), name))
+            if GuildOS.Compat and GuildOS.Compat.After then
+                GuildOS.Compat.After(2 + math.random() * 4, function() GuildOS:SafeCall(function() self:BroadcastRoster(name) end) end)
+            end
+        end
+    end
+    if GuildOS.coresPanelRefresh then GuildOS.coresPanelRefresh() end
+    if GuildOS.refreshCoreSignup then GuildOS.refreshCoreSignup() end
+end
+
+----------------------------------------------------------------------
 -- TBC composition analysis
 ----------------------------------------------------------------------
 local CLASS_BUFFS_MAP = {

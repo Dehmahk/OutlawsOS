@@ -1,5 +1,6 @@
 ## 1.52.16 — Shared raid leader ranks, Winter Veil preview
 
+- **Leaving the guild takes you off raid cores and sign-ups.** Sign-ups clear on every client. A raid leader's or officer's addon removes the person from each in-game core and sends the roster; with none of them online it waits, and each leader's addon does the same at their next login. Only people the addon saw in the guild (or the roster log shows leaving) are removed, so guests from other guilds stay, Discord cores are left alone, and 13 or more at once is held back as a probable glitch.
 - **Winter Veil rarity banner.** The stray mark and smudges left on the banner behind EPIC, RARE and the rest are gone. New art needs a full game restart (not just /reload).
 - **Crafters: every online crafter is listed.** The recipe card names all the crafters who are online (it named three before), counts the offline ones, and has a View all button with the full list, online first.
 - **"Looking to join?" no longer shows to a member whose guild had not loaded yet.** It looks again 7 seconds later, and closes itself if the guild turns up while it is open.
