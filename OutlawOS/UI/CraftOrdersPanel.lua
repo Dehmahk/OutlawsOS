@@ -1161,7 +1161,53 @@ function GuildOS:CreateCraftDetailArt(card1, card2)
     local matNote = T(card1, 13, SOFT); matNote:SetWordWrap(true)
     local whoHead = T(card1, 16, GOLD); whoHead:SetText("Crafters:")
     local who = T(card1, 15, IVORY); who:SetWordWrap(true)
-    local detailParts = { iconBg, icon, name, req, learned, matHead, matNote, whoHead, who }
+    -- View all: every crafter of this recipe in one window, online first (1.52.16).
+    local curList = {}
+    local viewAll = GuildOS.UI:CreateButton(card1, "View all", 74, 20)
+    viewAll:SetPoint("LEFT", whoHead, "RIGHT", 12, 0)
+    viewAll:SetScript("OnClick", function()
+        local f = GuildOS.CraftersWindow
+        if not f then
+            f = CreateFrame("Frame", "OutlawOSCraftersList", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+            f:SetSize(380, 480); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG"); f:SetToplevel(true)
+            f:EnableMouse(true); f:SetMovable(true); f:RegisterForDrag("LeftButton")
+            f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
+            local bg = f:CreateTexture(nil, "BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(0.02, 0.04, 0.07, 0.97)
+            for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+                local t = f:CreateTexture(nil, "BORDER"); t:SetColorTexture(0.85, 0.66, 0.30, 0.8); t:SetPoint(e[1]); t:SetPoint(e[2])
+                if e[3] then t:SetHeight(1) else t:SetWidth(1) end
+            end
+            f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"); f.title:SetPoint("TOPLEFT", 18, -16)
+            f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); f.sub:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -4)
+            local close = CreateFrame("Button", nil, f, "UIPanelCloseButton"); close:SetPoint("TOPRIGHT", -2, -2)
+            local sf = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+            sf:SetPoint("TOPLEFT", 18, -62); sf:SetPoint("BOTTOMRIGHT", -34, 16)
+            local body = CreateFrame("Frame", nil, sf); body:SetSize(320, 10); sf:SetScrollChild(body)
+            f.text = body:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            f.text:SetPoint("TOPLEFT"); f.text:SetWidth(320); f.text:SetJustifyH("LEFT"); f.text:SetSpacing(3)
+            f.body = body
+            tinsert(UISpecialFrames, "OutlawOSCraftersList")
+            GuildOS.CraftersWindow = f
+        end
+        local on, off = {}, {}
+        for _, c in ipairs(curList) do if c.online then on[#on + 1] = c else off[#off + 1] = c end end
+        local function nm(c) return c.name or nameOf(c.key) end
+        table.sort(on, function(a, b) return nm(a):lower() < nm(b):lower() end)
+        table.sort(off, function(a, b) return nm(a):lower() < nm(b):lower() end)
+        local out = {}
+        for _, c in ipairs(on) do
+            local cc = classColor(c.key)
+            out[#out + 1] = string.format("|cff%02x%02x%02x%s|r", cc.r * 255, cc.g * 255, cc.b * 255, nm(c))
+        end
+        if #on > 0 and #off > 0 then out[#out + 1] = " " end
+        for _, c in ipairs(off) do out[#out + 1] = "|cff8c8a85" .. nm(c) .. "|r" end
+        f.title:SetText((name:GetText() or "Crafters"))
+        f.sub:SetText(string.format("%d crafters, %d online", #curList, #on))
+        f.text:SetText(table.concat(out, "\n"))
+        f.body:SetHeight((f.text:GetStringHeight() or 100) + 10)
+        f:Show(); f:Raise()
+    end)
+    local detailParts = { iconBg, icon, name, req, learned, matHead, matNote, whoHead, who, viewAll }
     for _, m in ipairs(mats) do detailParts[#detailParts + 1] = m.icon; detailParts[#detailParts + 1] = m.name; detailParts[#detailParts + 1] = m.have end
 
     -- Place an Order
@@ -1286,19 +1332,29 @@ function GuildOS:CreateCraftDetailArt(card1, card2)
         whoHead:ClearAllPoints(); whoHead:SetPoint("TOPLEFT", 16, y - 4)
         who:ClearAllPoints(); who:SetPoint("TOPLEFT", whoHead, "BOTTOMLEFT", 0, -4); who:SetPoint("RIGHT", card1, "RIGHT", -16, 0)
         local list = r.crafters or {}
+        curList = list
+        viewAll:SetShown(#list > 0)
         if #list == 0 then
             who:SetText("|cffe0705aNobody in the guild crafts this yet.|r")
         else
-            local parts = {}
-            for i = 1, math.min(3, #list) do
-                local c = list[i]
+            -- Every crafter who is online, in their class colour; the ones offline are counted, not listed (1.52.16).
+            -- With nobody online, the first three stand in grey so the line is never empty.
+            local on, off = {}, {}
+            for _, c in ipairs(list) do if c.online then on[#on + 1] = c else off[#off + 1] = c end end
+            local function tag(c)
                 local cc = c.online and classColor(c.key) or { r = 0.55, g = 0.53, b = 0.50 }
-                parts[i] = string.format("|cff%02x%02x%02x%s|r", cc.r * 255, cc.g * 255, cc.b * 255, c.name or nameOf(c.key))
+                return string.format("|cff%02x%02x%02x%s|r", cc.r * 255, cc.g * 255, cc.b * 255, c.name or nameOf(c.key))
             end
-            local online = 0
-            for _, c in ipairs(list) do if c.online then online = online + 1 end end
+            local parts = {}
+            if #on > 0 then
+                for _, c in ipairs(on) do parts[#parts + 1] = tag(c) end
+            else
+                for i = 1, math.min(3, #off) do parts[#parts + 1] = tag(off[i]) end
+            end
+            local online = #on
             local text = table.concat(parts, ", ")
-            if #list > 3 then text = text .. string.format(", +%d more", #list - 3) end
+            if #on > 0 and #off > 0 then text = text .. string.format(", +%d offline", #off)
+            elseif #on == 0 and #off > 3 then text = text .. string.format(", +%d more", #off - 3) end
             who:SetText(text .. string.format("  |cff8f8a80(%d online)|r", online))
         end
         -- The order

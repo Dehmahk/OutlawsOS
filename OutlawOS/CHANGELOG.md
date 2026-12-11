@@ -1,5 +1,6 @@
 ## 1.52.16 — Shared raid leader ranks, Winter Veil preview
 
+- **Crafters: every online crafter is listed.** The recipe card names all the crafters who are online (it named three before), counts the offline ones, and has a View all button with the full list, online first.
 - **"Looking to join?" no longer shows to a member whose guild had not loaded yet.** It looks again 7 seconds later, and closes itself if the guild turns up while it is open.
 - **"Looking to join?" no longer shows on a member's guildless alt.** The check for an Outlaws character on the same account was missing from this one prompt.
 - **No "version might be outdated" pop-up for the Guild Master.** It still shows for everyone else.
