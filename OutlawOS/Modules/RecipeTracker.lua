@@ -210,10 +210,10 @@ end
 -- What a recipe of the open tradeskill window needs, kept on this character only (craft orders,
 -- issue #389: the crafter tells the order's author). Anniversary's catalog has no reagents.
 local MAX_REAGENTS = 8
-function RecipeTracker:KeepReagents(itemId, index)
+function RecipeTracker:ReadReagents(index, limit)
     if not (GetTradeSkillNumReagents and GetTradeSkillReagentInfo and GetTradeSkillReagentItemLink) then return end
     local n = tonumber(GetTradeSkillNumReagents(index)) or 0
-    if n == 0 then return end
+    if n == 0 or (limit and n > limit) then return end
     local flat = {}
     for j = 1, math.min(n, MAX_REAGENTS) do
         local _, _, count = GetTradeSkillReagentInfo(index, j)
@@ -223,12 +223,18 @@ function RecipeTracker:KeepReagents(itemId, index)
         flat[#flat + 1] = id
         flat[#flat + 1] = tonumber(count)
     end
-    GuildOS.db.craftReagents = GuildOS.db.craftReagents or {}
-    GuildOS.db.craftReagents[itemId] = flat
     -- How many one craft makes (ammo, some reagents make several): the least it promises.
     local made = GetTradeSkillNumMade and tonumber((GetTradeSkillNumMade(index)))
+    return flat, (made and made >= 1) and math.floor(made) or nil
+end
+
+function RecipeTracker:KeepReagents(itemId, index)
+    local flat, yield = self:ReadReagents(index)
+    if not flat then return end
+    GuildOS.db.craftReagents = GuildOS.db.craftReagents or {}
+    GuildOS.db.craftReagents[itemId] = flat
     GuildOS.db.craftYield = GuildOS.db.craftYield or {}
-    GuildOS.db.craftYield[itemId] = (made and made >= 1) and math.floor(made) or nil
+    GuildOS.db.craftYield[itemId] = yield
 end
 
 ----------------------------------------------------------------------

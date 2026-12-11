@@ -98,6 +98,29 @@ local function cleanRg(t)
 end
 CraftOrders.CleanReagents = cleanRg
 
+function CraftOrders.CleanRecipeMaterials(reagents, yield)
+    if type(reagents) ~= "table" or #reagents > CraftOrders.MAX_RG * 2 or #reagents % 2 ~= 0 then return end
+    for key, value in pairs(reagents) do
+        if type(key) ~= "number" or not int(key, 1, #reagents) or type(value) ~= "number" then return end
+    end
+    local cleaned = cleanRg(reagents)
+    if cleaned and type(yield) == "number" and int(yield, 1, 1000) then return cleaned, yield end
+end
+
+function CraftOrders:RecipeMaterials(recipeID, index)
+    local cat = GuildOS.ProfCatalog
+    local recipe = cat and cat.recipes[recipeID]
+    local reagents = recipe and recipe[cat.F.reagents]
+    if reagents and #reagents > 0 then
+        return self.CleanRecipeMaterials(reagents, recipe[cat.F.outCount] or 1)
+    end
+    local tracker = GuildOS.RecipeTracker
+    if index and tracker then
+        local flat, yield = tracker:ReadReagents(index, self.MAX_RG)
+        return self.CleanRecipeMaterials(flat, yield or 1)
+    end
+end
+
 -- An order as it may be kept, or nil. `who`, when given, is its author (the sender), whatever the
 -- message says.
 local function clean(v, who)

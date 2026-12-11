@@ -31,11 +31,6 @@ function Market.ItemFromLink(link)
     if id then return id end
     local spell = tonumber(link:match("enchant:(%d+)") or link:match("spell:(%d+)"))
     if not spell then return nil end
-    -- the catalog knows what each recipe makes
-    local cat = GuildOS.ProfCatalog
-    local r = cat and cat.recipes and cat.recipes[spell]
-    local out = r and cat.F and r[cat.F.out]
-    if out and out > 0 then return out end
     -- the open tradeskill window
     if GetNumTradeSkills and GetTradeSkillRecipeLink and GetTradeSkillItemLink then
         for i = 1, GetNumTradeSkills() do
@@ -43,19 +38,38 @@ function Market.ItemFromLink(link)
             if rl and tonumber(rl:match("enchant:(%d+)") or rl:match("spell:(%d+)")) == spell then
                 local il = GetTradeSkillItemLink(i)
                 local iid = il and tonumber(il:match("item:(%d+)"))
-                if iid then return iid end
+                if iid then return iid, spell, i end
             end
         end
     end
+    -- the catalog knows what each recipe makes
+    local cat = GuildOS.ProfCatalog
+    local r = cat and cat.recipes and cat.recipes[spell]
+    local out = r and cat.F and r[cat.F.out]
+    if out and out > 0 then return out, spell end
     -- recipes the addon scanned from the guild
     for _, profs in pairs((GuildOS.db and GuildOS.db.recipes) or {}) do
         for _, recipes in pairs(profs) do
             for _, rec in ipairs(recipes) do
-                if rec.spellId == spell and rec.itemId then return rec.itemId end
+                if rec.spellId == spell and rec.itemId then return rec.itemId, spell end
             end
         end
     end
     return nil
+end
+
+local function TakeLink(link, panel, input, setItem)
+    if not panel:IsVisible() or not IsShiftKeyDown() then return end
+    local chat = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
+    if chat and not input:HasFocus() then return end
+    local id, recipeID, index = Market.ItemFromLink(link)
+    if not id then return end
+    local recipe
+    if recipeID then
+        local reagents, yield = GuildOS.CraftOrders:RecipeMaterials(recipeID, index)
+        recipe = { rg = reagents, y = yield }
+    end
+    setItem(id, not recipe and link or nil, recipe)
 end
 
 -- One hook for the session, on both ways a shift-click reaches the chat line: the bags and most windows
@@ -181,6 +195,16 @@ local function Tooltip(tt, o)
     if o.it and o.n > 1 then tt:AddLine(L["Quantity: %d"]:format(o.n), 1, 1, 1) end
     if o.pr then tt:AddLine(L["Price: %s"]:format(o.pr), GOLD[1], GOLD[2], GOLD[3]) end
     if o.note then tt:AddLine(o.note, 1, 1, 1, true) end
+    if o.rg and o.it then
+        tt:AddLine(" ")
+        tt:AddLine(L["Materials to send"], GOLD[1], GOLD[2], GOLD[3])
+        local crafts = math.ceil((o.n or 1) / (o.y or 1))
+        for i = 1, #o.rg - 1, 2 do
+            local id, count = o.rg[i], o.rg[i + 1] * crafts
+            local name = GuildOS.Compat.GetItemInfo(id)
+            tt:AddDoubleLine(name or ("Item #" .. id), tostring(count), 1, 1, 1, 1, 1, 1)
+        end
+    end
     local Plus = Market.Plus
     if Plus then
         local terms = Plus.TermText(o)
@@ -279,6 +303,7 @@ local function RowText(o, me, wants, mine, qty)
         if o.by ~= me and Market.IsOnline(o.by) and Plus.Near(o.by) == 2 then meta[#meta + 1] = "|cff40ff40" .. L["same zone"] .. "|r" end
     end
     if o.note then meta[#meta + 1] = "|cffffffff\"" .. o.note .. "\"|r" end
+    if o.rg then meta[#meta + 1] = "|cffd9a84f" .. L["Materials listed"] .. "|r" end
     local price = ""
     if o.prc and o.prc > 0 then price = GuildOS.GoldEsc() .. (Market.FormatPrice(o.prc) or o.pr or "") .. "|r"
     elseif o.pr then price = GuildOS.GoldEsc() .. o.pr .. "|r" end
@@ -416,10 +441,14 @@ function GuildOS:CreateMarketPanel(parent)
 
     local picked -- { id, text }: the item taken (dropped, shift-clicked, picked), while the field shows it
 
-    local function SetItem(id, link)
+    local function SetItem(id, link, recipe)
         local name, l = GuildOS.Compat.GetItemInfo(id)
         link = link or l
-        picked = { id = id, text = link or name or ("item:" .. id) }
+        local previous = picked
+        picked = { id = id, text = link or name or ("item:" .. id), recipe = recipe }
+        if recipe and previous and previous.bagQuantity == qtyBox:GetText() then
+            qtyBox:SetText("1")
+        end
         itemBox.quiet = true
         itemBox:SetText(picked.text)
         itemBox.quiet = nil
@@ -428,9 +457,12 @@ function GuildOS:CreateMarketPanel(parent)
         if layoutTools then layoutTools() end
         if Plus then
             -- offering: the quantity is what is in my bags; the line under the form: what it sells for
-            local cnt = GetItemCount and GetItemCount(id) or 0
+            local cnt = not recipe and GetItemCount and GetItemCount(id) or 0
             local q = strtrim(qtyBox:GetText() or "")
-            if parent.activeSub ~= "seek" and cnt > 1 and (q == "" or q == "1") then qtyBox:SetText(tostring(math.min(cnt, 1000))) end
+            if parent.activeSub ~= "seek" and cnt > 1 and (q == "" or q == "1") then
+                picked.bagQuantity = tostring(math.min(cnt, 1000))
+                qtyBox:SetText(picked.bagQuantity)
+            end
             local line, info = Plus.PriceLine(id)
             if line ~= "" then
                 tell(line .. (info.suggest and ("   |cffd9a84f" .. L["Price it: %s"]:format(Market.FormatPrice(info.suggest)) .. "|r") or ""))
@@ -520,14 +552,7 @@ function GuildOS:CreateMarketPanel(parent)
 
     -- shift-click an item while the tab is open: it goes into the form, unless a chat line is typed.
     -- One hook for the session; it calls the form of the window built last.
-    Market.takeLink = function(link)
-        if type(link) ~= "string" or not parent:IsVisible() or not IsShiftKeyDown() then return end
-        local id = Market.ItemFromLink(link)
-        if not id then return end
-        local chat = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
-        if chat and not itemBox:HasFocus() then return end
-        SetItem(id, link:match("item:%d+") and link or nil)
-    end
+    Market.takeLink = function(link) TakeLink(link, parent, itemBox, SetItem) end
     Market.HookLinks()
 
     -- changing the price of one of my posts: the form takes that price, Save puts it on the post
@@ -558,7 +583,10 @@ function GuildOS:CreateMarketPanel(parent)
         end
         local still = picked and itemBox:GetText() == picked.text
         local o, why = Market.Create(itemBox:GetText(), qtyBox:GetText(), priceBox:GetText(), noteBox:GetText(),
-            still and picked.id or nil, parent.activeSub == "seek", { tm = (not still and terms > 0) and terms or nil })
+            still and picked.id or nil, parent.activeSub == "seek", {
+                tm = (not still and terms > 0) and terms or nil,
+                recipe = still and picked.recipe,
+            })
         if not o then say(why) return end
         -- the item stays in the form for the next post; the quantity goes back to one, price and note clear
         qtyBox:SetText("1")
@@ -1581,16 +1609,23 @@ function GuildOS:CreateMarketPanelArt(parent)
     W.note:HookScript("OnTextChanged", function(_, user) if user then H.say("") end end)
 
     function H.still() return S.picked and W.item:GetText() == S.picked.text end
-    function H.SetItem(id, link)
+    function H.SetItem(id, link, recipe)
         local name, l = GuildOS.Compat.GetItemInfo(id)
         link = link or l
-        S.picked = { id = id, text = link or name or ("item:" .. id) }
+        local previous = S.picked
+        S.picked = { id = id, text = link or name or ("item:" .. id), recipe = recipe }
+        if recipe and previous and previous.bagQuantity == W.qty:GetText() then
+            W.qty:SetText("1")
+        end
         W.item.quiet = true; W.item:SetText(S.picked.text); W.item.quiet = nil
         W.item:ClearFocus(); W.price:SetFocus()
         if Plus then
-            local cnt = GetItemCount and GetItemCount(id) or 0
+            local cnt = not recipe and GetItemCount and GetItemCount(id) or 0
             local q = strtrim(W.qty:GetText() or "")
-            if parent.activeSub ~= "seek" and cnt > 1 and (q == "" or q == "1") then W.qty:SetText(tostring(math.min(cnt, 1000))) end
+            if parent.activeSub ~= "seek" and cnt > 1 and (q == "" or q == "1") then
+                S.picked.bagQuantity = tostring(math.min(cnt, 1000))
+                W.qty:SetText(S.picked.bagQuantity)
+            end
             local line, info = Plus.PriceLine(id)
             if line ~= "" then
                 H.tell(line .. (info.suggest and ("   |cffd9a84f" .. L["Price it: %s"]:format(Market.FormatPrice(info.suggest)) .. "|r") or ""))
@@ -1659,14 +1694,7 @@ function GuildOS:CreateMarketPanelArt(parent)
         C_Timer.After(0.2, function() if not dd:IsMouseOver() then dd:Hide() end end)
     end)
 
-    Market.takeLink = function(link)
-        if type(link) ~= "string" or not parent:IsVisible() or not IsShiftKeyDown() then return end
-        local id = Market.ItemFromLink(link)
-        if not id then return end
-        local chat = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
-        if chat and not W.item:HasFocus() then return end
-        H.SetItem(id, link:match("item:%d+") and link or nil)
-    end
+    Market.takeLink = function(link) TakeLink(link, parent, W.item, H.SetItem) end
     Market.HookLinks()
 
     function H.endEdit()
@@ -1692,7 +1720,10 @@ function GuildOS:CreateMarketPanelArt(parent)
         end
         local still = H.still()
         local o, why = Market.Create(W.item:GetText(), W.qty:GetText(), W.price:GetText(), W.note:GetText(),
-            still and S.picked.id or nil, parent.activeSub == "seek", { tm = (not still and S.terms > 0) and S.terms or nil })
+            still and S.picked.id or nil, parent.activeSub == "seek", {
+                tm = (not still and S.terms > 0) and S.terms or nil,
+                recipe = still and S.picked.recipe,
+            })
         if not o then H.say(why) return end
         W.qty:SetText("1"); W.price:SetText(""); W.note:SetText("")
         W.item:ClearFocus(); W.price:ClearFocus(); W.note:ClearFocus(); W.qty:ClearFocus()
@@ -2005,6 +2036,7 @@ function GuildOS:CreateMarketPanelArt(parent)
         local tag = ""
         if Plus and Plus.IsReserved(o) then tag = "  |cffff9933" .. L["Reserved"] .. "|r" end
         if Market.Age(o) > Market.OLD_AFTER then tag = tag .. "  |cff888888" .. L["old"] .. "|r" end
+        if o.rg then tag = tag .. "  |cffd9a84f" .. L["Materials listed"] .. "|r" end
         r.name:SetText(H.name(o) .. tag)
         local who = Market.ColorName(o.by) .. "|cff9a9a9a" .. K.DOT .. GuildOS:TimeAgo(o.c) .. "|r"
         local wants = e.w or {}
