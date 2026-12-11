@@ -3560,18 +3560,18 @@ end
 -- tabs became the last two (issue #367); both are WoW: Forever's. Achievements leads the bar and is
 -- where Guild opens wherever it is offered (#373); elsewhere Guild opens on Calendar.
 local HUB_SUBTABS = {
-    { key = "about",    label = "About the Outlaws" },  -- EKO patch
+    { key = "about",    label = "About Us" },           -- EKO patch
     { key = "wanted",   label = "Wanted" },             -- EKO patch (UI/EKO.lua)
     { key = "raffle",   label = "Raffle" },             -- EKO patch
     { key = "tavern",   label = "Tavern" },             -- EKO patch
-    { key = "leadership", label = "Leadership" },       -- EKO patch (UI/EKO.lua)
     { key = "movies",   label = "Movies" },             -- OutlawOS Movie Night (UI/MovieNight.lua)
+    { key = "leadership", label = "Leadership" },       -- EKO patch (UI/EKO.lua)
     { key = "achievements", label = L["Achievements"], feature = "achievements" },
-    { key = "activity", label = L["Activity"] },
     { key = "bulletin", label = L["Bulletin"] },
     { key = "polls",    label = L["Polls"] },
     { key = "chat",     label = L["Chat"] },
     { key = "journal",      label = L["Journal"],      feature = "journal" },
+    { key = "activity", label = L["Activity"] },
 }
 
 -- The small brass icon on each Guild sub-tab (the outlaw look only), as the icons on the main tabs.
