@@ -200,7 +200,16 @@ end
 -- field to the Members bar, Core Sign-up to the Raids screen. The links drop
 -- lowest priority first as the window narrows; the version stays.
 ----------------------------------------------------------------------
-local SITE = "https://discord.gg/AdD9kFnQWu"   -- the Outlaws' Discord invite
+local OUTLAWS_DISCORD  = "https://discord.gg/AdD9kFnQWu"   -- the Outlaws' Discord invite
+local ALLIANCE_DISCORD = "https://discord.gg/3RkgfXEWEB"   -- the alliance's (UI/AlliancePanel.lua)
+GuildOS.ALLIANCE_DISCORD = ALLIANCE_DISCORD
+-- An allied guild's members get the alliance's Discord; the Outlaws (and anyone else) get ours.
+local function discordLink()
+    local ok, mode = pcall(GuildOS.NarrowMode, GuildOS)
+    if ok and mode == "pact" then return ALLIANCE_DISCORD, true end
+    return OUTLAWS_DISCORD, false
+end
+GuildOS.DiscordLink = discordLink
 local FOOTER = {
     { key = "site",     label = "Discord", priority = 100 },   -- its click is the copy box, below
     { key = "help",     label = "/outlawos help", priority = 80,
@@ -380,7 +389,10 @@ local function createWindow()
     f.nextEventButton = evBtn
 
     -- The Outlaw Discord, as in the footer: a copy box with the invite.
-    local discordBtn = barButton("Discord", function() GuildOS:ShowExportPopup(L["Discord invite"], "https://discord.gg/AdD9kFnQWu") end, true)
+    local discordBtn = barButton("Discord", function()
+        local link, ally = discordLink()
+        GuildOS:ShowExportPopup(ally and L["Alliance Discord"] or L["Discord invite"], link)
+    end, true)
     f.discordButton = discordBtn
 
     -- A bell: group notices (and their sound) quiet for an hour, or back on.
@@ -700,8 +712,8 @@ local function createWindow()
     siteBox:SetPoint("LEFT", foot, "LEFT", FOOT_PAD - LINK_PAD, 0)
     siteBox:SetScript("OnEnterPressed", function(s) s:ClearFocus() end)
     siteBox:HookScript("OnTextChanged", function(s)
-        if s:GetText() ~= SITE then
-            s:SetText(SITE)
+        if s:GetText() ~= (discordLink()) then
+            s:SetText((discordLink()))
             s:HighlightText()
         end
     end)
@@ -710,7 +722,7 @@ local function createWindow()
     f.siteBox = siteBox
     local function showSite()
         siteBox:Show()
-        siteBox:SetText(SITE)
+        siteBox:SetText((discordLink()))
         siteBox:HighlightText()
         siteBox:SetFocus()
         GuildOS:Print(L["Press Ctrl+A to select all, then Ctrl+C to copy"])
