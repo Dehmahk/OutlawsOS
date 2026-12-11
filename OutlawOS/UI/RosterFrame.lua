@@ -207,7 +207,7 @@ local COLUMNS = {
       text = function(v) return v, C.silver end },
     { key = "rank",        label = L["RANK"],         name = L["Rank"],         min = 80,  weight = 1, align = "LEFT", asc = true,
       value = function(d) return d.rankIndex end,
-      text = function(_, d) return d.rank, C.silver end },
+      text = function(_, d) return GuildOS:ShownRank(d.name, d.rank), C.silver end },
     -- The game's last login, so it answers for members without the addon too; Last seen is the
     -- addon's last snapshot of them.
     { key = "offline",     label = L["OFFLINE"],      name = L["Offline for"],  min = 84,  weight = 0, align = "RIGHT",
@@ -2179,13 +2179,8 @@ function GuildOS:CreateRosterPanel(parent, host)
     -- A Herald is a Recruiter or an Event Organizer: the officer's mark first, then the leaders list.
     local function heraldRole(fullName)
         local short = (fullName and fullName:match("^([^-]+)")) or fullName or ""
-        local r = GuildOS.AssignedRole and GuildOS:AssignedRole(short)
-        if r == "Recruiter" or r == "Event Organizer" or r == "Mentor" then return r end
-        for _, l in ipairs((GuildOS.EKO and GuildOS.EKO.LEADERS) or {}) do
-            if l.name == short and (l.role == "Recruiter" or l.role == "Event Organizer") then return l.role end
-        end
-        -- every Herald is a Recruiter, an Event Organizer or a Mentor; one with no mark counts as an Event Organizer
-        return (GuildOS.IsRecruiterPlayer and GuildOS:IsRecruiterPlayer(short)) and "Recruiter" or "Event Organizer"
+        -- every Herald is a Mentor (that mark wins), a Recruiter or an Event Organizer; no mark: Event Organizer
+        return GuildOS:ShownRank(short, "Herald")
     end
 
     function host:UpdateRailActive()
@@ -3754,7 +3749,7 @@ function ShowRowTooltip(row)
     local cr, cg, cb = GuildOS:GetClassColor(data.class)
     GameTooltip:AddLine(data.name, cr, cg, cb)
     GameTooltip:AddLine(string.format(L["Level %d %s %s"], data.level, data.race, data.classDisplay), 0.8, 0.8, 0.8)
-    GameTooltip:AddLine(data.rank, GuildOS.Tip.text.r, GuildOS.Tip.text.g, GuildOS.Tip.text.b)
+    GameTooltip:AddLine(GuildOS:ShownRank(data.name, data.rank), GuildOS.Tip.text.r, GuildOS.Tip.text.g, GuildOS.Tip.text.b)
 
     -- Officers: the trial's state first, the thing they came to the card for.
     if GuildOS:IsOfficer() and GuildOS.TrialTracker then

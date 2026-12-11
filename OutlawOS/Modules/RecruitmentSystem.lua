@@ -26,6 +26,22 @@ function GuildOS:AssignedRole(name)
     return map[(name:match("^([^%-]+)") or name):lower()]
 end
 
+-- The rank a member is shown with. A Herald shows their role instead: Mentor whenever they are marked Mentor
+-- (over any other mark), else Recruiter or Event Organizer (an officer's mark, then the leaders list; a Herald
+-- with neither counts as an Event Organizer). Every other rank shows as it is.
+function GuildOS:ShownRank(name, rank)
+    if type(rank) ~= "string" or rank:lower() ~= "herald" or type(name) ~= "string" then return rank end
+    local short = name:match("^([^%-]+)") or name
+    local a = self:AssignedRole(short)
+    if a == "Mentor" or (self.Mentorship and self.Mentorship.IsMentor and self.Mentorship:IsMentor(short)) then return "Mentor" end
+    if a == "Recruiter" or a == "Event Organizer" then return a end
+    for _, l in ipairs((self.EKO and self.EKO.LEADERS) or {}) do
+        if l.name == short and (l.role == "Recruiter" or l.role == "Event Organizer" or l.role == "Mentor") then return l.role end
+    end
+    if self.IsRecruiterPlayer and self:IsRecruiterPlayer(short) then return "Recruiter" end
+    return "Event Organizer"
+end
+
 -- True when this character, or any character linked to it as the same player, is marked Recruiter (an officer's
 -- mark, or the leaders list). The Herald rank is not used: it is also the Event Organizer's rank.
 function GuildOS:IsRecruiterPlayer(name)

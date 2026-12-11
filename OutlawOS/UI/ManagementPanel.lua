@@ -1912,7 +1912,7 @@ local function BuildLeaveSub(panel)
             local cc = RAID_CLASS_COLORS and m and m.class and RAID_CLASS_COLORS[m.class]
             r.name:SetText((m and m.name) or e.name); r.name:SetWidth(COLS[2][2] * w - 54)
             if cc then r.name:SetTextColor(cc.r, cc.g, cc.b) else r.name:SetTextColor(K.IVORY[1], K.IVORY[2], K.IVORY[3]) end
-            r.rank:SetText(m and ((m.rank or "") .. (m.online and "  \194\183  |cff66dd66online|r" or "")) or L["not in the roster"]); r.rank:SetWidth(COLS[2][2] * w - 54)
+            r.rank:SetText(m and ((GuildOS:ShownRank(e.name, m.rank) or "") .. (m.online and "  \194\183  |cff66dd66online|r" or "")) or L["not in the roster"]); r.rank:SetWidth(COLS[2][2] * w - 54)
             local function at(fs, ci) fs:ClearAllPoints(); fs:SetPoint("LEFT", r, "LEFT", COLS[ci][2] * w, 0); fs:SetWidth((COLS[ci + 1][2] - COLS[ci][2]) * w - 10) end
             at(r.asked, 2); at(r.back, 3); at(r.away, 4); at(r.note, 5); at(r.status, 6)
             r.asked:SetText((e.at and e.at > 0) and date("%b %d", e.at) or "\226\128\148")

@@ -23,8 +23,10 @@ LV.MAX_SENT   = 10
 LV.NOTE_MAX   = 100
 
 LV.DESIGNS = { "rose", "heart", "candy", "arrow", "letter", "chocolate", "lock", "hearts", "moon", "bouquet" }
-LV.DESIGN_NAME = { rose = "Red Rose", heart = "Golden Heart", candy = "Candy Heart", arrow = "Cupid's Arrow", letter = "Love Letter",
+LV.DESIGN_NAME = { rose = "Red Rose", heart = "Red Heart", candy = "Candy Hearts", arrow = "Cupid's Arrow", letter = "Love Letter",
     chocolate = "Chocolates", lock = "Heart Lock", hearts = "Three Hearts", moon = "Moonlit", bouquet = "Bouquet" }
+-- the eight on the card picker (Heart Lock and Three Hearts still open on older valentines)
+LV.PICK = { "rose", "bouquet", "chocolate", "candy", "letter", "moon", "arrow", "heart" }
 local DESIGN_SET = {}
 for _, d in ipairs(LV.DESIGNS) do DESIGN_SET[d] = true end
 LV.DESIGN_SET = DESIGN_SET
@@ -317,7 +319,7 @@ function LV:Preview(phase)
     for i = 1, 4 do
         local n = names[i]
         if n and n:lower() ~= mk then
-            d.cards[n:lower()] = { [mk] = { d = self.DESIGNS[(i % 3) + 1], n = notes[i], at = self.SHOW_FROM + 86400 * i, fn = n, fc = "PRIEST" } }
+            d.cards[n:lower()] = { [mk] = { d = self.DESIGNS[(i % 3) + 1], n = notes[i], at = self.SHOW_FROM + 86400 * i, fn = n, fc = ({ "MAGE", "DRUID", "WARRIOR", "PRIEST" })[i] } }
         end
     end
     changed(); tabs()

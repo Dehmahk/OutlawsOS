@@ -925,7 +925,7 @@ local function wireOf(e)
         note = e.note, kind = e.kind, author = e.author, createdAt = e.createdAt,
         shareAlliance = e.shareAlliance, allianceOnly = e.allianceOnly, signups = e.signups, signupsAt = e.signupsAt,
         game = e.game, gameAt = e.gameAt, clock = e.clock, series = e.series,
-        xv = 1,
+        xv = 1, cx = e.canceled and true or false,   -- canceled: a client that missed the cancel learns it
     }
     for _, k in ipairs(EXTRA_KEYS) do w[k] = e[k] end
     return w
@@ -1138,7 +1138,7 @@ function Calendar:Rsvp(id, status, role)
         name = GuildOS.Compat.PlayerName(), ts = GetServerTime(),
     }
     if GuildOS.SyncService then
-        GuildOS.SyncService:Publish("event", "rsvp", { id = id, status = status, role = role, class = class })
+        GuildOS.SyncService:Publish("event", "rsvp", { id = id, status = status, role = role, class = class, at = GetServerTime() })
     end
     self:Refresh()
 end
@@ -1370,6 +1370,43 @@ end
 -- on, capped, and never the web's; the list is what the guild reads, not the whole history.
 local SNAPSHOT_MAX = 25
 local SNAPSHOT_BACK = 2 * 86400
+local GONE_BACK, GONE_MAX = 14 * 86400, 40
+
+-- The sign-ups of an event as the snapshot carries them, newest answer per member; guild members only
+-- (an allied seat is an officer's decision and goes its own way).
+local RSVP_STATUS = { yes = true, no = true, tentative = true, wait = true }
+function Calendar.RsvpsOut(e)
+    if type(e.rsvps) ~= "table" then return nil end
+    local out, n = {}, 0
+    for k, r in pairs(e.rsvps) do
+        if type(r) == "table" and not r.ally and RSVP_STATUS[r.status] and n < 80 then
+            out[k] = { s = r.status, r = r.role, c = r.class, n = r.name, t = r.ts }
+            n = n + 1
+        end
+    end
+    return n > 0 and out or nil
+end
+
+-- Sign-ups from a snapshot: for each member, the newer answer wins. Whatever the event's revision, since an
+-- answer does not change it.
+function Calendar:MergeRsvps(id, rs)
+    local e = self:GetEvents()[id]
+    if type(e) ~= "table" or e.canceled or type(rs) ~= "table" then return false end
+    e.rsvps = e.rsvps or {}
+    local now, changed = GetServerTime(), false
+    for k, r in pairs(rs) do
+        if type(k) == "string" and type(r) == "table" and RSVP_STATUS[r.s] then
+            local t = math.min(tonumber(r.t) or 0, now)
+            local had = e.rsvps[k]
+            if t > 0 and not (had and (tonumber(had.ts) or 0) >= t) then
+                e.rsvps[k] = { status = r.s, role = type(r.r) == "string" and r.r or nil, class = type(r.c) == "string" and r.c or nil,
+                    name = type(r.n) == "string" and r.n:sub(1, 48) or nil, ts = t }
+                changed = true
+            end
+        end
+    end
+    return changed
+end
 
 function Calendar:Backfill()
     if not GuildOS:IsOfficer() or not GuildOS.SyncService then return end
@@ -1385,10 +1422,20 @@ function Calendar:Backfill()
     local out = {}
     for i = 1, math.min(#picked, SNAPSHOT_MAX) do
         local e = picked[i]
-        out[#out + 1] = { event = wireOf(e), rev = math.max(GuildOS.SyncService:GetRevision("event", e.id), 1) }
+        out[#out + 1] = { event = wireOf(e), rev = math.max(GuildOS.SyncService:GetRevision("event", e.id), 1),
+            rs = Calendar.RsvpsOut(e) }
     end
-    if #out == 0 then return end
-    GuildOS.SyncService:Publish("event", "snapshot", { events = out })
+    -- Events deleted in the last two weeks, at the revision of the delete: a member who was offline for it
+    -- still holds the event, and would keep it until its day passed.
+    local gone, ng = {}, 0
+    for id, ts in pairs(self:Tombstones()) do
+        if (tonumber(ts) or 0) >= GetServerTime() - GONE_BACK and ng < GONE_MAX then
+            local rev = GuildOS.SyncService:GetRevision("event", id)
+            if rev > 0 then gone[id] = rev; ng = ng + 1 end
+        end
+    end
+    if #out == 0 and ng == 0 then return end
+    GuildOS.SyncService:Publish("event", "snapshot", { events = out, gone = ng > 0 and gone or nil })
 end
 
 -- 1.51.53: one event again, at the revision it has: nobody who holds it takes it twice, anybody who missed it
@@ -1468,11 +1515,23 @@ function Calendar:OnSync(env, sender)
     -- as an update under its own revision, through the same checks as a live one.
     if env.act == "snapshot" then
         if type(d) == "table" and type(d.events) == "table" then
+            local merged = false
             for _, item in ipairs(d.events) do
                 if type(item) == "table" and type(item.event) == "table" then
+                    local id = item.event.id
                     self:OnSync({ act = "update", rev = item.rev, data = { event = item.event } }, sender)
+                    if item.rs and id and self:MergeRsvps(id, item.rs) then merged = true end
                 end
             end
+            -- deletes this client missed, each under the revision it was made at
+            if type(d.gone) == "table" then
+                for id, rev in pairs(d.gone) do
+                    if type(id) == "string" and type(rev) == "number" and self:GetEvents()[id] then
+                        self:OnSync({ act = "delete", rev = rev, data = { id = id } }, sender)
+                    end
+                end
+            end
+            if merged then self:Refresh() end
         end
         return
     end
@@ -1502,7 +1561,9 @@ function Calendar:OnSync(env, sender)
         local ended = series and not existing and self:IsSeriesEnded(series.id)
         if not ended and not self:IsDeleted(e.id) and GuildOS.SyncService:ShouldApply("event", e.id, env.rev) then
             e.rsvps    = (existing and existing.rsvps) or {}
-            e.canceled = (existing and existing.canceled) or false
+            -- A current client's copy says whether it is canceled (cx); an older one's says nothing.
+            if e.cx ~= nil then e.canceled = e.cx == true else e.canceled = (existing and existing.canceled) or false end
+            e.cx = nil
             e.shareAlliance = e.shareAlliance and true or false
             e.allianceOnly = (e.shareAlliance and e.allianceOnly == true) or false
             -- A current client's extras are cleaned as they arrive; an older one's edit carries none,
@@ -1580,10 +1641,16 @@ function Calendar:OnSync(env, sender)
         local e = self:GetEvents()[d.id]
         if e and not e.canceled then
             e.rsvps = e.rsvps or {}
-            e.rsvps[keyOf(sender)] = {
-                status = d.status, role = d.role, class = d.class,
-                name = (sender or ""):match("^([^-]+)") or sender, ts = GetServerTime(),
-            }
+            local at = tonumber(d.at)
+            at = (at and at > 0) and math.min(at, GetServerTime()) or GetServerTime()
+            local k = keyOf(sender)
+            local had = e.rsvps[k]
+            if not (had and (tonumber(had.ts) or 0) > at) then
+                e.rsvps[k] = {
+                    status = d.status, role = d.role, class = d.class,
+                    name = (sender or ""):match("^([^-]+)") or sender, ts = at,
+                }
+            end
             self:Refresh()
         end
     end

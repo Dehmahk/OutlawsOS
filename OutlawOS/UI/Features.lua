@@ -188,6 +188,30 @@ UI:RegisterFeature({
     condition = function() return ownTab("love") end,
     build = function(c) return GuildOS.LoveIsInTheAirPanel:Build(c) end,
 })
+-- Outlaws' New Year: Dec 27, 2026 to Jan 3, 2027 (results until Jan 10).
+UI:RegisterFeature({
+    id = "newyear", label = "New Year", order = 6,
+    condition = function() return ownTab("newyear") end,
+    build = function(c) return GuildOS.NewYearPanel:Build(c) end,
+})
+-- Outlaws' Egg Hunt (Noblegarden 2027): Mar 20 to Mar 29 (results until Apr 5).
+UI:RegisterFeature({
+    id = "egghunt", label = "Egg Hunt", order = 6,
+    condition = function() return ownTab("egghunt") end,
+    build = function(c) return GuildOS.EggHuntPanel:Build(c) end,
+})
+-- Outlaws' Children's Week (2027): May 3 to May 10.
+UI:RegisterFeature({
+    id = "childrensweek", label = "Children's Week", order = 6,
+    condition = function() return ownTab("childrensweek") end,
+    build = function(c) return GuildOS.ChildrensWeekPanel:Build(c) end,
+})
+-- Outlaws' Midsummer Fire Festival (2027): Jun 21 to Jul 5.
+UI:RegisterFeature({
+    id = "midsummer", label = "Midsummer", order = 6,
+    condition = function() return ownTab("midsummer") end,
+    build = function(c) return GuildOS.MidsummerPanel:Build(c) end,
+})
 -- Lunar New Year (2027): Feb 6 to Feb 20.
 UI:RegisterFeature({
     id = "lunar", label = "Lunar New Year", order = 6,

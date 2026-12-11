@@ -2227,7 +2227,7 @@ function MySpecs.BuildArtPage(panel, x)
     elseif SetPortraitTexture then SetPortraitTexture(Wd.portrait, "player") end
     Wd.name:SetText(me); Wd.name:SetTextColor(cr, cg, cb)
     local rn, ri = rankInfo()
-    Wd.rank:SetText(rn or "Not in a guild")
+    Wd.rank:SetText(GuildOS:ShownRank(UnitName("player"), rn) or "Not in a guild")
     -- The rank's symbol, as guild chat shows it; the old crown only for a Guild Master with none.
     local sym = GuildOS.ChatTweaks and GuildOS.ChatTweaks:SymbolTexture(rn)
     if sym then Wd.crown:SetTexture(sym) else Wd.crown:SetTexture("Interface\\GroupFrame\\UI-Group-LeaderIcon") end
@@ -2420,7 +2420,7 @@ function MySpecs.BuildArtPage(panel, x)
     end
 
     -- Standing
-    Wd.rankName:SetText(rn or "-")
+    Wd.rankName:SetText(GuildOS:ShownRank(UnitName("player"), rn) or "-")
     local nxt = rn and NEXT_RANK[rn]
     Wd.rankDesc:SetText((ri == 0 and "Lead the Outlaws.") or (nxt and ((nxt[1] and ("Next: " .. nxt[1] .. ". ") or "") .. nxt[2])) or "Leadership ranks come with your role.")
     local A = GuildOS.Achievements

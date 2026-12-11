@@ -1,7 +1,7 @@
 ----------------------------------------------------------------------
 -- OutlawOS - Festivals: the seasonal events and where they show
 --
--- Each festival (Winter Veil, Lunar New Year, Love Is in the Air) has its own module and screen. When one is
+-- Each festival (Winter Veil, Outlaws' New Year, Lunar New Year, Love Is in the Air) has its own module and screen. When one is
 -- running it has its own tab. When two or more run at once, they share one Festivals tab instead, with a
 -- sub-tab each, so the bar does not grow a tab per holiday. The tabs change over by themselves when a
 -- festival starts or ends (checked every 30 seconds), and a preview changes them at once.
@@ -15,8 +15,16 @@ F.LIST = {
       mod = function() return GuildOS.LoveIsInTheAir end, panel = function() return GuildOS.LoveIsInTheAirPanel end },
     { id = "lunar",      label = "Lunar New Year",     icon = "navicon_lunar",
       mod = function() return GuildOS.LunarNewYear end, panel = function() return GuildOS.LunarNewYearPanel end },
+    { id = "egghunt",    label = "Egg Hunt",           icon = "navicon_egg",
+      mod = function() return GuildOS.EggHunt end, panel = function() return GuildOS.EggHuntPanel end },
+    { id = "childrensweek", label = "Children's Week", icon = "navicon_cw",
+      mod = function() return GuildOS.ChildrensWeek end, panel = function() return GuildOS.ChildrensWeekPanel end },
+    { id = "midsummer",  label = "Midsummer",          icon = "navicon_ms",
+      mod = function() return GuildOS.Midsummer end, panel = function() return GuildOS.MidsummerPanel end },
     { id = "winterveil", label = "Winter Veil",        icon = "navicon_veil",
       mod = function() return GuildOS.WinterVeil end, panel = function() return GuildOS.WinterVeilPanel end },
+    { id = "newyear",    label = "New Year",           icon = "navicon_newyear",
+      mod = function() return GuildOS.NewYear end, panel = function() return GuildOS.NewYearPanel end },
 }
 F.BY_ID = {}
 for _, d in ipairs(F.LIST) do F.BY_ID[d.id] = d end

@@ -2617,7 +2617,7 @@ local function memberTip(frame, name)
         if m.level then GameTooltip:AddLine(string.format(L["Level %d"], m.level), soft.r, soft.g, soft.b) end
         local GM = GuildOS.GuildManager
         local rank = (GM and GM.GetRankName and m.rankIndex) and GM:GetRankName(m.rankIndex)
-        if rank then GameTooltip:AddLine(string.format(L["Rank: %s"], rank), soft.r, soft.g, soft.b) end
+        if rank then GameTooltip:AddLine(string.format(L["Rank: %s"], GuildOS:ShownRank(name, rank)), soft.r, soft.g, soft.b) end
         if m.zone and m.zone ~= "" then GameTooltip:AddLine(string.format(L["Zone: %s"], m.zone), soft.r, soft.g, soft.b) end
     else
         GameTooltip:AddLine(L["Not on the roster."], soft.r, soft.g, soft.b)

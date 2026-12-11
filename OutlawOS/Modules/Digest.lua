@@ -740,7 +740,7 @@ function Digest:ShowArt(lines)
     else
         local first = (UnitName("player") or ""):match("^(%S+)") or ""
         local _, rankName, rankIndex = GetGuildInfo("player")
-        local title = (rankIndex == 0 and "Matriarch") or rankName
+        local title = (rankIndex == 0 and "Matriarch") or GuildOS:ShownRank(UnitName("player"), rankName)
         f.title:SetText((title and title ~= "") and string.format("Welcome Back, %s %s!", title, first)
             or string.format("Welcome Back, %s!", first))
     end
@@ -933,7 +933,7 @@ function Digest:Show(lines)
     else
         local first = (UnitName("player") or ""):match("^(%S+)") or ""
         local _, rankName, rankIndex = GetGuildInfo("player")
-        local title = (rankIndex == 0 and "Matriarch") or rankName
+        local title = (rankIndex == 0 and "Matriarch") or GuildOS:ShownRank(UnitName("player"), rankName)
         if title and title ~= "" then
             f.title:SetText(string.format("Welcome back, %s %s!", title, first))
         else

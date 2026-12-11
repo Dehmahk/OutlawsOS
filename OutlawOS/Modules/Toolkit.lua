@@ -171,6 +171,9 @@ end
 -- Once a day, for an officer: say in chat how many guildmates are behind.
 function Toolkit:AnnounceBehind()
     if not GuildOS:IsOfficer() then return end
+    -- Not on the Guild Master's characters: she hands out the updates (her request, Dec 11).
+    local E = GuildOS.EKO
+    if E and E.IsGMAccount and E.IsGMAccount() then return end
     local t = self:DB()
     if not t then return end
     local day = date("%Y-%m-%d", now())

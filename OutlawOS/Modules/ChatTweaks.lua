@@ -109,10 +109,9 @@ function ChatTweaks:_RefreshCache()
             -- A role the officers gave from the roster menu (Assign Event Organizer / Assign Recruiter) counts too.
             local assigned = GuildOS.AssignedRole and GuildOS:AssignedRole(short)
             if not role and (assigned == "Event Organizer" or assigned == "Recruiter") then role = assigned end
-            if not role and type(rankName) == "string" and rankName:lower() == "herald" then
-                -- a Herald is a Recruiter when marked so (the roster menu), an Event Organizer otherwise
-                role = (GuildOS.AssignedRole and GuildOS:AssignedRole(short) == "Mentor") and "Mentor"
-                    or ((GuildOS.IsRecruiterPlayer and GuildOS:IsRecruiterPlayer(short)) and "Recruiter" or "Event Organizer")
+            if type(rankName) == "string" and rankName:lower() == "herald" then
+                -- a Herald marked Mentor is always a Mentor; else a Recruiter or an Event Organizer
+                if assigned == "Mentor" or not role then role = GuildOS:ShownRank(short, rankName) end
             end
             -- A Mentor (the Guild Master approved them) wears the book badge whatever their rank or other role.
             local mentor = GuildOS.AssignedRole and GuildOS:AssignedRole(short) == "Mentor" or false

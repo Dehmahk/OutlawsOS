@@ -346,6 +346,13 @@ local MODULE_START = {
     { "LunarNewYear" },
     -- Love Is in the Air (2027): Secret Admirer valentines.
     { "LoveIsInTheAir" },
+    -- Outlaws' New Year (Dec 27, 2026 to Jan 3, 2027): toasts, resolutions, the year in review and daily challenges.
+    { "NewYear" },
+    -- Outlaws' Egg Hunt (Noblegarden, Mar 20 to 29, 2027): riddle eggs, painted egg trades, the garden.
+    { "EggHunt" },
+    -- Children's Week (May 3 to 10, 2027) and the Midsummer Fire Festival (Jun 21 to Jul 5), on FestKit.
+    { "ChildrensWeek" },
+    { "Midsummer" },
     -- What OutlawBot and the Companion read (1.51.61): written at /reload and logout.
     { "OutlawExport" },
     { "Milestones" },
@@ -1406,13 +1413,34 @@ local function wrapMinutes(d)
     if d > 720 then d = d - 1440 elseif d < -720 then d = d + 1440 end
     return math.floor(d / 30 + 0.5) * 30
 end
--- The server clock minus UTC, in minutes (from the game clock, so it is right on any realm).
-function GuildOS:ServerUtcOffset()
+-- US summer time at `ts` for a clock `stdOff` minutes from UTC in winter: second Sunday of March 2:00 to
+-- first Sunday of November 2:00. The realm clock follows it, so a date in spring is not a date in winter.
+local function usSummer(ts, stdOff)
+    local t = date("!*t", ts + stdOff * 60)
+    local function dow(y, m, d)   -- 0 = Sunday
+        local tt = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 }
+        if m < 3 then y = y - 1 end
+        return (y + math.floor(y / 4) - math.floor(y / 100) + math.floor(y / 400) + tt[m] + d) % 7
+    end
+    local function nthSun(m, n) local first = 1 + (7 - dow(t.year, m, 1)) % 7; return first + 7 * (n - 1) end
+    local mar, nov = nthSun(3, 2), nthSun(11, 1)
+    local cur = t.month * 10000 + t.day * 100 + t.hour
+    return cur >= (3 * 10000 + mar * 100 + 2) and cur < (11 * 10000 + nov * 100 + 1)
+end
+-- The server clock minus UTC, in minutes at `ts` (now when left out). Read from the game clock, so it is right on any
+-- realm; for a US realm it is moved by summer time between today and `ts`.
+function GuildOS:ServerUtcOffset(ts)
     if not (GetGameTime and GetServerTime) then return self.SERVER_UTC_OFFSET end
     local sh, sm = GetGameTime()
     if not sh or (sh == 0 and sm == 0) then return self.SERVER_UTC_OFFSET end
-    local u = date("!*t", GetServerTime())
-    return wrapMinutes((sh * 60 + sm) - (u.hour * 60 + u.min))
+    local now = GetServerTime()
+    local u = date("!*t", now)
+    local off = wrapMinutes((sh * 60 + sm) - (u.hour * 60 + u.min))
+    if ts and off >= -480 and off <= -240 then
+        local std = off - (usSummer(now, off) and 60 or 0)
+        off = std + (usSummer(ts, std) and 60 or 0)
+    end
+    return off
 end
 -- The player's computer clock minus UTC, in minutes, at `ts` (summer time included).
 function GuildOS:LocalUtcOffset(ts)
@@ -1429,7 +1457,7 @@ end
 local function day(t) local s = date("!%b %d", t); return (s:gsub(" 0", " ")) end
 -- "Feb 20, 12:00 AM server (1:00 AM yours)". `noDate`: the clock alone. Same zone: the server time alone.
 function GuildOS:BothTimes(ts, noDate)
-    local so, lo = self:ServerUtcOffset() * 60, self:LocalUtcOffset(ts) * 60
+    local so, lo = self:ServerUtcOffset(ts) * 60, self:LocalUtcOffset(ts) * 60
     local st, lt = ts + so, ts + lo
     local server = (noDate and "" or (day(st) .. ", ")) .. clock12(st) .. " server"
     if so == lo then return server .. " time" end

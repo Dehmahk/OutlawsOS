@@ -419,7 +419,7 @@ end
 local MATRIARCH_LINE = "The Matriarch has arrived."
 -- TESTING switch: true keeps the Guild Master's login from being sent to the guild, so nobody sees the banner while
 -- the addon is being tested. Her own client still shows it. Ship false (the login goes out to the guild).
-EKO.QUIET_MATRIARCH = true   -- off at the Guild Master's request: no login announcement, banner or fanfare
+EKO.QUIET_MATRIARCH = false   -- on again at the Guild Master's request (Dec 11): her login announcement, banner and fanfare
 -- The Guild Master's client picks one of these at random and sends it with the news, so everybody sees the same line.
 EKO.MATRIARCH_LINES = {
     "The Matriarch has arrived.",
@@ -1228,7 +1228,7 @@ local function buildCircleArt(EKO, root)
             classIcon(r.ic, m and m.class)
             r.name:SetText(ldr.name); r.name:SetTextColor(classRGB(m and m.class))
             local want = EKO.ROLE_RANK[ldr.role]
-            local function shown(rk) return (rk == "Herald") and ldr.role or rk end
+            local function shown(rk) return (rk == "Herald") and (GuildOS:ShownRank(ldr.name, rk) or ldr.role) or rk end
             if not m then r.rank:SetText(L["Not in the guild"]); r.rank:SetTextColor(K.RED[1], K.RED[2], K.RED[3])
             elseif m.rank == want then r.rank:SetText("Rank: " .. shown(m.rank)); r.rank:SetTextColor(K.GREEN[1], K.GREEN[2], K.GREEN[3])
             else r.rank:SetText("! Rank: " .. shown(m.rank or "?") .. " (wants " .. shown(want or "?") .. ")"); r.rank:SetTextColor(K.YEL[1], K.YEL[2], K.YEL[3]) end
@@ -1421,7 +1421,7 @@ function EKO:BuildCircleSub(panel)
             local ldr, st, m = r.ldr, r.st, r.m
             local row = newRow(child, y, r.i, 60)
             local want = EKO.ROLE_RANK[ldr.role]
-            local function shownRank(rk) return (rk == "Herald") and ldr.role or rk end
+            local function shownRank(rk) return (rk == "Herald") and (GuildOS:ShownRank(ldr.name, rk) or ldr.role) or rk end
 
             cell(row, m and classColored(m) or ldr.name, 4, 170)
             cell(row, ldr.role, 180, 140, C.textDim.r, C.textDim.g, C.textDim.b)
@@ -4518,7 +4518,7 @@ end)
 -- the Week, raffle list and verified clears, saying which revision of each it holds. An officer that holds a
 -- newer one answers, after a short random wait so the officers don't all answer at once. Only an officer's
 -- answer is accepted, as with every shared record, and a client keeps whichever revision is newest.
-EKO.ASK_KINDS = { "lotw", "bountyclears", "bountyclearsform", "raffle", "movie", "bankgoal", "recruitrules", "keepsakes", "raffleweeks", "raidranks" }
+EKO.ASK_KINDS = { "lotw", "bountyclears", "bountyclearsform", "raffle", "movie", "bankgoal", "recruitrules", "keepsakes", "raffleweeks", "raidranks", "eggspots", "cwspots", "cwpages", "msspots" }
 local askedAt = {}
 if GuildOS.SyncService then
     GuildOS.SyncService.GUILD_ONLY_DOMAINS.ekoask = true

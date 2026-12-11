@@ -1,3 +1,16 @@
+## 1.52.17 — Lunar New Year and Love Is in the Air rebuilt, Mentors, calendar catch-up
+
+- **Lunar New Year, rebuilt to the new mockups.** A navy and gold header with the Year of the Goat medallion, four goal tiles and the featured keepsake (the Firecracker), red and gold tabs with icons, and a footer with the Lucky Coin pot bar.
+  - **Lantern Wishes**: a pagoda night sky behind the wish; on Feb 20 the big "The Golden Lanterns Have Risen" scene, with every wish listed beside it. Before then the list shows names only.
+  - **Elder Passport**: an open book with red-ink stamps (hover one for the elder) and the jade seal, grey until it's earned.
+  - **Zodiac Fortune**: the fortune sticks, a parchment scroll and a 15-day coin calendar (gold for days drawn; today glows).
+- **Love Is in the Air, rebuilt to the new mockups.** The rose heart medallion, Sent / Received / Reveal tiles, the locket as the featured keepsake, eight painted cards to pick from, and valentines that stay sealed (envelope and lock) until Feb 14, then open on parchment with a broken wax seal.
+- **Mentors show as Mentor.** A Herald marked Mentor always shows as Mentor, even with a Recruiter or Event Organizer mark: the roster's Rank column and hover, My Toon, the guild chat tag, the login greeting, Who lookups and the leadership lists. A Herald without the mark still shows as Recruiter or Event Organizer.
+- **Calendar catch-up.** A member who was offline when an event changed now gets it at login from an officer online: a canceled event shows canceled, an event deleted in the last two weeks goes away, and sign-ups others made arrive (the newest answer per person wins).
+- **Marketplace: offers with materials.** Shift-click a profession recipe while the Marketplace is open: the offer is the item it makes, with the materials to send, scaled to the quantity. Offers with materials are marked "Materials listed". (Contributed by pstutes.)
+- **Festivals tidied.** Egg Hunt, Outlaws' New Year, Children's Week and Midsummer: greyed buttons keep a readable label, today's riddle and wish are picked for you, stale messages clear when the day changes, darker text on parchment, no leading zeros in dates, shorter header lines.
+- **Times.** "Server (yours)" times are right across daylight saving: one hour apart all year for Eastern players.
+
 ## 1.52.16 — Shared raid leader ranks, Winter Veil preview
 
 - **Leaving the guild takes you off raid cores and sign-ups.** Sign-ups clear on every client. A raid leader's or officer's addon removes the person from each in-game core and sends the roster; with none of them online it waits, and each leader's addon does the same at their next login. Only people the addon saw in the guild (or the roster log shows leaving) are removed, so guests from other guilds stay, Discord cores are left alone, and 13 or more at once is held back as a probable glitch.

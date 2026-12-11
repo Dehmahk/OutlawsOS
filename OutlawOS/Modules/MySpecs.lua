@@ -1073,7 +1073,7 @@ local function BuildPanel(panel)
     end
 
     cardTitle:SetText(me)
-    cardRank:SetText(rankName or L["Not in a guild"])
+    cardRank:SetText(GuildOS:ShownRank(UnitName("player"), rankName) or L["Not in a guild"])
     local E = GuildOS.EKO
     if E and E.Notoriety and E.LevelLabel then
       local sc = E:Notoriety(me, UnitLevel("player") or 0)

@@ -78,8 +78,62 @@ K.CATALOG = {
       flavor = "Stubborn, lucky, and always climbing.", how = "Draw your zodiac fortune on 7 days of Lunar New Year." },
     { id = "locket", name = "Love Is in the Air Locket", cat = "seasonal", rarity = "rare", icon = "ks_locket", src = "Love Is in the Air", give = true,
       flavor = "One rose petal, kept all year.", how = "Send a Secret Admirer valentine (Feb 1 to 13), or join the guild's Love Is in the Air event." },
+    -- Outlaws' New Year 2027 (Modules/NewYear.lua)
+    { id = "nytoast", name = "Midnight Toast", cat = "seasonal", rarity = "uncommon", icon = "ks_nytoast", src = "Outlaws' New Year",
+      flavor = "Raised high as the year turned over.", how = "Raise a toast at one of the four midnights on New Year's Eve." },
+    { id = "nyscroll", name = "Resolution Scroll", cat = "seasonal", rarity = "uncommon", icon = "ks_nyscroll", src = "Outlaws' New Year",
+      flavor = "Signed, sealed, and pinned to the tavern wall.", how = "Write a New Year's resolution (Dec 27 to Jan 3)." },
+    { id = "nymedal", name = "Year of the Outlaw Medallion", cat = "seasonal", rarity = "epic", icon = "ks_nymedal", src = "Outlaws' New Year",
+      flavor = "Eight days, eight deeds, one very shiny medal.", how = "Finish all 8 Outlaws' New Year daily challenges (Dec 27 to Jan 3)." },
+    { id = "nyfirst", name = "First Toast of 2027", cat = "seasonal", rarity = "legendary", icon = "ks_nyfirst", src = "Outlaws' New Year",
+      flavor = "The first glass raised in the new year. Bragging rights included.", how = "Be the first Outlaw to toast after Eastern midnight on New Year's Eve." },
+    { id = "nyword", name = "Kept My Word", cat = "seasonal", rarity = "rare", icon = "ks_nyword", src = "Outlaws' New Year", give = true,
+      flavor = "A promise made in December, kept.", how = "Reach your New Year's resolution. An officer hands these out." },
+    -- Outlaws' Egg Hunt 2027 (Modules/EggHunt.lua)
+    { id = "eggpainted", name = "Painted Egg", cat = "seasonal", rarity = "uncommon", icon = "ks_eggpainted", src = "Outlaws' Egg Hunt",
+      flavor = "Painted by hand, given with a grin.", how = "Give a painted egg to a guildmate during the Egg Hunt (Mar 20 to 29)." },
+    { id = "egggolden", name = "Golden Egg", cat = "seasonal", rarity = "rare", icon = "ks_egggolden", src = "Outlaws' Egg Hunt",
+      flavor = "Found where the riddle said it would be. Mostly.", how = "Find a golden egg from an Egg Hunt riddle." },
+    { id = "eggbloom", name = "Spring Bloom", cat = "seasonal", rarity = "rare", icon = "ks_eggbloom", src = "Outlaws' Egg Hunt",
+      flavor = "Seven days of water and a little patience.", how = "Water your Spring Garden plant on 7 days of the Egg Hunt." },
+    { id = "eggears", name = "Bunny Ears Night", cat = "seasonal", rarity = "rare", icon = "ks_eggears", src = "Outlaws' Egg Hunt", give = true,
+      flavor = "Ears up for the guild photo.", how = "Be in the Bunny Ears Night guild photo on Easter Sunday. An officer hands these out." },
+    { id = "eggbasket", name = "Egg Hunter's Basket", cat = "seasonal", rarity = "epic", icon = "ks_eggbasket", src = "Outlaws' Egg Hunt",
+      flavor = "Heavier than it looks, and it looks heavy.", how = "Find 7 of the 10 Egg Hunt golden eggs." },
+    { id = "egghare", name = "Golden Hare", cat = "seasonal", rarity = "legendary", icon = "ks_egghare", src = "Outlaws' Egg Hunt",
+      flavor = "Ten riddles, ten eggs, one very fast rabbit.", how = "Find all 10 Egg Hunt golden eggs." },
+    -- Outlaws' Children's Week 2027 (Modules/ChildrensWeek.lua)
+    { id = "cwdrawing", name = "Orphan's Drawing", cat = "seasonal", rarity = "uncommon", icon = "ks_cwdrawing", src = "Children's Week",
+      flavor = "Signed in crayon. Framed forever.", how = "Grant a Children's Week wish (May 3 to 10)." },
+    { id = "cwsoldier", name = "Toy Soldier", cat = "seasonal", rarity = "uncommon", icon = "ks_cwsoldier", src = "Children's Week",
+      flavor = "Stands guard over the toy chest.", how = "Give a toy to a guildmate during Children's Week." },
+    { id = "cwkite", name = "Paper Kite", cat = "seasonal", rarity = "rare", icon = "ks_cwkite", src = "Children's Week",
+      flavor = "It flew higher than the story said it would.", how = "Read every chapter of the Children's Week story." },
+    { id = "cwbracelet", name = "Friendship Bracelet", cat = "seasonal", rarity = "rare", icon = "ks_cwbracelet", src = "Children's Week",
+      flavor = "Woven by a Recruit, a little crooked, never coming off.", how = "Log 3 mentor runs with Recruits during Children's Week." },
+    { id = "cwstar", name = "Wishing Star", cat = "seasonal", rarity = "epic", icon = "ks_cwstar", src = "Children's Week",
+      flavor = "Six wishes granted, and it still has a twinkle left.", how = "Grant 6 of the 8 Children's Week wishes." },
+    { id = "cwpages", name = "Pip's Lost Pages", cat = "seasonal", rarity = "epic", icon = "ks_cwpages", src = "Children's Week",
+      flavor = "Eight pages, a little muddy, all back where they belong.", how = "Find all 8 of Pip's lost pages during Children's Week." },
+    { id = "cwauthor", name = "Golden Storybook", cat = "seasonal", rarity = "epic", icon = "ks_cwauthor", src = "Children's Week",
+      flavor = "Read aloud at Story Night. The orphans asked for it twice.", how = "Win the Children's Week Story Contest." },
+    { id = "cwstorybook", name = "Bedtime Storybook", cat = "seasonal", rarity = "rare", icon = "ks_cwstorybook", src = "Children's Week", give = true,
+      flavor = "Dog-eared at the good parts.", how = "Come to the guild's Children's Week Story Night. An officer hands these out." },
+    { id = "cwhero", name = "Hero to the Little Ones", cat = "seasonal", rarity = "legendary", icon = "ks_cwhero", src = "Children's Week",
+      flavor = "Every wish, every toy, every lesson. They'll remember you.", how = "Grant all 8 wishes, give 3 toys and log 3 mentor runs in Children's Week." },
+    -- Outlaws' Midsummer Fire Festival 2027 (Modules/Midsummer.lua)
+    { id = "msflowercrown", name = "Flower Crown", cat = "seasonal", rarity = "rare", icon = "ks_msflowercrown", src = "Midsummer", give = true,
+      flavor = "Woven at the bonfire, a little singed at the edges.", how = "Come to the guild's Midsummer Bonfire Night. An officer hands these out." },
+    { id = "mstorch", name = "Juggler's Torch", cat = "seasonal", rarity = "uncommon", icon = "ks_mstorch", src = "Midsummer",
+      flavor = "Only dropped it twice. Well, three times.", how = "Do the Torch Tossing daily on 3 days of the Midsummer Fire Festival." },
+    { id = "mslantern", name = "Ember Lantern", cat = "seasonal", rarity = "rare", icon = "ks_mslantern", src = "Midsummer",
+      flavor = "Lit from three friends' flames.", how = "Share the flame with 3 guildmates during the Midsummer Fire Festival." },
+    { id = "msbadge", name = "Fire Keeper's Badge", cat = "seasonal", rarity = "epic", icon = "ks_msbadge", src = "Midsummer",
+      flavor = "Smells faintly of smoke and adventure.", how = "Light 8 bonfires on the Midsummer Bonfire Tour." },
+    { id = "msheart", name = "Heart of the Flame", cat = "seasonal", rarity = "legendary", icon = "ks_msheart", src = "Midsummer",
+      flavor = "Twelve fires, one heart, still burning.", how = "Light all 12 bonfires on the Midsummer Bonfire Tour." },
     { id = "flameshard", name = "Midsummer Flame Shard", cat = "seasonal", rarity = "uncommon", icon = "ks_flameshard", src = "Midsummer", give = true,
-      flavor = "Still warm from the bonfire.", how = "Join the guild's Midsummer bonfire night. An officer hands these out." },
+      flavor = "Still warm from the bonfire.", how = "Light a bonfire on the Midsummer Bonfire Tour, or join the guild's Midsummer bonfire night." },
     { id = "ramshoe", name = "Brewfest Ram Horseshoe", cat = "seasonal", rarity = "epic", icon = "ks_ramshoe", src = "Brewfest", give = true,
       flavor = "Won on a ram, lost on the way home.", how = "Join three Brewfest events in one season. An officer hands these out." },
     { id = "goldspyglass", name = "Golden Spyglass", cat = "contests", rarity = "legendary", icon = "ks_goldspyglass", src = "Exploration",
@@ -207,6 +261,63 @@ AUTO[#AUTO + 1] = function(fam, out)   -- Love Is in the Air: a valentine sent
     for k in pairs(fam.shorts) do
         local okF, at = pcall(LV.FirstSent, LV, k)
         if okF and at then take(out, "locket", at, { label = "Love Is in the Air Locket (" .. tostring(LV.YEAR) .. ")" }) end
+    end
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- Outlaws' New Year: a toast, a resolution, all 8 days, the first toast
+    local NY = GuildOS.NewYear
+    if not NY or not NY.DaysDone then return end
+    local s = NY:Store()
+    local firstK, firstAt = NY:FirstToaster()
+    for k in pairs(fam.shorts) do
+        local first
+        for _, at in pairs(s.toasts[k] or {}) do if not first or at < first then first = at end end
+        if first then take(out, "nytoast", first, { label = "Midnight Toast (" .. tostring(NY.YEAR) .. ")" }) end
+        if s.res[k] then take(out, "nyscroll", s.res[k].at, { note = s.res[k].t }) end
+        local okD, days = pcall(NY.DaysDone, NY, k)
+        if okD and type(days) == "table" then
+            local n, last = 0, 0
+            for _, at in pairs(days) do n = n + 1; if at > last then last = at end end
+            if n >= NY.DAYS then take(out, "nymedal", last) end
+        end
+        if firstK == k then take(out, "nyfirst", firstAt) end
+    end
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- Outlaws' Egg Hunt: an egg given, golden eggs found, the garden in bloom
+    local EH = GuildOS.EggHunt
+    if not EH or not EH.FindAt then return end
+    for k in pairs(fam.shorts) do
+        local sent = EH:FirstSent(k)
+        if sent then take(out, "eggpainted", sent, { label = "Painted Egg (" .. tostring(EH.YEAR) .. ")" }) end
+        local f1 = EH:FindAt(k, 1)
+        if f1 then take(out, "egggolden", f1) end
+        local f7 = EH:FindAt(k, 7)
+        if f7 then take(out, "eggbasket", f7) end
+        local f10 = EH:FindAt(k, EH.DAYS)
+        if f10 then take(out, "egghare", f10) end
+        local b = EH:BloomAt(k)
+        if b then take(out, "eggbloom", b) end
+    end
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- Children's Week and Midsummer (FestKit)
+    local CW, MS = GuildOS.ChildrensWeek, GuildOS.Midsummer
+    for k in pairs(fam.shorts) do
+        if CW and CW.FindAt then
+            local a = CW:FindAt(k, 1); if a then take(out, "cwdrawing", a) end
+            a = CW:FirstGift("toy", k); if a then take(out, "cwsoldier", a) end
+            a = CW:TickAt("story", k, #CW.STORY); if a then take(out, "cwkite", a) end
+            a = CW:GiftAt("mentor", k, 3); if a then take(out, "cwbracelet", a) end
+            a = CW:FindAt(k, 6); if a then take(out, "cwstar", a) end
+            a = CW:Hero(k); if a then take(out, "cwhero", a) end
+            if CW.hunts and CW.hunts.page then a = CW:FindAt(k, CW.hunts.page.n, "page"); if a then take(out, "cwpages", a) end end
+            if CW.ContestWinner and CW:ContestWinner() == k then take(out, "cwauthor", CW.VOTE_UNTIL) end
+        end
+        if MS and MS.FindAt then
+            local a = MS:FindAt(k, 1); if a then take(out, "flameshard", a) end
+            a = MS:TickAt("toss", k, 3); if a then take(out, "mstorch", a) end
+            a = MS:GiftAt("flame", k, 3); if a then take(out, "mslantern", a) end
+            a = MS:FindAt(k, 8); if a then take(out, "msbadge", a) end
+            a = MS:FindAt(k, MS.spots.n); if a then take(out, "msheart", a) end
+        end
     end
 end
 AUTO[#AUTO + 1] = function(fam, out)   -- raffle wins

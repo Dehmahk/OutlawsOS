@@ -413,7 +413,7 @@ function ChatLookup:Card(name)
     if ok then for _, r in ipairs(roster) do if lc(r.name) == lc(name) then row = r break end end end
     if row then
         local who = row.class and ("|cff" .. GuildOS:GetClassColorHex(row.class) .. row.name .. "|r") or row.name
-        out[#out + 1] = string.format("%s  -  %s  -  %s %d", who, row.rank or "?", L["Level"], row.level or 0)
+        out[#out + 1] = string.format("%s  -  %s  -  %s %d", who, GuildOS:ShownRank(row.name, row.rank) or "?", L["Level"], row.level or 0)
         out[#out + 1] = row.online and ("|cff66dd66" .. L["Online now"] .. "|r") or string.format(L["Last on %s"], ago(row.days or 0))
     else
         out[#out + 1] = name .. "  -  |cffFFB347" .. L["not on the guild roster (left the guild, or never joined)"] .. "|r"
