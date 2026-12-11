@@ -21,7 +21,7 @@ local TAB_ICON = {
     web = "navicon_web", settings = "navicon_settings",
     recipes = "navicon_crafts", market = "navicon_market", mychar = "navicon_mychar",
     alliance = "navicon_alliance", management = "navicon_circle",
-    mentorship = "navicon_mentor", newsroom = "navicon_news", winterveil = "navicon_veil",
+    mentorship = "navicon_mentor", newsroom = "navicon_news", winterveil = "navicon_veil", lunar = "navicon_lunar",
 }
 function Art.TabIcon(id) return TAB_ICON[id] and tex(TAB_ICON[id]) or nil end
 

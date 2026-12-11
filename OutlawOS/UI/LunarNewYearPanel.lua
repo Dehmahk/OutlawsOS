@@ -1,0 +1,528 @@
+----------------------------------------------------------------------
+-- OutlawOS - the Lunar New Year tab (Feb 6 to Feb 20, 2027)
+--
+-- A red and gold header with the Year of the Goat medallion, the four goals and the Firecracker, then four
+-- views: Red Envelopes, Lantern Wishes, Elder Passport and Zodiac Fortune (Modules/LunarNewYear.lua). The
+-- screen is drawn at its own size (1300 x 760) and scaled to the tab.
+----------------------------------------------------------------------
+local LN = GuildOS.LunarNewYear
+local MEDIA = "Interface\\AddOns\\OutlawOS\\Media\\Lunar\\"
+local WHITE = "Interface\\Buttons\\WHITE8x8"
+local W_, H_ = 1300, 760
+
+local CREAM = { 1.00, 0.93, 0.78 }
+local GOLD  = { 0.98, 0.78, 0.30 }
+local DIM   = { 0.75, 0.66, 0.55 }
+local RED   = { 0.95, 0.30, 0.22 }
+local GREEN = { 0.45, 0.85, 0.45 }
+
+local function font(fs, size, kind)
+    local Art = GuildOS.Art
+    if Art and Art.SetSerif then Art.SetSerif(fs, size, "", kind or "serif")
+    else fs:SetFont(STANDARD_TEXT_FONT, size, "") end
+end
+local function txt(parent, size, kind, col, justify)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    font(fs, size, kind)
+    local c = col or CREAM
+    fs:SetTextColor(c[1], c[2], c[3])
+    fs:SetShadowOffset(1, -1); fs:SetShadowColor(0, 0, 0, 0.9)
+    fs:SetJustifyH(justify or "LEFT"); fs:SetJustifyV("TOP")
+    return fs
+end
+local function at(region, parent, x, y, point) region:SetPoint(point or "TOPLEFT", parent, "TOPLEFT", x, -y) end
+local function tex(parent, name, w, h, x, y, layer)
+    local t = parent:CreateTexture(nil, layer or "ARTWORK")
+    t:SetTexture(MEDIA .. name); t:SetSize(w, h); at(t, parent, x, y)
+    return t
+end
+local function fill(parent, r, g, b, a, layer, sub)
+    local t = parent:CreateTexture(nil, layer or "BACKGROUND", nil, sub or 0)
+    t:SetTexture(WHITE); t:SetVertexColor(r, g, b, a or 1)
+    return t
+end
+local function classHex(c)
+    local cc = c and RAID_CLASS_COLORS and RAID_CLASS_COLORS[c]
+    if not cc then return "ffeedd" end
+    return string.format("%02x%02x%02x", cc.r * 255, cc.g * 255, cc.b * 255)
+end
+local function countdown(secs)
+    if secs <= 0 then return "now" end
+    local d, h, m = math.floor(secs / 86400), math.floor(secs % 86400 / 3600), math.floor(secs % 3600 / 60)
+    if d > 0 then return string.format("%d day%s, %d hour%s", d, d == 1 and "" or "s", h, h == 1 and "" or "s") end
+    if h > 0 then return string.format("%d hour%s, %d min", h, h == 1 and "" or "s", m) end
+    return string.format("%d min", math.max(1, m))
+end
+-- A gold button with a label sized for this screen.
+local function primary(b, size)
+    local UI = GuildOS.UI
+    if UI.SetButtonVariant then pcall(UI.SetButtonVariant, UI, b, "primary") end
+    if b.label then font(b.label, size or 17, "serifBold") end
+    return b
+end
+local function bigLabel(b, size)
+    if b.label then font(b.label, size or 17, "serifBold") end
+    return b
+end
+local function box(parent, x, y, w, h)
+    local f
+    if GuildOS.Art and GuildOS.Art.Ornate then
+        f = GuildOS.Art.Ornate(parent, 26)
+    else
+        f = CreateFrame("Frame", nil, parent)
+        local b = fill(f, 0.03, 0.06, 0.10, 0.95); b:SetAllPoints()
+    end
+    f:SetSize(w, h); at(f, parent, x, y)
+    return f
+end
+
+local Panel = {}
+GuildOS.LunarNewYearPanel = Panel
+
+function Panel:Build(panel)
+    local UI = GuildOS.UI
+    local ui = { view = "envelopes", design = "goat" }
+    self.ui = ui
+    local c = CreateFrame("Frame", nil, panel)
+    c:SetSize(W_, H_)
+    c:SetPoint("CENTER", panel, "CENTER", 0, 0)
+    local function fitScale()
+        local w, h = panel:GetWidth() or 0, panel:GetHeight() or 0
+        if w > 10 and h > 10 then c:SetScale(math.min(w / W_, h / H_)) end
+    end
+    panel:HookScript("OnSizeChanged", fitScale)
+    fitScale()
+    if c.SetClipsChildren then c:SetClipsChildren(true) end
+    ui.c = c
+
+    ------------------------------------------------------------------ the header
+    local head = CreateFrame("Frame", nil, c); head:SetSize(W_ - 8, 132); at(head, c, 4, 4)
+    local hb = fill(head, 1, 1, 1, 1); hb:SetAllPoints()
+    if hb.SetGradient and CreateColor then
+        pcall(hb.SetGradient, hb, "HORIZONTAL", CreateColor(0.45, 0.04, 0.03, 1), CreateColor(0.22, 0.02, 0.02, 1))
+    else hb:SetVertexColor(0.36, 0.03, 0.03, 1) end
+    for _, y in ipairs({ 0, 129 }) do
+        local r = fill(head, 0.98, 0.78, 0.30, 0.9, "ARTWORK"); r:SetSize(W_ - 8, 3); at(r, head, 0, y)
+    end
+    tex(head, "goat", 116, 116, 14, 8)
+    ui.title = txt(head, 38, "serifBold", GOLD); at(ui.title, head, 144, 16); ui.title:SetText("Lunar New Year")
+    ui.sub = txt(head, 18, "italic", CREAM); at(ui.sub, head, 146, 62)
+    ui.sub:SetText("The Year of the Goat  \194\183  Saturday, Feb 6 to Saturday, Feb 20, 2027")
+    ui.clock = txt(head, 16, "serif", DIM); at(ui.clock, head, 146, 92)
+
+    -- the goals, right side
+    ui.goals = {}
+    local GOALS = { { "env", "Envelope" }, { "wish", "Wish" }, { "elders", "Elders" }, { "fortune", "Fortunes" } }
+    for i, g in ipairs(GOALS) do
+        local x = 690 + (i - 1) * 118
+        local chip = CreateFrame("Frame", nil, head); chip:SetSize(110, 70); at(chip, head, x, 16)
+        local bg = fill(chip, 0, 0, 0, 0.35); bg:SetAllPoints()
+        local edge = fill(chip, 0.98, 0.78, 0.30, 0.5, "BORDER"); edge:SetPoint("BOTTOMLEFT"); edge:SetPoint("BOTTOMRIGHT"); edge:SetHeight(2)
+        local name = txt(chip, 14, "serif", DIM, "CENTER"); name:SetWidth(110); at(name, chip, 0, 8); name:SetText(g[2])
+        local val = txt(chip, 22, "serifBold", CREAM, "CENTER"); val:SetWidth(110); at(val, chip, 0, 32)
+        ui.goals[g[1]] = { val = val, edge = edge }
+    end
+    local fc = CreateFrame("Frame", nil, head); fc:SetSize(110, 70); at(fc, head, 690 + 4 * 118, 16)
+    local fcb = fill(fc, 0, 0, 0, 0.35); fcb:SetAllPoints()
+    ui.fcIcon = fc:CreateTexture(nil, "ARTWORK"); ui.fcIcon:SetTexture("Interface\\AddOns\\OutlawOS\\Media\\ks_firecracker")
+    ui.fcIcon:SetSize(44, 44); at(ui.fcIcon, fc, 33, 4)
+    ui.fcText = txt(fc, 13, "serif", DIM, "CENTER"); ui.fcText:SetWidth(110); at(ui.fcText, fc, 0, 50)
+    fc:EnableMouse(true)
+    fc:SetScript("OnEnter", function(self_)
+        GameTooltip:SetOwner(self_, "ANCHOR_BOTTOM"); GameTooltip:ClearLines()
+        GameTooltip:AddLine("Lunar Festival Firecracker", 0.12, 1, 0)
+        GameTooltip:AddLine("Finish all four: send an envelope, write a wish, visit 8 elders and draw fortunes on 7 days.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    fc:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ui.goalHint = txt(head, 13, "italic", DIM, "LEFT"); ui.goalHint:SetWidth(580); at(ui.goalHint, head, 690, 90)
+    ui.goalHint:SetText("Finish all four goals for the Lunar Festival Firecracker.")
+
+    -- the Guild Master's preview
+    ui.pv = {}
+    local PV = { { "start", "Day 1" }, { "mid", "Day 9" }, { "release", "Lanterns rise" } }
+    for i, p in ipairs(PV) do
+        local b = bigLabel(UI:CreateButton(c, p[2], 110, 24), 14); at(b, c, 146 + (i - 1) * 118, 112)
+        b:SetScript("OnClick", function() LN:Preview(p[1]) end)
+        b:SetScript("OnEnter", function(self_)
+            GameTooltip:SetOwner(self_, "ANCHOR_BOTTOM"); GameTooltip:ClearLines()
+            GameTooltip:AddLine("Preview: " .. p[2], 1, 0.82, 0.3)
+            GameTooltip:AddLine("Only you see this. Nothing is sent to the guild.", 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        ui.pv[i] = b
+    end
+    ui.pvBar = CreateFrame("Button", nil, c); ui.pvBar:SetSize(420, 24); at(ui.pvBar, c, 146 + 3 * 118, 112)
+    local pvb = fill(ui.pvBar, 0.75, 0.08, 0.06, 0.95); pvb:SetAllPoints()
+    ui.pvBar.lbl = txt(ui.pvBar, 14, "serifBold", CREAM, "CENTER"); ui.pvBar.lbl:SetWidth(420); at(ui.pvBar.lbl, ui.pvBar, 0, 4)
+    ui.pvBar.lbl:SetText("PREVIEW, only you see this. Click to exit")
+    ui.pvBar:SetScript("OnClick", function() LN:Preview("off") end)
+
+    ------------------------------------------------------------------ the view buttons
+    ui.tabs = {}
+    local VIEWS = { { "envelopes", "Red Envelopes" }, { "lanterns", "Lantern Wishes" }, { "passport", "Elder Passport" }, { "fortune", "Zodiac Fortune" } }
+    for i, v in ipairs(VIEWS) do
+        local b = bigLabel(UI:CreateButton(c, v[2], 300, 36), 19); at(b, c, 14 + (i - 1) * 320, 148)
+        b.mark = fill(c, 0.98, 0.78, 0.30, 1, "ARTWORK"); b.mark:SetSize(300, 3); at(b.mark, c, 14 + (i - 1) * 320, 186)
+        b:SetScript("OnClick", function() ui.view = v[1]; Panel:Refresh() end)
+        ui.tabs[v[1]] = b
+    end
+
+    ------------------------------------------------------------------ the views
+    local area = box(c, 6, 194, W_ - 12, H_ - 200)
+    ui.area = area
+    ui.views = {}
+    local function view(id)
+        local f = CreateFrame("Frame", nil, area); f:SetAllPoints(); f:Hide()
+        ui.views[id] = f
+        return f
+    end
+
+    -- Red Envelopes ---------------------------------------------------
+    do
+        local v = view("envelopes")
+        local t1 = txt(v, 26, "serifBold", GOLD); at(t1, v, 30, 26); t1:SetText("Send a Red Envelope")
+        ui.sentCount = txt(v, 16, "serif", DIM); at(ui.sentCount, v, 32, 62)
+        local l1 = txt(v, 16, "serif", CREAM); at(l1, v, 32, 96); l1:SetText("To (a guildmate's name)")
+        ui.to = UI:CreateInput(v, 300, 28, { max = 48, placeholder = "Character name" }); at(ui.to, v, 32, 120)
+        local l2 = txt(v, 16, "serif", CREAM); at(l2, v, 32, 162); l2:SetText("Envelope")
+        ui.designBtns = {}
+        for i, d in ipairs(LN.DESIGNS) do
+            local b = CreateFrame("Button", nil, v); b:SetSize(104, 112); at(b, v, 26 + (i - 1) * 118, 184)
+            local sel = fill(b, 0.98, 0.78, 0.30, 0.25, "BACKGROUND"); sel:SetAllPoints(); b.sel = sel
+            local im = b:CreateTexture(nil, "ARTWORK"); im:SetTexture(MEDIA .. "env_" .. d); im:SetSize(86, 86); im:SetPoint("TOP", 0, -2)
+            local nm = txt(b, 13, "serif", CREAM, "CENTER"); nm:SetWidth(104); nm:SetPoint("BOTTOM", 0, 4); nm:SetText(LN.DESIGN_NAME[d])
+            local hl = b:CreateTexture(nil, "HIGHLIGHT"); hl:SetTexture(WHITE); hl:SetVertexColor(1, 0.9, 0.6, 0.12); hl:SetAllPoints()
+            b:SetScript("OnClick", function() ui.design = d; Panel:Refresh() end)
+            ui.designBtns[d] = b
+        end
+        local l3 = txt(v, 16, "serif", CREAM); at(l3, v, 32, 312); l3:SetText("Note (up to " .. LN.NOTE_MAX .. " characters)")
+        ui.note = UI:CreateInput(v, 470, 28, { max = LN.NOTE_MAX, placeholder = "Happy New Year, Outlaw!" }); at(ui.note, v, 32, 336)
+        ui.send = UI:CreateButton(v, "Send Envelope", 200, 34); at(ui.send, v, 32, 382)
+        primary(ui.send)
+        ui.sendMsg = txt(v, 15, "italic", DIM); ui.sendMsg:SetWidth(470); at(ui.sendMsg, v, 32, 426)
+        ui.sentList = txt(v, 14, "serif", DIM); ui.sentList:SetWidth(470); ui.sentList:SetWordWrap(true); at(ui.sentList, v, 32, 470)
+        ui.send:SetScript("OnClick", function()
+            local ok, why = LN:SendEnvelope(ui.to:GetText() or "", ui.design, ui.note:GetText() or "")
+            if ok then
+                ui.sendMsg:SetText("|cff73d973Sent to " .. why .. ". It waits for them, sealed.|r")
+                ui.to:SetText(""); ui.note:SetText(""); ui.to:ClearFocus(); ui.note:ClearFocus()
+            else
+                ui.sendMsg:SetText("|cffff6650" .. tostring(why) .. "|r")
+            end
+            Panel:Refresh()
+        end)
+
+        local div = fill(v, 0.98, 0.78, 0.30, 0.35, "ARTWORK"); div:SetSize(2, 500); at(div, v, 560, 26)
+        local t2 = txt(v, 26, "serifBold", GOLD); at(t2, v, 590, 26); t2:SetText("Envelopes for You")
+        ui.inboxCount = txt(v, 16, "serif", DIM); at(ui.inboxCount, v, 592, 62)
+        local sf, child = UI:CreateScrollFrame(v)
+        sf:SetSize(660, 450); at(sf, v, 590, 92)
+        child:SetSize(640, 10)
+        ui.inSF, ui.inChild, ui.inRows = sf, child, {}
+        ui.inEmpty = txt(v, 16, "italic", DIM); ui.inEmpty:SetWidth(620); at(ui.inEmpty, v, 594, 100)
+    end
+
+    -- Lantern Wishes --------------------------------------------------
+    do
+        local v = view("lanterns")
+        ui.lnBig = tex(v, "lantern", 230, 230, 30, 30)
+        ui.lnTitle = txt(v, 26, "serifBold", GOLD); at(ui.lnTitle, v, 280, 26)
+        ui.lnDesc = txt(v, 16, "serif", CREAM); ui.lnDesc:SetWidth(940); ui.lnDesc:SetWordWrap(true); at(ui.lnDesc, v, 282, 64)
+        ui.wish = UI:CreateInput(v, 720, 30, { max = LN.WISH_MAX, placeholder = "Write one wish for the new year" }); at(ui.wish, v, 282, 128)
+        ui.wishSave = UI:CreateButton(v, "Light Lantern", 180, 32); at(ui.wishSave, v, 1016, 127)
+        primary(ui.wishSave)
+        ui.wishMsg = txt(v, 15, "italic", DIM); ui.wishMsg:SetWidth(900); at(ui.wishMsg, v, 282, 170)
+        ui.myWish = txt(v, 18, "italic", CREAM); ui.myWish:SetWidth(920); ui.myWish:SetWordWrap(true); at(ui.myWish, v, 282, 200)
+        ui.wishSave:SetScript("OnClick", function()
+            local ok, why = LN:SetWish(ui.wish:GetText() or "")
+            if ok then ui.wishMsg:SetText("|cff73d973Your lantern is lit. It rises with all the others on Feb 20.|r"); ui.wish:SetText(""); ui.wish:ClearFocus()
+            else ui.wishMsg:SetText("|cffff6650" .. tostring(why) .. "|r") end
+            Panel:Refresh()
+        end)
+        -- the waiting lanterns (before) or the sky (after)
+        ui.ground = {}
+        for i = 1, 24 do
+            local t = v:CreateTexture(nil, "ARTWORK"); t:SetTexture(MEDIA .. "lantern_dark"); t:SetSize(80, 80)
+            at(t, v, 30 + ((i - 1) % 12) * 100, 300 + math.floor((i - 1) / 12) * 100)
+            ui.ground[i] = t
+        end
+        local sf, child = UI:CreateScrollFrame(v)
+        sf:SetSize(1230, 300); at(sf, v, 24, 250)
+        child:SetSize(1210, 10)
+        ui.skySF, ui.skyChild, ui.skyCards = sf, child, {}
+    end
+
+    -- Elder Passport --------------------------------------------------
+    do
+        local v = view("passport")
+        local t = txt(v, 26, "serifBold", GOLD); at(t, v, 30, 26); t:SetText("Elder Passport")
+        local d = txt(v, 16, "serif", CREAM); d:SetWidth(1200); d:SetWordWrap(true); at(d, v, 32, 64)
+        d:SetText("Speak to the Lunar Festival elders in the game. Your passport stamps itself when you talk to one. "
+            .. LN.ELDERS_GOAL .. " elders earn the Elder's Passport, " .. LN.ELDERS_JADE .. " earn the Jade Elder Seal.")
+        ui.ppTrack = fill(v, 0, 0, 0, 0.5, "ARTWORK"); ui.ppTrack:SetSize(1200, 18); at(ui.ppTrack, v, 32, 104)
+        ui.ppFill = fill(v, 0.85, 0.20, 0.12, 1, "ARTWORK", 1); ui.ppFill:SetHeight(18); at(ui.ppFill, v, 32, 104)
+        ui.ppMark = fill(v, 0.98, 0.78, 0.30, 1, "ARTWORK", 2); ui.ppMark:SetSize(3, 26)
+        at(ui.ppMark, v, 32 + math.floor(1200 * LN.ELDERS_GOAL / LN.ELDERS_JADE), 100)
+        ui.ppText = txt(v, 16, "serif", CREAM); at(ui.ppText, v, 32, 130)
+        ui.stamps = {}
+        for i = 1, LN.ELDERS_JADE do
+            local col, row = (i - 1) % 10, math.floor((i - 1) / 10)
+            local x, y = 32 + col * 121, 166 + row * 180
+            local s = v:CreateTexture(nil, "ARTWORK"); s:SetSize(96, 96); at(s, v, x + 10, y)
+            local n = txt(v, 13, "serif", CREAM, "CENTER"); n:SetWidth(116); n:SetWordWrap(true); at(n, v, x - 2, y + 100)
+            local num = txt(v, 22, "serifBold", DIM, "CENTER"); num:SetWidth(96); at(num, v, x + 10, y + 36)
+            ui.stamps[i] = { tex = s, name = n, num = num }
+        end
+        ui.ppMore = txt(v, 15, "italic", DIM); at(ui.ppMore, v, 32, 528)
+    end
+
+    -- Zodiac Fortune --------------------------------------------------
+    do
+        local v = view("fortune")
+        tex(v, "goat", 250, 250, 40, 30)
+        ui.draw = UI:CreateButton(v, "Draw Today's Fortune", 250, 38); at(ui.draw, v, 40, 296)
+        primary(ui.draw)
+        ui.draw:SetScript("OnClick", function() LN:DrawFortune(); Panel:Refresh() end)
+        ui.fdText = txt(v, 16, "serif", CREAM, "CENTER"); ui.fdText:SetWidth(290); at(ui.fdText, v, 20, 346)
+        ui.pips = {}
+        for i = 1, LN.DAYS do
+            local p = fill(v, 0.3, 0.3, 0.3, 1, "ARTWORK"); p:SetSize(14, 14)
+            at(p, v, 40 + ((i - 1) % 8) * 31, 378 + math.floor((i - 1) / 8) * 24)
+            ui.pips[i] = p
+        end
+        ui.fdHint = txt(v, 14, "italic", DIM, "CENTER"); ui.fdHint:SetWidth(290); ui.fdHint:SetWordWrap(true); at(ui.fdHint, v, 20, 434)
+        ui.fdHint:SetText("Fortunes on " .. LN.FORTUNE_GOAL .. " days earn the Golden Goat. One fortune a day, new at midnight Eastern.")
+
+        local div = fill(v, 0.98, 0.78, 0.30, 0.35, "ARTWORK"); div:SetSize(2, 500); at(div, v, 330, 26)
+        ui.fTitle = txt(v, 26, "serifBold", GOLD); at(ui.fTitle, v, 360, 26)
+        ui.fText = txt(v, 26, "italic", CREAM); ui.fText:SetWidth(870); ui.fText:SetWordWrap(true); at(ui.fText, v, 360, 80)
+        ui.fLucky = txt(v, 18, "serif", GOLD); ui.fLucky:SetWidth(870); at(ui.fLucky, v, 360, 200)
+        local pt = txt(v, 18, "serifBold", DIM); at(pt, v, 360, 260); pt:SetText("Earlier fortunes")
+        ui.fPast = txt(v, 15, "serif", DIM); ui.fPast:SetWidth(870); ui.fPast:SetWordWrap(true); ui.fPast:SetSpacing(6); at(ui.fPast, v, 360, 290)
+    end
+
+    LN:Listen(function() if ui.c:IsVisible() then Panel:Refresh() end end)
+    c:SetScript("OnShow", function() Panel:Refresh() end)
+    if C_Timer and C_Timer.NewTicker then
+        C_Timer.NewTicker(30, function() if ui.c:IsVisible() then pcall(Panel.Refresh, Panel) end end)
+    end
+    Panel:Refresh()
+    return c
+end
+
+----------------------------------------------------------------------
+-- Painting
+----------------------------------------------------------------------
+local function setActive(btn, on)
+    if not btn then return end
+    btn.mark:SetShown(on)
+    local col = on and GOLD or CREAM
+    btn.label:SetTextColor(col[1], col[2], col[3])
+    btn.baseLabelColor = { col[1], col[2], col[3] }
+end
+
+function Panel:Refresh()
+    local ui = self.ui
+    if not ui or not ui.c then return end
+    local now = LN:Now()
+    local preview = LN.demo ~= nil
+    local mayPv = LN:MayPreview()
+    for _, b in ipairs(ui.pv) do b:SetShown(mayPv and not preview) end
+    ui.pvBar:SetShown(preview)
+
+    -- header clock
+    if now < LN.SHOW_FROM then ui.clock:SetText("Starts in " .. countdown(LN.SHOW_FROM - now) .. ".")
+    elseif now < LN.RELEASE_AT then
+        ui.clock:SetText(string.format("Day %d of %d  \194\183  The lanterns rise in %s.", LN:Day() or 1, LN.DAYS, countdown(LN.RELEASE_AT - now)))
+    elseif now < LN.SHOW_UNTIL then ui.clock:SetText("The lanterns have risen!  \194\183  The festival ends in " .. countdown(LN.SHOW_UNTIL - now) .. ".")
+    else ui.clock:SetText("The festival is over. Your keepsakes stay in your Collection.") end
+
+    -- goals
+    local g = LN:Goals()
+    local function goal(id, done, text)
+        local x = ui.goals[id]
+        x.val:SetText(text)
+        x.val:SetTextColor(done and GREEN[1] or CREAM[1], done and GREEN[2] or CREAM[2], done and GREEN[3] or CREAM[3])
+        x.edge:SetVertexColor(done and 0.45 or 0.98, done and 0.85 or 0.78, done and 0.45 or 0.30, done and 1 or 0.4)
+    end
+    goal("env", g.env ~= nil, g.env and "Sent" or "0 / 1")
+    goal("wish", g.wish ~= nil, g.wish and "Written" or "0 / 1")
+    goal("elders", g.e8 ~= nil, string.format("%d / %d", math.min(g.el, LN.ELDERS_GOAL), LN.ELDERS_GOAL))
+    goal("fortune", g.f7 ~= nil, string.format("%d / %d", math.min(g.fd, LN.FORTUNE_GOAL), LN.FORTUNE_GOAL))
+    ui.fcIcon:SetDesaturated(not g.all)
+    ui.fcIcon:SetAlpha(g.all and 1 or 0.55)
+    ui.fcText:SetText(g.all and "|cff73d973Earned!|r" or "Firecracker")
+
+    -- view buttons
+    local sealed = LN:SealedCount()
+    ui.tabs.envelopes.label:SetText(sealed > 0 and string.format("Red Envelopes (%d)", sealed) or "Red Envelopes")
+    for id, b in pairs(ui.tabs) do setActive(b, id == ui.view) end
+    for id, f in pairs(ui.views) do f:SetShown(id == ui.view) end
+
+    local paint = self["Paint_" .. ui.view]
+    if paint then pcall(paint, self, ui, now) end
+end
+
+function Panel:Paint_envelopes(ui)
+    local running = LN:Running()
+    local n = LN:SentCount()
+    ui.sentCount:SetText(string.format("Sent %d of %d. One envelope per guildmate.", n, LN.MAX_SENT))
+    for d, b in pairs(ui.designBtns) do b.sel:SetShown(d == ui.design) end
+    local can = running and n < LN.MAX_SENT
+    ui.send:SetEnabled(can)
+    if not running then ui.sendMsg:SetText("The festival isn't running.")
+    elseif n >= LN.MAX_SENT then ui.sendMsg:SetText("You've sent all " .. LN.MAX_SENT .. " envelopes. Generous!") end
+    local names = {}
+    for _, e in pairs(LN:Sent()) do names[#names + 1] = tostring(e.tn or "?") end
+    table.sort(names)
+    ui.sentList:SetText(#names > 0 and ("Sent to: " .. table.concat(names, ", ")) or "")
+
+    local list = LN:Inbox()
+    local sealed = 0
+    for _, e in ipairs(list) do if not e.opened then sealed = sealed + 1 end end
+    ui.inboxCount:SetText(#list == 0 and "" or string.format("%d envelope%s, %d sealed.", #list, #list == 1 and "" or "s", sealed))
+    ui.inEmpty:SetText(#list == 0 and "No envelopes yet. When a guildmate sends you one, it waits here, sealed." or "")
+    local UI = GuildOS.UI
+    local ROW = 96
+    for i, e in ipairs(list) do
+        local r = ui.inRows[i]
+        if not r then
+            r = CreateFrame("Frame", nil, ui.inChild); r:SetSize(630, ROW - 6)
+            r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
+            local bg = fill(r, 0, 0, 0, 0.3); bg:SetAllPoints()
+            r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(80, 80); r.icon:SetPoint("LEFT", 4, 0)
+            r.from = txt(r, 18, "serifBold", CREAM); r.from:SetPoint("TOPLEFT", 96, -10); r.from:SetWidth(380)
+            r.body = txt(r, 16, "italic", CREAM); r.body:SetPoint("TOPLEFT", 96, -36); r.body:SetWidth(520); r.body:SetWordWrap(true)
+            r.coins = txt(r, 15, "serif", GOLD, "RIGHT"); r.coins:SetPoint("TOPRIGHT", -10, -12); r.coins:SetWidth(160)
+            r.open = UI:CreateButton(r, "Open", 110, 30); r.open:SetPoint("RIGHT", -12, -10)
+            primary(r.open, 16)
+            ui.inRows[i] = r
+        end
+        r.icon:SetTexture(MEDIA .. "env_" .. (LN.DESIGN_SET[e.d] and e.d or "goat"))
+        r.from:SetText("From |cff" .. classHex(e.cls) .. tostring(e.name) .. "|r")
+        if e.opened then
+            r.icon:SetDesaturated(false)
+            r.body:SetText(e.n ~= "" and ("\"" .. e.n .. "\"") or "(no note)")
+            r.coins:SetText(string.format("+%d lucky coins", e.coins))
+            r.open:Hide()
+        else
+            r.body:SetText("|cffb9ab8eSealed. Open it when you're ready.|r")
+            r.coins:SetText("")
+            r.open:Show()
+            local from = e.from
+            r.open:SetScript("OnClick", function() LN:OpenEnvelope(from); Panel:Refresh() end)
+        end
+        r:Show()
+    end
+    for i = #list + 1, #ui.inRows do ui.inRows[i]:Hide() end
+    ui.inChild:SetHeight(math.max(10, #list * ROW))
+end
+
+function Panel:Paint_lanterns(ui, now)
+    local released = LN:Released()
+    local lanterns = LN:Lanterns()
+    local mine = LN:MyWish()
+    ui.lnBig:SetTexture(MEDIA .. (released and "lantern" or (mine and "lantern" or "lantern_dark")))
+    local open = LN:Running() and not released
+    ui.wish:SetShown(open); ui.wishSave:SetShown(open)
+    if released then
+        ui.lnTitle:SetText("The Lanterns Have Risen")
+        ui.lnDesc:SetText(string.format("%d lantern%s rose over the guild on Feb 20. Every wish is below.", #lanterns, #lanterns == 1 and "" or "s"))
+        ui.wishMsg:SetText("")
+        ui.myWish:SetText(mine and ("Your wish: \"" .. mine.w .. "\"") or "")
+    else
+        ui.lnTitle:SetText("Lantern Wishes")
+        ui.lnDesc:SetText(string.format("Write one wish for the new year. Every lantern waits on the ground until Saturday, Feb 20, when they all rise together and the guild can read them. %d lantern%s waiting.",
+            #lanterns, #lanterns == 1 and " is" or "s are"))
+        ui.myWish:SetText(mine and ("Your lantern: \"" .. mine.w .. "\"  |cffb9ab8e(you can change it until Feb 20)|r") or "")
+        ui.wishSave.label:SetText(mine and "Change Wish" or "Light Lantern")
+    end
+    -- ground lanterns before, the sky after
+    for i, t in ipairs(ui.ground) do t:SetShown(not released and i <= #lanterns) end
+    ui.skySF:SetShown(released)
+    if released then
+        local CARD_W, CARD_H = 400, 96
+        for i, l in ipairs(lanterns) do
+            local cd = ui.skyCards[i]
+            if not cd then
+                cd = CreateFrame("Frame", nil, ui.skyChild); cd:SetSize(CARD_W - 10, CARD_H - 8)
+                local bg = fill(cd, 0.25, 0.03, 0.02, 0.55); bg:SetAllPoints()
+                cd.icon = cd:CreateTexture(nil, "ARTWORK"); cd.icon:SetTexture(MEDIA .. "lantern"); cd.icon:SetSize(70, 70); cd.icon:SetPoint("LEFT", 4, 0)
+                cd.name = txt(cd, 16, "serifBold", CREAM); cd.name:SetPoint("TOPLEFT", 78, -8); cd.name:SetWidth(300)
+                cd.wish = txt(cd, 14, "italic", CREAM); cd.wish:SetPoint("TOPLEFT", 78, -30); cd.wish:SetWidth(300); cd.wish:SetWordWrap(true)
+                ui.skyCards[i] = cd
+            end
+            cd:ClearAllPoints()
+            cd:SetPoint("TOPLEFT", ((i - 1) % 3) * CARD_W, -math.floor((i - 1) / 3) * CARD_H)
+            cd.name:SetText("|cff" .. classHex(l.c) .. tostring(l.n) .. "|r")
+            cd.wish:SetText("\"" .. tostring(l.w) .. "\"")
+            cd:Show()
+        end
+        for i = #lanterns + 1, #ui.skyCards do ui.skyCards[i]:Hide() end
+        ui.skyChild:SetHeight(math.max(10, math.ceil(#lanterns / 3) * CARD_H))
+    end
+end
+
+function Panel:Paint_passport(ui)
+    local list = LN:ElderList()
+    local n = #list
+    ui.ppFill:SetWidth(math.max(1, math.floor(1200 * math.min(n, LN.ELDERS_JADE) / LN.ELDERS_JADE)))
+    local msg = string.format("%d elder%s visited.", n, n == 1 and "" or "s")
+    if n >= LN.ELDERS_JADE then msg = msg .. "  |cff73d973Elder's Passport and Jade Elder Seal earned!|r"
+    elseif n >= LN.ELDERS_GOAL then msg = msg .. string.format("  |cff73d973Elder's Passport earned!|r  %d more for the Jade Elder Seal.", LN.ELDERS_JADE - n)
+    else msg = msg .. string.format("  %d more for the Elder's Passport.", LN.ELDERS_GOAL - n) end
+    ui.ppText:SetText(msg)
+    for i, s in ipairs(ui.stamps) do
+        local e = list[i]
+        if e then
+            s.tex:SetTexture(MEDIA .. "stamp"); s.name:SetText(e.name:gsub("^Elder ", "")); s.num:SetText("")
+        else
+            s.tex:SetTexture(MEDIA .. "stamp_empty"); s.name:SetText(""); s.num:SetText(tostring(i))
+        end
+    end
+    ui.ppMore:SetText(n > LN.ELDERS_JADE and string.format("And %d more: %s.", n - LN.ELDERS_JADE, (function()
+        local more = {}
+        for i = LN.ELDERS_JADE + 1, n do more[#more + 1] = list[i].name end
+        return table.concat(more, ", ")
+    end)()) or "")
+end
+
+function Panel:Paint_fortune(ui)
+    local day = LN:Day()
+    local m = LN:Mine()
+    local drawn = LN:TodayDrawn()
+    ui.draw:SetEnabled(day ~= nil and not drawn)
+    ui.draw.label:SetText(drawn and "Come Back Tomorrow" or "Draw Today's Fortune")
+    local n = LN:FortuneDays()
+    ui.fdText:SetText(string.format("Fortunes drawn on %d of %d days", n, LN.DAYS))
+    for i, p in ipairs(ui.pips) do
+        if m.fortunes[i] then p:SetVertexColor(0.90, 0.22, 0.14, 1)
+        elseif day == i then p:SetVertexColor(0.98, 0.78, 0.30, 0.9)
+        elseif day and i < day then p:SetVertexColor(0.25, 0.22, 0.20, 1)
+        else p:SetVertexColor(0.45, 0.42, 0.38, 0.6) end
+    end
+    if day and drawn then
+        local f = LN:FortuneOf(LN.Me(), day)
+        ui.fTitle:SetText("Your Fortune for Day " .. day)
+        ui.fText:SetText("\"" .. f.text .. "\"")
+        ui.fLucky:SetText(string.format("Lucky number %d  \194\183  Lucky color %s  \194\183  Lucky place %s", f.number, f.color, f.place))
+    elseif day then
+        ui.fTitle:SetText("Day " .. day .. " of the Year of the Goat")
+        ui.fText:SetText("Your fortune for today is still sealed. Draw it when you're ready.")
+        ui.fLucky:SetText("")
+    else
+        ui.fTitle:SetText("Zodiac Fortune")
+        ui.fText:SetText("Fortunes are drawn during the festival, Feb 6 to Feb 20.")
+        ui.fLucky:SetText("")
+    end
+    local past = {}
+    for d = (day or (LN.DAYS + 1)) - 1, 1, -1 do
+        if m.fortunes[d] and #past < 4 then
+            local f = LN:FortuneOf(LN.Me(), d)
+            past[#past + 1] = string.format("|cffd9c08aDay %d:|r %s", d, f.text)
+        end
+    end
+    ui.fPast:SetText(#past > 0 and table.concat(past, "\n") or "None yet.")
+end

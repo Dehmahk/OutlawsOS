@@ -342,6 +342,8 @@ local MODULE_START = {
     { "Calendar" },
     -- Winter Veil Secret Santa (1.51.55): every member holds the event and passes it on.
     { "WinterVeil" },
+    -- Lunar New Year (2027): envelopes, lantern wishes, the elder passport and fortunes.
+    { "LunarNewYear" },
     -- What OutlawBot and the Companion read (1.51.61): written at /reload and logout.
     { "OutlawExport" },
     { "Milestones" },

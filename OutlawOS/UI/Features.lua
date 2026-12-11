@@ -174,6 +174,13 @@ UI:RegisterFeature({
     build = function(c) return GuildOS.Newsroom:BuildTab(c) end,
 })
 
+-- Lunar New Year (2027): Feb 6 to Feb 20, or the Guild Master's preview.
+UI:RegisterFeature({
+    id = "lunar", label = "Lunar New Year", order = 6,
+    condition = function() return GuildOS.LunarNewYear ~= nil and GuildOS.LunarNewYear:Visible() end,
+    build = function(c) return GuildOS.LunarNewYearPanel:Build(c) end,
+})
+
 -- Winter Veil Secret Santa (1.51.55): from Dec 1 to mid-January, or the test build's preview.
 UI:RegisterFeature({
     id = "winterveil", label = "Winter Veil", order = 7,

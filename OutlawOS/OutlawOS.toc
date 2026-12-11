@@ -135,6 +135,7 @@ Modules\CallToArms.lua
 Modules\Polls.lua
 Modules\Calendar.lua
 Modules\WinterVeil.lua
+Modules\LunarNewYear.lua
 Modules\OutlawExport.lua
 Modules\RaidSignup.lua
 Modules\AllianceRaids.lua
@@ -205,6 +206,7 @@ UI\EKO.lua
 Modules\Mentorship.lua
 UI\MentorshipPanel.lua
 UI\WinterVeilPanel.lua
+UI\LunarNewYearPanel.lua
 Modules\Keepsakes.lua
 UI\KeepsakesPanel.lua
 Modules\Newsroom.lua

@@ -62,7 +62,18 @@ K.CATALOG = {
     { id = "cornucopia", name = "Pilgrim's Bounty Cornucopia", cat = "seasonal", rarity = "uncommon", icon = "ks_cornucopia", src = "Pilgrim's Bounty", give = true,
       flavor = "Overflowing, as a guild table should be.", how = "Come to the guild's Pilgrim's Bounty feast. An officer hands these out." },
     { id = "firecracker", name = "Lunar Festival Firecracker", cat = "seasonal", rarity = "uncommon", icon = "ks_firecracker", src = "Lunar Festival", give = true,
-      flavor = "Lit for the elders. Stand back.", how = "Join the guild's Lunar Festival night. An officer hands these out." },
+      flavor = "Lit for the elders. Stand back.", how = "Finish all four Lunar New Year goals (Feb 6 to 20), or join the guild's Lunar Festival night." },
+    -- Lunar New Year 2027 (Modules/LunarNewYear.lua)
+    { id = "hongbao", name = "Red Envelope", cat = "seasonal", rarity = "uncommon", icon = "ks_hongbao", src = "Lunar New Year",
+      flavor = "Lucky coins inside. Luckier friends outside.", how = "Send a red envelope to a guildmate during Lunar New Year." },
+    { id = "skylantern", name = "Sky Lantern", cat = "seasonal", rarity = "rare", icon = "ks_skylantern", src = "Lunar New Year",
+      flavor = "It carried one wish up with all the others.", how = "Write a lantern wish during Lunar New Year." },
+    { id = "passport", name = "Elder's Passport", cat = "seasonal", rarity = "rare", icon = "ks_passport", src = "Lunar New Year",
+      flavor = "Eight elders, eight stamps, a lot of walking.", how = "Speak to 8 Lunar Festival elders during Lunar New Year." },
+    { id = "jadeseal", name = "Jade Elder Seal", cat = "seasonal", rarity = "epic", icon = "ks_jadeseal", src = "Lunar New Year",
+      flavor = "The elders only hand this to the truly well-traveled.", how = "Speak to 20 Lunar Festival elders during Lunar New Year." },
+    { id = "goldgoat", name = "Golden Goat", cat = "seasonal", rarity = "epic", icon = "ks_goldgoat", src = "Lunar New Year",
+      flavor = "Stubborn, lucky, and always climbing.", how = "Draw your zodiac fortune on 7 days of Lunar New Year." },
     { id = "locket", name = "Love Is in the Air Locket", cat = "seasonal", rarity = "rare", icon = "ks_locket", src = "Love Is in the Air", give = true,
       flavor = "One rose petal, kept all year.", how = "Join the guild's Love Is in the Air event. An officer hands these out." },
     { id = "flameshard", name = "Midsummer Flame Shard", cat = "seasonal", rarity = "uncommon", icon = "ks_flameshard", src = "Midsummer", give = true,
@@ -168,6 +179,21 @@ AUTO[#AUTO + 1] = function(fam, out)   -- Winter Veil: an opened globe, and a wr
                 take(out, "globe", tonumber(c.at), { from = c.from, note = c.note, rarity = (c.rarity == "common" and "rare") or c.rarity or "epic",
                     label = "Winter Veil Snow Globe (" .. tostring(c.year or "") .. ")" })
             end
+        end
+    end
+end
+AUTO[#AUTO + 1] = function(fam, out)   -- Lunar New Year: envelopes, a wish, the passport, fortunes, and all four
+    local LN = GuildOS.LunarNewYear
+    if not LN or not LN.Goals then return end
+    for k in pairs(fam.shorts) do
+        local okG, g = pcall(LN.Goals, LN, k)
+        if okG and type(g) == "table" then
+            if g.env then take(out, "hongbao", g.env) end
+            if g.wish then take(out, "skylantern", g.wish) end
+            if g.e8 then take(out, "passport", g.e8) end
+            if g.e20 then take(out, "jadeseal", g.e20) end
+            if g.f7 then take(out, "goldgoat", g.f7) end
+            if g.all then take(out, "firecracker", g.all, { label = "Lunar Festival Firecracker (" .. tostring(LN.YEAR) .. ")" }) end
         end
     end
 end
