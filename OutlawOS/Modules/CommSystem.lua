@@ -245,21 +245,25 @@ end
 ----------------------------------------------------------------------
 -- Limits on what can arrive (a whisper can come from anyone)
 ----------------------------------------------------------------------
-CommSystem.MAX_PARTS         = 64          -- parts in one message, over GUILD
-CommSystem.MAX_PARTS_WHISPER = 24          -- ... and over a whisper
-CommSystem.MAX_OPEN          = 3           -- messages one sender can have half-received
-CommSystem.MAX_ENCODED       = 64 * 255    -- bytes of parts held for one message
-CommSystem.MAX_INFLATE       = 2 * 1024 * 1024   -- bytes a GUILD message may expand to
-CommSystem.MAX_INFLATE_WHISPER = 512 * 1024      -- ... and a whisper
+-- Only a guildmate can send on GUILD, so its limits are wide: real syncs (trials, professions, the guild
+-- bank, alliance data) run to hundreds of parts, and a client sends several at once at login. A whisper can
+-- come from anyone, so it is held tight.
+CommSystem.MAX_PARTS         = 4096        -- parts in one message, over GUILD
+CommSystem.MAX_PARTS_WHISPER = 256         -- ... and over a whisper
+CommSystem.MAX_OPEN          = 64          -- messages one sender can have half-received, over GUILD
+CommSystem.MAX_OPEN_WHISPER  = 4           -- ... and over a whisper
+CommSystem.MAX_INFLATE       = 16 * 1024 * 1024  -- bytes a GUILD message may expand to
+CommSystem.MAX_INFLATE_WHISPER = 2 * 1024 * 1024 -- ... and a whisper
 CommSystem.openBySender      = CommSystem.openBySender or {}
 
 function CommSystem:_MaxInflate(channel)
     return (channel == "GUILD") and self.MAX_INFLATE or self.MAX_INFLATE_WHISPER
 end
 
-function CommSystem:_ReleaseOpen(sender)
-    local n = (self.openBySender[sender] or 0) - 1
-    self.openBySender[sender] = n > 0 and n or nil
+function CommSystem:_ReleaseOpen(slot)
+    if not slot then return end
+    local n = (self.openBySender[slot] or 0) - 1
+    self.openBySender[slot] = n > 0 and n or nil
 end
 
 ----------------------------------------------------------------------
@@ -292,22 +296,24 @@ function CommSystem:OnMessageReceived(msg, channel, sender)
         -- A message is at most MAX_PARTS parts and a part is one of them. A whisper, which anyone can send,
         -- gets fewer, and each sender has one message open per kind of channel, so a stranger can
         -- not fill the table (the 30s timeout frees each).
-        local maxParts = (channel == "GUILD") and self.MAX_PARTS or self.MAX_PARTS_WHISPER
+        local guild = (channel == "GUILD")
+        local maxParts = guild and self.MAX_PARTS or self.MAX_PARTS_WHISPER
         if not idx or not total or total < 1 or total > maxParts or idx < 1 or idx > total then return end
 
         local key = sender .. ":" .. msgId
         if not self.pendingMessages[key] then
-            local open = self.openBySender[sender] or 0
-            if open >= self.MAX_OPEN then return end
-            self.openBySender[sender] = open + 1
-            local started = { chunks = {}, total = total, received = 0, bytes = 0, sender = sender }
+            local slot = sender .. (guild and "|g" or "|w")
+            local open = self.openBySender[slot] or 0
+            if open >= (guild and self.MAX_OPEN or self.MAX_OPEN_WHISPER) then return end
+            self.openBySender[slot] = open + 1
+            local started = { chunks = {}, total = total, received = 0, bytes = 0, slot = slot }
             self.pendingMessages[key] = started
             -- Timeout: clean up after 30s. Still waiting then, a chunk was lost: counted, not
             -- silent (issue #312). A finished message has left the table already.
             C_Timer.After(30, function()
                 if self.pendingMessages[key] == started then
                     self.pendingMessages[key] = nil
-                    self:_ReleaseOpen(sender)
+                    self:_ReleaseOpen(started.slot)
                     self:_CountPayload(sender, "dropped", "chunks")
                 end
             end)
@@ -317,9 +323,9 @@ function CommSystem:OnMessageReceived(msg, channel, sender)
         if pending.total ~= total then return end   -- a part that disagrees about the size is not part of it
         if not pending.chunks[idx] then
             pending.bytes = pending.bytes + #chunkData
-            if pending.bytes > self.MAX_ENCODED then
+            if pending.bytes > pending.total * 255 then   -- a part is at most one addon message
                 self.pendingMessages[key] = nil
-                self:_ReleaseOpen(sender)
+                self:_ReleaseOpen(pending.slot)
                 self:_CountPayload(sender, "dropped", "size")
                 return
             end
@@ -338,7 +344,7 @@ function CommSystem:OnMessageReceived(msg, channel, sender)
         end
         encoded = table.concat(parts)
         self.pendingMessages[key] = nil
-        self:_ReleaseOpen(sender)
+        self:_ReleaseOpen(pending.slot)
     else
         -- Legacy (untagged) message — treat as single
         encoded = msg
