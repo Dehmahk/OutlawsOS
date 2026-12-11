@@ -2136,6 +2136,7 @@ function GuildOS:CreateDashboardPanel(panel)
         local body = card.body
         clearBody(body)
         local nv, nn = GuildOS.EKO:NewerRelease()
+        if GuildOS.EKO.IsGMAccount and GuildOS.EKO.IsGMAccount() then nv, nn = nil, nil end   -- the Guild Master hands out updates
         local mine = GuildOS.EKO.PATCH_VERSION or "?"
         local art = GuildOS.Art and GuildOS.Art.Active()
         if art then

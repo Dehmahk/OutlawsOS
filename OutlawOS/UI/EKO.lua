@@ -419,7 +419,7 @@ end
 local MATRIARCH_LINE = "The Matriarch has arrived."
 -- TESTING switch: true keeps the Guild Master's login from being sent to the guild, so nobody sees the banner while
 -- the addon is being tested. Her own client still shows it. Ship false (the login goes out to the guild).
-EKO.QUIET_MATRIARCH = false
+EKO.QUIET_MATRIARCH = true   -- off at the Guild Master's request: no login announcement, banner or fanfare
 -- The Guild Master's client picks one of these at random and sends it with the news, so everybody sees the same line.
 EKO.MATRIARCH_LINES = {
     "The Matriarch has arrived.",
@@ -508,6 +508,7 @@ bannerEv:SetScript("OnEvent", function(_, _, isLogin)
                 GuildOS.SyncService:Publish("matriarch", "arrived", { by = UnitName("player"), line = line }, { priority = "NORMAL" })
             end
             if not EKO.themeOn or (db and db.noBanner) or inDungeonOrRaid() then return end
+            if isMatriarch and EKO.QUIET_MATRIARCH then return end   -- her own banner and fanfare too
             EKO:ShowBanner(isMatriarch and line or nil)
             if isMatriarch then EKO:Entrance(false) end
         end)
@@ -12241,10 +12242,17 @@ GuildOS.Dialogs["EKO_OUTDATED"] = {
 local outdatedShownFor
 -- Not in combat, a dungeon or a raid: the pop-up waits until the player is out of them.
 local function outdatedQuiet() return InCombatLockdown() or IsInInstance() end
+-- The Guild Master or one of her alts (the GM Alt rank): the update notices are not for them.
+function EKO.IsGMAccount()
+    if GuildOS.Compat and GuildOS.Compat.IsGuildLeader and GuildOS.Compat.IsGuildLeader() then return true end
+    local _, rank = GetGuildInfo("player")
+    return rank == "GM Alt" or rank == "Guild Master"
+end
+
 function EKO:CheckOutdated()
     if not GuildOS:InEKO() then return end
     -- The Guild Master hands out the updates, so a newer version heard from a tester is not news to her.
-    if GuildOS.Compat and GuildOS.Compat.IsGuildLeader and GuildOS.Compat.IsGuildLeader() then self.outdatedPending = nil; return end
+    if EKO.IsGMAccount() then self.outdatedPending = nil; return end
     local v = self:NewerRelease()
     if not v or outdatedShownFor == v then return end
     if outdatedQuiet() then self.outdatedPending = true; return end
