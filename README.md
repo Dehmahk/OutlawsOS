@@ -1,12 +1,18 @@
 # OutlawsOS
 
+> ## READ-ONLY SOURCE. NO MODIFICATIONS ALLOWED.
+>
+> The OutlawOS source code is published here **so it can be read, and nothing more**. You may install it **unmodified** to play World of Warcraft. You may **not** modify it, publish a changed copy (including a fork), redistribute it or republish it without **written permission from Victoria**. Permission can be given or withdrawn at any time.
+>
+> Only the original GuildOS code, by danielcosta42, keeps its MIT License. Everything made for Eastern Kingdoms Outlaws (the Outlaw features, text, artwork and the OutlawOS name) is **all rights reserved**. See [`OutlawOS/LICENSE.txt`](OutlawOS/LICENSE.txt).
+
 **OutlawOS** is the Eastern Kingdoms Outlaws edition of GuildOS, a guild manager addon for **World of Warcraft: Forever** and Retail. It runs the whole guild from inside the game: roster, raids, loot, recruitment, mentorship, professions, alliances, events and more.
 
 - **Current version:** 1.52.16 (see [`OutlawOS/CHANGELOG.md`](OutlawOS/CHANGELOG.md))
 - **Game versions:** TOC interface 20506, 16001 and 120105
 - **Slash commands:** `/outlawos`, `/outlawsos`, `/gos`, `/guildos`
 
-It's a fork of [GuildOS](https://github.com/danielcosta42/GuildOS) by Chehul (danielcosta42), released under the MIT License. The original copyright notice is kept in [`OutlawOS/LICENSE.txt`](OutlawOS/LICENSE.txt).
+It's a fork of [GuildOS](https://github.com/danielcosta42/GuildOS) by Chehul (danielcosta42). The original GuildOS code stays under the MIT License, with its copyright notice kept in [`OutlawOS/LICENSE.txt`](OutlawOS/LICENSE.txt). The Outlaw changes and additions are not MIT: they are all rights reserved, as the notice at the top says.
 
 ---
 
