@@ -850,6 +850,7 @@ function A:Toast(icon, title, line, sfx, onClick)
     local f = self.toast
     if not f then
         f = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+        f:Hide()
         f:SetSize(500, 78); f:SetPoint("TOP", UIParent, "TOP", 0, -120); f:SetFrameStrata("DIALOG")
         f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
         f:SetBackdropColor(0.04, 0.06, 0.11, 0.95); f:SetBackdropBorderColor(0.85, 0.66, 0.30, 1)
