@@ -1,0 +1,13 @@
+# Changes to these need Victoria's review before they can merge (turn on "Require review from Code Owners"
+# in the branch rule for main). Everything else still needs one approval from the branch rule.
+*                                   @Dehmahk
+/OutlawOS/Core/Config.lua           @Dehmahk
+/OutlawOS/OutlawOS.toc              @Dehmahk
+/OutlawOS/Data/Changelog.lua        @Dehmahk
+/OutlawOS/Modules/SyncService.lua   @Dehmahk
+/OutlawOS/Modules/CommSystem.lua    @Dehmahk
+/OutlawOS/Modules/Secrets.lua       @Dehmahk
+/OutlawOS/Core/Hush.lua             @Dehmahk
+/OutlawOS/LICENSE.txt              @Dehmahk
+/.github/                           @Dehmahk
+/tools/                             @Dehmahk

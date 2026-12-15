@@ -1,0 +1,41 @@
+name: Bug report
+description: Something in OutlawOS does not work as it should
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: OutlawOS version
+      description: The number in the .toc, or on the Now tab. Example 1.53.36
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: Game client
+      options: [WoW Forever, Retail, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Whatever makes it happen every time, if you know.
+  - type: textarea
+    id: output
+    attributes:
+      label: Error text or a profile
+      description: A Lua error from BugSack or the default error frame, or the lines from `/outlawos perf` for a slowdown. Do not paste anything private.
+      render: text
+  - type: textarea
+    id: fix
+    attributes:
+      label: A suggested fix (optional)
+      description: A diff, or the file and line. You do not need a branch or a pull request for this.
+      render: diff

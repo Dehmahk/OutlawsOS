@@ -157,3 +157,9 @@ Bug reports and suggestions are welcome as GitHub issues. Please include your Ou
 ## License
 
 MIT. See [`OutlawOS/LICENSE.txt`](OutlawOS/LICENSE.txt). Bundled libraries keep their own license terms, listed in [`OutlawOS/THIRD_PARTY_NOTICES.txt`](OutlawOS/THIRD_PARTY_NOTICES.txt).
+
+---
+
+## Development help
+
+Invited developers, see [`CONTRIBUTING.md`](CONTRIBUTING.md) for how to send a fix and [`ARCHITECTURE.md`](ARCHITECTURE.md) for how the addon is laid out. The read-only notice above still applies to everyone else.
