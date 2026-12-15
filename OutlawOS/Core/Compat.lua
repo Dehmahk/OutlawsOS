@@ -217,6 +217,28 @@ function Compat.NewTicker(interval, fn, iterations)
     return nil
 end
 
+-- True while the player is in combat or in a dungeon, raid, battleground or arena: the moments when work that is
+-- only for looks, bookkeeping or the guild's background traffic can wait.
+function Compat.Busy()
+    if InCombatLockdown and InCombatLockdown() then return true end
+    if IsInInstance then
+        local inInst, kind = IsInInstance()
+        if inInst and (kind == "party" or kind == "raid" or kind == "pvp" or kind == "arena" or kind == "scenario") then return true end
+    end
+    return false
+end
+
+-- A repeating timer that skips its turn while Compat.Busy() (and, with skipAFK, while the player is AFK); the next
+-- turn after that runs as usual. For cosmetic and housekeeping timers only: anything a message or a roll waits on
+-- keeps a plain ticker.
+function Compat.NewIdleTicker(interval, fn, skipAFK)
+    return Compat.NewTicker(interval, function(...)
+        if Compat.Busy() then return end
+        if skipAFK and UnitIsAFK and UnitIsAFK("player") then return end
+        return fn(...)
+    end)
+end
+
 --- The game's own meter of an addon's CPU (C_AddOnProfiler, retail 11.0.2 on), in ms a frame:
 --- { recent, session, peak, all } (`all` is every addon together), or nil where the client has none
 --- or answers with nothing (issue #324). Each value may be nil on its own.

@@ -938,7 +938,7 @@ ev:SetScript("OnEvent", function()
         C_Timer.After(30, tryGreet)
     end
     if C_Timer and C_Timer.NewTicker then
-        C_Timer.NewTicker(30, function() pcall(A.UpdateWindow, A); pcall(A.TitleChip, A) end)
+        GuildOS.Compat.NewIdleTicker(30, function() pcall(A.UpdateWindow, A); pcall(A.TitleChip, A) end)
     end
 end)
 

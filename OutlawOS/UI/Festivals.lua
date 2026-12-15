@@ -138,7 +138,7 @@ function F:Check()
     end
 end
 if C_Timer and C_Timer.NewTicker then
-    C_Timer.NewTicker(30, function() pcall(F.Check, F) end)
+    GuildOS.Compat.NewIdleTicker(30, function() pcall(F.Check, F) end)
 end
 
 ----------------------------------------------------------------------

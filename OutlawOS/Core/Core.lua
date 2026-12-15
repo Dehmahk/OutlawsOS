@@ -573,9 +573,9 @@ function GuildOS:InitModules()
     -- EKO patch: ask for the roster every 5 minutes, so the Activity % card records everyone who logs in
     -- during the day instead of only at login or when someone opens the roster.
     if not self.ekoRosterTicker and GuildOS.Compat.NewTicker then
-        self.ekoRosterTicker = GuildOS.Compat.NewTicker(300, function()
+        self.ekoRosterTicker = GuildOS.Compat.NewIdleTicker(300, function()
             if IsInGuild() then GuildOS.Compat.GuildRoster() end
-        end)
+        end, true)
     end
 
     -- Hook into default guild frame so Guild OS opens instead

@@ -5661,7 +5661,7 @@ do
     f:SetScript("OnEvent", function()
         C_Timer.After(75, function()
             GuildOS:SafeCall(function() EKO:NotorietyCheck() end)
-            if C_Timer.NewTicker then C_Timer.NewTicker(600, function() GuildOS:SafeCall(function() EKO:NotorietyCheck() end) end) end
+            if C_Timer.NewTicker then GuildOS.Compat.NewIdleTicker(600, function() GuildOS:SafeCall(function() EKO:NotorietyCheck() end) end, true) end
         end)
     end)
 end
