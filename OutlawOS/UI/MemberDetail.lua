@@ -1879,7 +1879,7 @@ local function buildArtDetail()
     f.showC = card("Showcase", KMED .. "ks_chest")
     f.show = f.showC
     f.show.slots = {}
-    for i = 1, 3 do
+    for i = 1, ((GuildOS.Keepsakes and GuildOS.Keepsakes.MAX_PINS) or 3) do
         local b = CreateFrame("Button", nil, f.showC)
         b.base = b:CreateTexture(nil, "BACKGROUND"); b.base:SetTexture(KMED .. "ks_base"); b.base:SetPoint("BOTTOMLEFT"); b.base:SetPoint("BOTTOMRIGHT")
         b.glow = b:CreateTexture(nil, "BORDER"); b.glow:SetTexture(KMED .. "ks_glow"); b.glow:SetBlendMode("ADD")
@@ -2059,7 +2059,8 @@ local function buildArtDetail()
         -- Showcase: a full card under the record when there is room, else beside the alts
         local split = hasTrial
         local function pedestals(cw, ch, ps)
-            local n = 3
+            local n = #f.show.slots
+            ps = math.min(ps, math.floor((cw - (n + 1) * 6) / n))
             local gap = math.floor((cw - n * ps) / (n + 1))
             for i, sl in ipairs(f.show.slots) do
                 f.show.SizeSlot(sl, ps)
@@ -2387,6 +2388,12 @@ local function populateArt(data)
                 local c = KS.BY_ID[it.id]
                 local r = KS.RARITY[KS:RarityOf(it.id, it.rec)] or KS.RARITY.common
                 b.t:SetTexture("Interface\\AddOns\\OutlawOS\\Media\\" .. c.icon); b.edge:SetVertexColor(r[1], r[2], r[3], 0.95)
+                do   -- a Showcase frame bought with Marks recolours the edge
+                    local MK = GuildOS.Marks
+                    local okF, fxm = pcall(function() return MK and MK.FlairOf and MK:FlairOf(nm) end)
+                    local fr = okF and fxm and fxm.frame and MK.FRAME_BY[fxm.frame]
+                    if fr then b.edge:SetVertexColor(fr[3][1], fr[3][2], fr[3][3], 1) end
+                end
                 b.glow:SetVertexColor(r[1], r[2], r[3], 0.45)
                 b.id, b.rec, b.owner = it.id, it.rec, nm
                 b.t:Show(); b.edge:Show(); b.glow:Show(); b.base:Show(); b.empty:Hide()

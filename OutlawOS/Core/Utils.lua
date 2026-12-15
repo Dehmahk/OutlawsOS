@@ -403,19 +403,25 @@ end
 -- lot is dropped when they do (or when it has grown past the roster by a wide margin).
 local rkKey, rkLow, rkShortLow, rkFirst, rkChatShort, rkChatKey = {}, {}, {}, {}, {}, {}
 local rkCount, rkStampAt, rkBound, rkRealm, rkName = 0, nil, nil, nil, nil
+-- 1.53.36: looked at once every 5 s, not whenever the clock moved. On the player's client the clock moves on
+-- every call, and the cache was being emptied over and over: 928 cached lookups took 816 ms, against 1.4 ms with
+-- no cache at all. A realm change waits at most 5 s to be noticed.
 local function rosterKeysFresh()
     local t = GetTime()
-    if t == rkStampAt then return end
+    if rkStampAt and t - rkStampAt < 5 and t >= rkStampAt then return end
     rkStampAt = t
     local b, r, n = GuildOS:RealmBound(), GuildOS:GetClientRealm(), GetRealmName()
     if b ~= rkBound or r ~= rkRealm or n ~= rkName or rkCount > 6000 then
+        if GuildOS.Perf and GuildOS.Perf.Count then GuildOS.Perf:Count("roster key cache reset") end
         rkBound, rkRealm, rkName, rkCount = b, r, n, 0
         wipe(rkKey); wipe(rkLow); wipe(rkShortLow); wipe(rkFirst); wipe(rkChatShort); wipe(rkChatKey)
     end
 end
 
--- The same answer as KeyOfRosterName.
-function GuildOS:RosterKey(full)
+-- The same answer as KeyOfRosterName. (1.53.36: this was named RosterKey, and a second RosterKey further down,
+-- the one that finds somebody on the roster by name, replaced it. Every roster pass then searched the whole roster
+-- once per member: 928 x 928 lookups, about 0.75 s a walk.)
+function GuildOS:RosterKeyCached(full)
     rosterKeysFresh()
     local k = rkKey[full]
     if not k then
@@ -427,7 +433,7 @@ end
 
 -- The key, the key lowercased and the short name lowercased, as DropDeparted wants them.
 function GuildOS:RosterKeyLower(full)
-    local k = self:RosterKey(full)
+    local k = self:RosterKeyCached(full)
     if not k then return nil end
     local low = rkLow[full]
     if not low then

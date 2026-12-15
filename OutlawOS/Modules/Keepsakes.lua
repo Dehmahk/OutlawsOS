@@ -28,8 +28,9 @@ K.RARITY = {
     epic      = { 0.64, 0.21, 0.93, "a335ee", "Epic" },
     legendary = { 1.00, 0.50, 0.00, "ff8000", "Legendary" },
 }
+K.MAX_PINS = 5   -- Showcase pedestals (older clients show the first three)
 K.RARITY_ORDER = { common = 1, uncommon = 2, rare = 3, epic = 4, legendary = 5 }
-K.CATS = { { "all", "All" }, { "seasonal", "Seasonal" }, { "contests", "Contests" }, { "raffle", "Raffle" }, { "milestones", "Milestones" }, { "secrets", "Secrets" } }
+K.CATS = { { "all", "All" }, { "general", "General" }, { "seasonal", "Seasonal" }, { "contests", "Contests" }, { "raffle", "Raffle" }, { "milestones", "Milestones" }, { "secrets", "Secrets" } }
 
 -- The catalog. `src` is the short label under the name; `how` shows on a locked one.
 K.CATALOG = {
@@ -70,7 +71,7 @@ K.CATALOG = {
       flavor = "Admit one Outlaw. Snacks not included.", how = "Join a guild watch party. An officer hands these out." },
     { id = "lantern", give = true, name = "Hallow's End Lantern", cat = "seasonal", rarity = "rare", icon = "ks_lantern", src = "Hallow's End",
       flavor = "Still flickers when nobody is looking.", how = "Join the guild's Hallow's End event. An officer hands these out." },
-    { id = "badge", name = "Founding Outlaw Badge", cat = "milestones", rarity = "legendary", icon = "ks_badge", src = "Guild",
+    { id = "badge", name = "Founding Outlaw Badge", cat = "general", rarity = "legendary", icon = "ks_badge", src = "Guild",
       flavor = "There at the start, when the feather was first raised.", how = "Be one of the guild's founders." },
     { id = "banner", name = "First Dungeon Clear Banner", cat = "milestones", rarity = "uncommon", icon = "ks_banner", src = "Dungeon",
       flavor = "The first of many. Probably.", how = "Clear a dungeon with OutlawOS running." },
@@ -188,10 +189,16 @@ K.CATALOG = {
       flavor = "Lighter now, and all the richer for it.", how = "Give a prize to the raffle. An officer hands these out." },
     { id = "clover", name = "Near Miss Clover", cat = "raffle", rarity = "uncommon", icon = "ks_clover", src = "Raffle",
       flavor = "One leaf short of a win. Next week, maybe.", how = "Be in ten raffles without winning one." },
-    { id = "medal", name = "Veteran's Medal", cat = "milestones", rarity = "epic", icon = "ks_medal", src = "Guild",
+    { id = "medal", name = "Veteran's Medal", cat = "general", rarity = "epic", icon = "ks_medal", src = "Guild",
       flavor = "Ninety days of the Outlaws' road.", how = "Spend 90 days in the guild." },
-    { id = "yearbanner", name = "Outlaw for a Year Banner", cat = "milestones", rarity = "legendary", icon = "ks_yearbanner", src = "Guild",
+    { id = "yearbanner", name = "Outlaw for a Year Banner", cat = "general", rarity = "legendary", icon = "ks_yearbanner", src = "Guild",
       flavor = "A whole year under the feather.", how = "Spend a year in the guild." },
+    { id = "ann100", name = "Hundred Days Laurel", cat = "general", rarity = "rare", icon = "ks_laurel", src = "Guild",
+      flavor = "A hundred sunrises over Outlaw country.", how = "Spend 100 days in the guild." },
+    { id = "ann180", name = "Half-Year Sash", cat = "general", rarity = "epic", icon = "ks_sash", src = "Guild",
+      flavor = "Half a year of mischief, and still welcome.", how = "Spend 180 days in the guild." },
+    { id = "ann2y", name = "Two Years Crown", cat = "general", rarity = "legendary", icon = "ks_crown", src = "Guild",
+      flavor = "Two winters, two summers, one stubborn Outlaw.", how = "Spend two years in the guild." },
     { id = "compass", name = "Mentee's Compass", cat = "milestones", rarity = "rare", icon = "ks_compass", src = "Mentorship",
       flavor = "Pointed true until you could find your own way.", how = "Finish a mentorship as the mentee." },
     { id = "map", name = "Dungeon Crawler's Map", cat = "milestones", rarity = "rare", icon = "ks_map", src = "Dungeon",
@@ -507,7 +514,7 @@ AUTO[#AUTO + 1] = function(fam, out)   -- 30 days, 90 days and a year in the gui
     local e = E()
     if not joined and e and e.JoinedAt then local ok, t = pcall(e.JoinedAt, e, fam.main); joined = ok and t or nil end
     if not joined then return end
-    for _, r in ipairs({ { "seal", 30 }, { "medal", 90 }, { "yearbanner", 365 } }) do
+    for _, r in ipairs({ { "seal", 30 }, { "medal", 90 }, { "ann100", 100 }, { "ann180", 180 }, { "yearbanner", 365 }, { "ann2y", 730 } }) do
         if now() - joined >= r[2] * DAY then take(out, r[1], joined + r[2] * DAY) end
     end
 end
@@ -877,7 +884,7 @@ function K:TakeBack(name, id)
 end
 
 ----------------------------------------------------------------------
--- Showcase pins (three per character)
+-- Showcase pins (five per character)
 ----------------------------------------------------------------------
 function K:Pins()
     local db = GuildOS.db
@@ -892,7 +899,7 @@ function K:TogglePin(id)
     local on = true
     for i, p in ipairs(pins) do if p == id then table.remove(pins, i); on = false break end end
     if on then
-        if #pins >= 3 then table.remove(pins, 1) end
+        if #pins >= K.MAX_PINS then table.remove(pins, 1) end
         pins[#pins + 1] = id
     end
     self:PublishPinsSoon()
@@ -924,7 +931,7 @@ function K:ShowcaseOf(name)
     end
     local owned, out = self:Owned(name), {}
     for _, id in ipairs(list) do
-        if K.BY_ID[id] and owned[id] and #out < 3 then out[#out + 1] = { id = id, rec = owned[id] } end
+        if K.BY_ID[id] and owned[id] and #out < ((GuildOS.Marks and GuildOS.Marks.PinLimit and GuildOS.Marks:PinLimit(name)) or K.MAX_PINS) then out[#out + 1] = { id = id, rec = owned[id] } end
     end
     return out
 end
@@ -1020,7 +1027,7 @@ function K:OnSync(env, sender)
     if env.act ~= "pins" or type(env.data) ~= "table" or type(env.data.pins) ~= "table" then return end
     local pins = {}
     for _, id in ipairs(env.data.pins) do
-        if type(id) == "string" and K.BY_ID[id] and #pins < 3 then pins[#pins + 1] = id end
+        if type(id) == "string" and K.BY_ID[id] and #pins < K.MAX_PINS then pins[#pins + 1] = id end
     end
     self:SeenPins()[who] = { pins = pins, at = now() }
     if K.onPins then pcall(K.onPins, who) end

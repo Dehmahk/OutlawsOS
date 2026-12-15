@@ -770,7 +770,7 @@ function TrialTracker:ScanRoster()
     for i = 1, n do
         local full, _, rankIndex = GetGuildRosterInfo(i)
         if not full then return end
-        local key = GuildOS:RosterKey(full)
+        local key = GuildOS:RosterKeyCached(full)
         present[key] = true
         if type(base) == "table" then
             if base[key] then

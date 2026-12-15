@@ -864,6 +864,34 @@ function GuildOS:EKOActivityAverage(count)
     return sum / n * 100, n
 end
 
+-- The two walks over the whole roster (who left, who is new) cost about 0.7 s each on a 540-member guild (a
+-- player's profile, 2026-12-15), and a roster update comes every 20 s. A join or a leave changes the head count,
+-- so they run at once when it moves, and otherwise every few minutes; the trial scan follows half a second after
+-- the departed pass so the two never land in one frame.
+local HEAVY_GAP, heavyAt, heavyN = 180, -1e9, -1
+local function heavyDue()
+    local n = GetNumGuildMembers() or 0
+    if n == 0 then return false end
+    local t = GetTime()
+    if n ~= heavyN or t - heavyAt >= HEAVY_GAP then heavyN, heavyAt = n, t return true end
+    return false
+end
+-- Times the pieces of a walk over the roster, to see which one is slow on this client. Returns one line.
+function GuildOS:RosterProbe()
+    local n = GetNumGuildMembers() or 0
+    local P = debugprofilestop
+    if n == 0 or not P then return nil end
+    local t0 = P(); for i = 1, n do GetGuildRosterInfo(i) end; local api = P() - t0
+    t0 = P(); for i = 1, n do local f = GetGuildRosterInfo(i); if f then GuildOS:RosterKeyCached(f) end end; local warm = P() - t0 - api
+    t0 = P(); for i = 1, n do local f = GetGuildRosterInfo(i); if f then GuildOS:KeyOfRosterName(f) end end; local cold = P() - t0 - api
+    t0 = P(); local tmp = {}; for i = 1, n do tmp[i .. "x"] = true end; local tbl = P() - t0
+    t0 = P(); local c = GetTime(); for _ = 1, n do GetTime() end; local clk = P() - t0
+    return string.format("%d members: GetGuildRosterInfo x%d %.1f ms; RosterKey (cached) %.1f ms; KeyOfRosterName (no cache) %.1f ms; build a %d-entry table %.1f ms; %d GetTime calls %.1f ms; Lua memory %.0f MB.",
+        n, n, api, math.max(0, warm), math.max(0, cold), n, tbl, n, clk, collectgarbage("count") / 1024)
+end
+
+function GuildOS:RosterHeavyNow() heavyAt = -1e9 end   -- the next pass walks the roster (used after a manual cleanup)
+
 local function rosterPass()
     pcall(ekoSnapshotLastOnline)
     local perf = GuildOS.Perf
@@ -871,13 +899,22 @@ local function rosterPass()
     local t1 = perf:Start()
     if GuildOS.RecordFirstSeen then GuildOS:RecordFirstSeen() end
     perf:Stop("roster step first seen", t1)
-    t1 = perf:Start()
-    if GuildOS.DropDeparted then GuildOS:DropDeparted() end
-    perf:Stop("roster step departed", t1)
-    -- Who joined since this client last saw the whole roster: a trial each, with the guild's switch on (#249).
-    t1 = perf:Start()
-    if GuildOS.TrialTracker then GuildOS:SafeCall(GuildOS.TrialTracker.ScanRoster, GuildOS.TrialTracker) end
-    perf:Stop("roster step trial scan", t1)
+    if heavyDue() then
+        t1 = perf:Start()
+        if GuildOS.DropDeparted then GuildOS:DropDeparted() end
+        local took = (debugprofilestop and t1) and (debugprofilestop() - t1) or 0
+        perf:Stop("roster step departed", t1)
+        if took > 150 and not GuildOS.State.rosterProbe then
+            local ok, line = pcall(GuildOS.RosterProbe, GuildOS)
+            if ok and line then GuildOS.State.rosterProbe = line end
+        end
+        -- Who joined since this client last saw the whole roster: a trial each, with the guild's switch on (#249).
+        C_Timer.After(0.5, function()
+            local t2 = perf:Start()
+            if GuildOS.TrialTracker then GuildOS:SafeCall(GuildOS.TrialTracker.ScanRoster, GuildOS.TrialTracker) end
+            perf:Stop("roster step trial scan", t2)
+        end)
+    end
     perf:Stop("roster pass", t)
     t = GuildOS.Perf:Start()
     GuildOS:RefreshRosterUI()
@@ -1258,6 +1295,7 @@ function Perf:Lines()
     else
         lines[#lines + 1] = L["This client has no addon profiler; the times below are OutlawOS's own."]
     end
+    if GuildOS.State.rosterProbe then lines[#lines + 1] = "Roster probe (taken after a slow roster pass): " .. GuildOS.State.rosterProbe end
     local waiting = GuildOS.FestivalsWaiting and GuildOS:FestivalsWaiting() or {}
     if #waiting > 0 then
         lines[#lines + 1] = "Festivals not started yet (out of season, no listening or timers): " .. table.concat(waiting, ", ")

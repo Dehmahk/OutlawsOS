@@ -572,6 +572,7 @@ function GuildOS:CreateRaidHubArt(container, mainFrame)
         applications = { L["Applications"], function(b) if GuildOS.CreateRaidApplicationsPanel then GuildOS:CreateRaidApplicationsPanel(b) end end, lead = true },
         audit = { L["Audit"], function(b) GuildOS:CreateAuditPanel(b, mainFrame) end },
         raidtools = { L["Raid Tools"], function(b) GuildOS:CreateRaidToolsPanel(b, mainFrame) end, lead = true },
+        spoils = { "Spoils", function(b) if GuildOS.CreateLootWindow then GuildOS:CreateLootWindow(b, mainFrame) end end },
     }
     function H.popup(key)
         local d = BUILD[key]
@@ -890,6 +891,9 @@ function GuildOS:CreateRaidHubArt(container, mainFrame)
     W.auditB:SetScript("OnClick", function() H.popup("audit") end)
     W.toolsB = H.btn(W.ck, 120, 32, "ld_btn_dark", L["Raid Tools"], 15); W.toolsB:Fit(100)
     W.toolsB:SetScript("OnClick", function() H.popup("raidtools") end)
+    W.spoilsB = H.btn(W.ck, 110, 32, "ld_btn_dark", "Spoils", 15); W.spoilsB:Fit(90)
+    W.spoilsB:SetScript("OnClick", function() H.popup("spoils") end)
+    H.tip(W.spoilsB, "Spoils", "The loot rule, point accounts, wishlists and the history of who got what.")
     H.tip(W.ckBuff, L["Buff Coverage"], L["Raid buffs the group (or the guild online, when you are not grouped) can bring."])
 
     ------------------------------------------------------------------ the draw
@@ -1113,6 +1117,7 @@ function GuildOS:CreateRaidHubArt(container, mainFrame)
         W.consB:ClearAllPoints(); W.consB:SetPoint("BOTTOMRIGHT", W.ck, "BOTTOMRIGHT", -16, 14)
         W.auditB:ClearAllPoints(); W.auditB:SetPoint("BOTTOMLEFT", W.ck, "BOTTOMLEFT", 16, 14)
         W.toolsB:ClearAllPoints(); W.toolsB:SetPoint("LEFT", W.auditB, "RIGHT", 6, 0)
+        W.spoilsB:ClearAllPoints(); W.spoilsB:SetPoint("LEFT", lead and W.toolsB or W.auditB, "RIGHT", 6, 0)
         W.consB:SetShown(GuildOS.ShowConsumablePopup ~= nil)
     end
 
@@ -1148,7 +1153,18 @@ function GuildOS:CreateRaidHubArt(container, mainFrame)
         since = 0
         H.Draw()
     end)
-    container.SelectSub = function(key) if key and key ~= "sessions" and BUILD[key] then H.popup(key) end end
+    local LOOT_SUBS = { rule = true, accounts = true, lists = true, history = true }
+    container.SelectSub = function(key, filter)
+        if key and LOOT_SUBS[key] then
+            -- Spoils moved under Raids: its own sub-tabs (/outlawos open loot rule, DKP, wishlist) open inside it.
+            local pop = H.popup("spoils")
+            local body = pop and pop.body
+            if body and body.SelectSub then pcall(body.SelectSub, key, filter) end
+        elseif key and key ~= "sessions" and BUILD[key] then
+            local pop = H.popup(key)
+            if key == "spoils" and filter ~= nil and pop and pop.body and pop.body.SelectSub then pcall(pop.body.SelectSub, "rule", filter) end
+        end
+    end
     container.signupButton = W.signB
     C_Timer.After(0.05, H.Draw)
 end
@@ -1186,6 +1202,7 @@ function GuildOS:CreateRaidHubPanel(container, mainFrame)
     local auditPanel   = MakeSubPanel()
     local rtPanel      = MakeSubPanel()
     local appsPanel    = MakeSubPanel()
+    local spoilsPanel  = MakeSubPanel()
 
     -- Populate each sub-panel using the existing builders
     GuildOS:CreateRaidsPanel(sessPanel, mainFrame)
@@ -1194,6 +1211,7 @@ function GuildOS:CreateRaidHubPanel(container, mainFrame)
     GuildOS:CreateAuditPanel(auditPanel, mainFrame)
     GuildOS:CreateRaidToolsPanel(rtPanel, mainFrame)
     if GuildOS.CreateRaidApplicationsPanel then GuildOS:CreateRaidApplicationsPanel(appsPanel) end
+    if GuildOS.CreateLootWindow then GuildOS:CreateLootWindow(spoilsPanel, mainFrame) end
 
     ----------------------------------------------------------------
     -- Sub-tab definitions (Cores is officer-only)
@@ -1205,6 +1223,7 @@ function GuildOS:CreateRaidHubPanel(container, mainFrame)
         { key = "applications", label = "Applications", panel = appsPanel, officerOnly = false, raidOnly = true },
         { key = "audit",     label = L["Audit"],      panel = auditPanel,   officerOnly = false },
         { key = "raidtools", label = L["Raid Tools"], panel = rtPanel,      officerOnly = false, raidOnly = true },
+        { key = "spoils",    label = "Spoils",        panel = spoilsPanel,  officerOnly = false },
     }
 
     -- Officers, and the raid leader ranks set in Core settings, see the sub-tabs marked raidOnly;
@@ -1280,8 +1299,17 @@ function GuildOS:CreateRaidHubPanel(container, mainFrame)
     SetSubTab("sessions")
 
     -- Exposed so the hub and /outlawos can deep-link a sub-tab (same contract as
-    -- CommunityPanel / AlliancePanel).
-    container.SelectSub = SetSubTab
+    -- CommunityPanel / AlliancePanel). Spoils' own sub-tabs (rule, accounts, lists, history) open inside it.
+    local LOOT_SUBS = { rule = true, accounts = true, lists = true, history = true }
+    container.SelectSub = function(key, filter)
+        if key and LOOT_SUBS[key] then
+            SetSubTab("spoils")
+            if spoilsPanel.SelectSub then pcall(spoilsPanel.SelectSub, key, filter) end
+        else
+            SetSubTab(key)
+            if key == "spoils" and filter ~= nil and spoilsPanel.SelectSub then pcall(spoilsPanel.SelectSub, "rule", filter) end
+        end
+    end
 end
 
 ----------------------------------------------------------------------
@@ -3720,6 +3748,15 @@ local function MemberDropdown_Initialize(self, level, menuList)
         end
     end
 
+    local KS = GuildOS.Keepsakes
+    if KS and KS.OpenAward and KS.MayAward and KS:MayAward() then
+        info = UIDropDownMenu_CreateInfo()
+        info.notCheckable = true
+        info.text = "|cffffd36aGive keepsake...|r"
+        info.func = function() pcall(KS.OpenAward, KS, data.name) end
+        UIDropDownMenu_AddButton(info, level)
+    end
+
     -- Cancel
     info = UIDropDownMenu_CreateInfo()
     info.notCheckable = true
@@ -3783,6 +3820,24 @@ function ShowRowTooltip(row)
                 if #alts > 0 then GameTooltip:AddLine("Other alts: " .. table.concat(alts, ", "), GuildOS.Tip.silver.r, GuildOS.Tip.silver.g, GuildOS.Tip.silver.b, true) end
             elseif #alts > 0 then
                 GameTooltip:AddLine("Alts: " .. table.concat(alts, ", "), GuildOS.Tip.gold.r, GuildOS.Tip.gold.g, GuildOS.Tip.gold.b, true)
+            end
+        end
+    end
+    do   -- keepsakes: how many, and what they pinned
+        local KS = GuildOS.Keepsakes
+        if KS and KS.TipLine and data.name then
+            local okK, line = pcall(KS.TipLine, KS, data.name)
+            if okK and line then GameTooltip:AddLine(line, GuildOS.Tip.gold.r, GuildOS.Tip.gold.g, GuildOS.Tip.gold.b, true) end
+        end
+    end
+    do   -- Marks flair: a bought tag and line under the name
+        local MK = GuildOS.Marks
+        if MK and MK.FlairOf and data.name then
+            local okF, fx = pcall(MK.FlairOf, MK, data.name)
+            if okF and type(fx) == "table" and (fx.tag or fx.line) then
+                local fr = fx.frame and MK.FRAME_BY and MK.FRAME_BY[fx.frame]
+                local c = fr and fr[3] or { GuildOS.Tip.gold.r, GuildOS.Tip.gold.g, GuildOS.Tip.gold.b }
+                GameTooltip:AddLine((fx.tag and ("[" .. fx.tag .. "] ") or "") .. (fx.line or ""), c[1], c[2], c[3], true)
             end
         end
     end

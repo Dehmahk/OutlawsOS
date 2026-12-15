@@ -103,6 +103,10 @@ function K:BuildView(parent, who)
     backB:SetScript("OnClick", function() if V.onBack then V.onBack() end end)
     local awardB = btn(top, 170, 30, true, "Award keepsake", 15); awardB:SetPoint("RIGHT", backB, "LEFT", -8, 0)
     awardB:SetScript("OnClick", function() K:OpenAward() end)
+    local marksB = btn(top, 150, 30, false, "Marks shop", 15); marksB:SetPoint("RIGHT", awardB, "LEFT", -8, 0)
+    marksB:SetScript("OnClick", function() if GuildOS.MarksPanel then GuildOS.MarksPanel:Open("shop") end end)
+    marksB:SetShown(not who)
+    V.marksB = marksB
 
     ------------------------------------------------ shelves
     local shelf = ornate(root, 24)
@@ -132,7 +136,7 @@ function K:BuildView(parent, who)
     cardTitle(show, "Showcase", MEDIA .. "ks_chest")
     cardTitle(prev, "Chat Preview", "Interface\\Icons\\INV_Letter_15")
     V.pegs = {}
-    for i = 1, 3 do
+    for i = 1, K.MAX_PINS do
         local b = CreateFrame("Button", nil, show); b:SetSize(76, 78); b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         b.base = b:CreateTexture(nil, "BACKGROUND"); b.base:SetAllPoints(); b.base:SetTexture(MEDIA .. "ks_pedestal")
         b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(44, 44); b.icon:SetPoint("CENTER", 0, 6)
@@ -141,6 +145,15 @@ function K:BuildView(parent, who)
     end
     local prevText = T(prev, 14, IVORY, "serif"); prevText:SetPoint("TOPLEFT", 18, -44); prevText:SetPoint("RIGHT", -18, 0)
     prevText:SetWordWrap(true); prevText:SetJustifyV("TOP")
+    local shareB = btn(prev, 150, 26, false, "Share my collection", 13); shareB:SetPoint("TOPRIGHT", -14, -10)
+    shareB:SetScript("OnClick", function() K:Share() end)
+    shareB:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText("Share my collection", 1, 0.82, 0.2)
+        GameTooltip:AddLine("Puts a line in your chat box with your count and your rarest keepsake. You press Enter to send it.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    shareB:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    V.shareB = shareB
     local prevHint = T(prev, 12, SOFT, "italic"); prevHint:SetPoint("BOTTOMLEFT", 18, 8); prevHint:SetPoint("RIGHT", -18, 0); prevHint:SetWordWrap(true)
     prevHint:SetText("Anyone with OutlawOS sees a coloured link they can click. Without it, the text still reads fine.")
     local parch = next2:CreateTexture(nil, "BACKGROUND", nil, 2); parch:SetTexture(MEDIA .. "parchment_aged"); parch:SetPoint("TOPLEFT", 8, -8); parch:SetPoint("BOTTOMRIGHT", -8, 8); parch:SetAlpha(0.9)
@@ -165,6 +178,7 @@ function K:BuildView(parent, who)
         b.sub = T(b, 12, SOFT, "italic", "CENTER"); b.sub:SetPoint("TOP", b.name, "BOTTOM", 0, -3); b.sub:SetWidth(172)
         b:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:ClearLines()
+            K.tipWho = V.who or K.me()
             K:FillTooltip(GameTooltip, self.id, self.rec)
             GameTooltip:AddLine("Shift-click to link in chat", 0.25, 1, 0.25)
             if self.rec then
@@ -198,8 +212,19 @@ function K:BuildView(parent, who)
         local owned = K:Owned(V.who)
         local n, total = K:Count(V.who)
         title:SetText(mine() and "Keepsakes Collection" or (V.who .. "'s Keepsakes Collection"))
-        sub:SetText(mine() and "Keepsakes earned from guild events. Shift-click one to show it off in chat; right-click to pin it."
-            or "Keepsakes this Outlaw earned from guild events. Shift-click one to link it in chat.")
+        do
+            local _, _, rare, setsDone, setsTotal = K:Stats(V.who)
+            local bits = rare .. " rare or better"
+            if setsTotal > 0 then bits = bits .. ", " .. setsDone .. " of " .. setsTotal .. " full sets" end
+            if mine() and V.rank then bits = bits .. ", top " .. V.rank.top .. "% of " .. V.rank.of .. " Outlaws" end
+            sub:SetText(bits .. (mine() and ". Right-click a keepsake to pin it." or ". Shift-click one to link it in chat."))
+            if mine() and not V.rank and not V.rankAsked then
+                V.rankAsked = true
+                local sync = true
+                K:GuildRank(function(r) V.rank = r; V.rankAsked = nil; if not sync and root:IsVisible() then V.paint() end end)
+                sync = false
+            end
+        end
         countT:SetText(n .. " / " .. total .. " collected"); cbar:Set(total > 0 and n / total or 0)
         for k, b in pairs(V.catBtns) do b:SetGold(k == V.cat) end
         for _, s in ipairs(SORTS) do if s[1] == V.sort then sortB.label:SetText("Sort: " .. s[2]) end end
@@ -277,10 +302,17 @@ function K:BuildView(parent, who)
         local pinList = pinsOf()
         local pw = show:GetWidth() or 500
         for i, peg in ipairs(V.pegs) do
-            peg:ClearAllPoints(); peg:SetPoint("BOTTOMLEFT", show, "BOTTOMLEFT", math.floor((pw - 3 * 84) / 4) * i + (i - 1) * 84, 10)
-            local id = pinList[i]
+            peg:ClearAllPoints(); peg:SetPoint("BOTTOMLEFT", show, "BOTTOMLEFT", math.max(2, math.floor((pw - K.MAX_PINS * 78) / (K.MAX_PINS + 1))) * i + (i - 1) * 78, 10)
+            local MK = GuildOS.Marks
+            local limit = (MK and MK.PinLimit and MK:PinLimit(V.who or K.me())) or K.MAX_PINS
+            local locked = i > limit
+            local id = (not locked) and pinList[i] or nil
             local rec = id and owned[id]
-            if id and rec then
+            peg:SetAlpha(locked and 0.45 or 1)
+            if locked then
+                peg.icon:Hide(); peg.hint:SetText(mine() and "Locked" or "")
+                peg.base:SetTexture(MEDIA .. "ks_pedestal"); peg.base:ClearAllPoints(); peg.base:SetAllPoints()
+            elseif id and rec then
                 peg.icon:SetTexture(MEDIA .. K.BY_ID[id].icon); peg.icon:Show(); peg.hint:SetText("")
                 peg.base:SetTexture(MEDIA .. "ks_base"); peg.base:ClearAllPoints(); peg.base:SetPoint("BOTTOM", 0, 4); peg.base:SetSize(80, 22)
             else
@@ -289,13 +321,16 @@ function K:BuildView(parent, who)
             end
             peg:SetScript("OnEnter", function(self)
                 GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:ClearLines()
-                if id and rec then K:FillTooltip(GameTooltip, id, rec); GameTooltip:AddLine("Right-click to take it off", 0.25, 1, 0.25)
-                else GameTooltip:AddLine("Showcase", 1, 0.82, 0.2); GameTooltip:AddLine("Right-click a keepsake on the shelves to pin it here (up to three).", 1, 1, 1, true) end
+                if id and rec then K.tipWho = V.who or K.me(); K:FillTooltip(GameTooltip, id, rec); GameTooltip:AddLine("Right-click to take it off", 0.25, 1, 0.25)
+                elseif locked then GameTooltip:AddLine("Locked pedestal", 1, 0.82, 0.2); GameTooltip:AddLine(mine() and "Click to open the Marks shop and buy this Showcase slot." or "This member has not unlocked this slot.", 1, 1, 1, true)
+                else GameTooltip:AddLine("Showcase", 1, 0.82, 0.2); GameTooltip:AddLine("Right-click a keepsake on the shelves to pin it here.", 1, 1, 1, true) end
                 GameTooltip:Show()
             end)
             peg:SetScript("OnLeave", function() GameTooltip:Hide() end)
             peg:SetScript("OnClick", function(_, button)
-                if id and rec then
+                if locked then
+                    if mine() and GuildOS.MarksPanel then GuildOS.MarksPanel:Open("shop") end
+                elseif id and rec then
                     if button == "RightButton" then if mine() then K:TogglePin(id); V.paint() end elseif IsShiftKeyDown() then K:InsertLink(id, rec) end
                 end
             end)
@@ -309,6 +344,7 @@ function K:BuildView(parent, who)
         else
             prevText:SetText("|cff9a9a9aEarn a keepsake, then shift-click it to show it off.|r")
         end
+        shareB:SetShown(mine() and n > 0)
         -- Next to earn, or the empty case
         if n == 0 then
             nextTitle:SetText("No keepsakes yet")
@@ -319,7 +355,8 @@ function K:BuildView(parent, who)
             for _, c in ipairs(K.CATALOG) do if not owned[c.id] and not c.egg then nx = c break end end
             if nx then
                 nextTitle:SetText("Next to earn")
-                nextBody:SetText(nx.name .. "\n" .. nx.how)
+                local cur, goal = K:ProgressOf(nx.id, V.who)
+                nextBody:SetText(nx.name .. "\n" .. nx.how .. ((cur and goal) and ("  (" .. cur .. " / " .. goal .. ")") or ""))
                 nextIcon:SetTexture(MEDIA .. nx.icon); nextIcon:SetDesaturated(true); nextIcon:SetAlpha(0.65); nextIcon:Show()
             else
                 nextTitle:SetText("Every keepsake!")
@@ -329,7 +366,7 @@ function K:BuildView(parent, who)
         end
     end
     K.onLink = function() if root:IsVisible() then V.paint() end end
-    root:SetScript("OnShow", function() V.paint(); C_Timer.After(0.05, V.paint) end)
+    root:SetScript("OnShow", function() V.rank = nil; V.paint(); C_Timer.After(0.05, V.paint) end)
     root:SetScript("OnSizeChanged", function() V.paint() end)
     return V
 end
@@ -367,7 +404,7 @@ end
 ----------------------------------------------------------------------
 -- Officers: hand out a keepsake
 ----------------------------------------------------------------------
-function K:OpenAward()
+function K:OpenAward(prefill)
     if not self:MayAward() then return end
     local d = self.awardDlg
     if not d then
@@ -402,6 +439,8 @@ function K:OpenAward()
         d.msg = T(d, 12, { 1, 0.48, 0.35 }, "serif"); d.msg:SetPoint("TOPLEFT", 18, -222); d.msg:SetWidth(440); d.msg:SetWordWrap(true)
         d.go = UI:CreateButton(d, "Award", 110, 28); d.go:SetPoint("BOTTOMRIGHT", -18, 14)
         d.back = UI:CreateButton(d, "Take back", 110, 28); d.back:SetPoint("RIGHT", d.go, "LEFT", -8, 0)
+        d.hist = UI:CreateButton(d, "History", 90, 28); d.hist:SetPoint("BOTTOMLEFT", 18, 14)
+        d.hist:SetScript("OnClick", function() K:ShowHistory() end)
         local cancel = UI:CreateButton(d, "Cancel", 90, 28); cancel:SetPoint("RIGHT", d.back, "LEFT", -8, 0)
         cancel:SetScript("OnClick", function() d:Hide() end)
         -- The ones an officer hands out come first, then the rest; click for the next, right-click for the one before.
@@ -529,7 +568,7 @@ function K:OpenAward()
     if officer then for _, c in ipairs(K.CATALOG) do if not c.give then d.list[#d.list + 1] = c end end end
     d.idx = 1
     d.back:SetShown(officer)
-    d.name:SetText(""); d.note:SetText(""); d.msg:SetText(""); d.showPick()
+    d.name:SetText(prefill or ""); d.note:SetText(""); d.msg:SetText(""); d.showPick()
     d:Show(); d:Raise(); d.name:SetFocus()
 end
 

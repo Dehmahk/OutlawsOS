@@ -39,6 +39,9 @@ local function printHelp()
     helpLine("/outlawos",             L["Open OutlawOS"])
     helpLine("/outlawos open <feature>", L["Open a tab (roster, raids, loot, guild...)"])
     helpLine("/outlawos find <text>", L["Search members by name, class, level or note"])
+    helpLine("/outlawos marks", "Open the Marks window: shop, gifts, profile, guild and history")
+    helpLine("/outlawos marks grant|void <name> ...", "Officers: grant Marks, or void a ledger entry")
+    helpLine("/outlawos keepsakes share|log|stats", "Share your collection, see the award history, or see your standing")
     helpLine("/outlawos analytics",   L["Guild analytics and activity stats"])
     helpLine("/outlawos map",         L["Open the live guild map"])
     helpLine("/outlawos style [name]", L["List the interface styles, or switch to one"])
@@ -265,6 +268,47 @@ local function handleCommand(msg)
         else
             GuildOS.Perf:Print()
         end
+    elseif msg == "marks" or msg:match("^marks ") then
+        local M = GuildOS.Marks
+        if not M then GuildOS:Print("Not loaded.") return end
+        local sub, rest = msg:match("^marks%s+(%S+)%s*(.*)$")
+        if not sub then
+            if GuildOS.MarksPanel then GuildOS.MarksPanel:Toggle() end
+        elseif sub == "balance" then
+            local who = rest ~= "" and rest or M.me()
+            local b = M:Breakdown(who)
+            GuildOS:Print(string.format("Marks for %s: %d (Notoriety %d, mentors %d, claims %d, grants %d, gifts %d, boosts %d, spent %d).", M:Proper(b.fam), b.balance, b.notoriety, b.mentor, b.claims, b.granted, b.gifts, b.bonus, b.spent))
+        elseif sub == "grant" then
+            local name, amt, why = rest:match("^(%S+%s?%S*)%s+(%d+)%s*(.*)$")
+            if not name then GuildOS:Print("/outlawos marks grant <name> <amount> [reason]") return end
+            local ok, r = M:Grant(name, tonumber(amt), why)
+            GuildOS:Print(ok and ("Granted " .. amt .. " Marks to " .. r .. ".") or tostring(r))
+        elseif sub == "void" then
+            local name, id = rest:match("^(.-)%s+(%d+)$")
+            if not name then GuildOS:Print("/outlawos marks void <name> <entry number>") return end
+            local ok, r = M:Void(name, id)
+            GuildOS:Print(ok and ("Voided entry " .. id .. " for " .. r .. ".") or tostring(r))
+        elseif sub == "history" then
+            local lines = M:HistoryLines(rest ~= "" and rest or M.me())
+            if #lines == 0 then GuildOS:Print("No Marks history yet.") end
+            for i, l in ipairs(lines) do if i <= 15 then GuildOS:Print(l) end end
+        else
+            GuildOS:Print("/outlawos marks | balance [name] | history [name] | grant <name> <n> [why] | void <name> <entry>")
+        end
+    elseif msg == "keepsakes share" or msg == "keepsakes log" or msg == "keepsakes stats" then
+        local K = GuildOS.Keepsakes
+        if not K then GuildOS:Print("Not loaded.") return end
+        if msg == "keepsakes share" then K:Share()
+        elseif msg == "keepsakes log" then
+            if K:MayAward() then K:ShowHistory() else GuildOS:Print("Only officers and Event Organizers can see the keepsake history.") end
+        else
+            local n, total, rare, setsDone, setsTotal = K:Stats(K.me())
+            GuildOS:Print("Keepsakes: " .. n .. " of " .. total .. ", " .. rare .. " rare or better, " .. setsDone .. " of " .. setsTotal .. " full sets.")
+            K:GuildRank(function(r) GuildOS:Print("You are in the top " .. r.top .. "% of " .. r.of .. " Outlaws.") end)
+        end
+    elseif msg == "perf roster" then
+        local line = GuildOS:RosterProbe()
+        GuildOS:Print(line or "No roster yet.")
     elseif msg == "perf mem" or msg == "mem" then
         local U = GuildOS.Upkeep
         if not U then GuildOS:Print("Not loaded.") return end

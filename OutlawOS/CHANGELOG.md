@@ -1,3 +1,23 @@
+## 1.53.36 — Keepsakes, roster speed, and upkeep
+
+- **Keepsakes:** 14 new General keepsakes (raids, dungeons, polls, calendar, alts, Discord, mentoring, collection size); anniversary keepsakes (100 days, 180 days, 2 years); full-set keepsakes per festival; festival-year tiers; progress on locked keepsakes; five Showcase pins; share-to-chat; award history and "Give keepsake..." on the roster menu for officers; stats and guild standing; a General tab.
+- **Roster:** the key cache that the roster walks were meant to use was being replaced by a same-named function and never ran, so each walk searched the whole roster per member (about 0.75 s on 928 members). It now has its own name. The heavy walks also run only when the head count changes or every 3 minutes.
+- **Login:** a "since you were away" line (joins, leaves, new events, newer release, new keepsakes); one saved-data size warning per day.
+- **Festivals:** start only when their season is near, so out-of-season festivals use no timers.
+- **Timers:** cosmetic and housekeeping timers pause in combat and instances.
+- **Commands:** `/outlawos keepsakes share|log|stats`, `/outlawos perf mem`, `/outlawos perf roster`, `/outlawos senddiag log`.
+- **Festival greeting:** the first toast of a session no longer shows an empty box for 8 seconds before the real greeting (the toast frame is now hidden when created). Reported by Ultanas Dorn.
+- **Release:** the version check-in is on (`QUIET_CHECKIN` false) in the uploaded build.
+
+## 1.53.35 — Winter Veil sync and snowballs
+
+- **Winter Veil:** wrapped globes are counted against the right draw; a gift sent to another circle is flagged so it can be wrapped again; the Chimney count no longer sticks at 1.
+- **Snowballs:** 5 s cooldown, `/throwback` 3 s, 15% miss, no splats in combat or instances.
+
+## 1.53.34 to 1.53.32 — Sync limits and upkeep
+
+- Sync fast lane for time-critical messages, repeat messages dropped before unpacking, lighter version and map handlers, daily departed-member sweep, `/outlawos event`, Quiet mode, patch-note de-duplication.
+
 ## 1.53.31 — Quiet test build
 
 - **Private testing:** this client sends no version check-in or check-in list (`GuildOS.QUIET_CHECKIN`, Core/Config.lua). Set it to false before releasing.

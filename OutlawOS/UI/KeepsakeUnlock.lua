@@ -166,12 +166,20 @@ function KU:Check()
         d.ksNotified[w] = seen
         return
     end
-    local n = 0
+    local n, names = 0, {}
     for id in pairs(owned) do
         if not seen[id] and K.BY_ID[id] then
             seen[id] = true
             n = n + 1
+            if #names < 3 then names[#names + 1] = K.BY_ID[id].name end
             if n <= 6 then self:Show(id) end
+        end
+    end
+    -- the first check after login also says it in the "since you were away" line
+    if not self._said then
+        self._said = true
+        if n > 0 and GuildOS.CatchUp then
+            GuildOS:CatchUp("You earned " .. n .. " new keepsake" .. (n == 1 and "" or "s") .. ": " .. table.concat(names, ", ") .. (n > #names and (" and " .. (n - #names) .. " more") or ""))
         end
     end
 end

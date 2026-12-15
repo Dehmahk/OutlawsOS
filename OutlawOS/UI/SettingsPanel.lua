@@ -36,7 +36,8 @@ local STRIP_H     = 34
 -- Tabs have no description of their own in the registry; the Modules page says what each holds.
 local TAB_DESC = {
     raids        = L["Sessions, raiders, cores and audit"],
-    loot         = L["The loot rule, accounts, lists and history"],
+    loot         = L["The loot rule, accounts, lists and history"] .. " (in Raids)",
+    shop         = "Marks: keepsakes, Showcase slots, flair, gifts and bounties",
     dkp          = L["Points accounts, in Loot"],
     wishlist     = L["The guild's wishlists, in Loot"],
     recipes      = L["Who in the guild crafts what"],

@@ -571,6 +571,17 @@ function WV:Unwrapped()
     return out
 end
 
+-- Givers whose globe was wrapped for somebody other than their match in this draw (they hold another circle).
+function WV:Mismatched()
+    local out, s = {}, self:Store()
+    for g, w in pairs(s.wraps) do
+        local want = self:Pairs()[g]
+        if want and w.to ~= want then out[#out + 1] = self:NameOf(g) end
+    end
+    table.sort(out)
+    return out
+end
+
 -- After OPEN_AT: who gave whom, for opened globes only.
 function WV:Chain()
     local out = {}
@@ -878,6 +889,10 @@ SlashCmdList.OUTLAWOSVEIL = function(msg)
         if not GuildOS:IsOfficer() then GuildOS:Print("Officers only.") return end
         local list = WV:Unwrapped()
         GuildOS:Print(#list == 0 and "Everyone has wrapped!" or ("Not wrapped yet (" .. #list .. "): " .. table.concat(list, ", ")))
+    elseif cmd == "mismatch" then
+        if not GuildOS:IsOfficer() then GuildOS:Print("Officers only.") return end
+        local list = WV:Mismatched()
+        GuildOS:Print(#list == 0 and "No globes are wrapped for another circle." or ("Wrapped for another circle (" .. #list .. "), they need to update, /reload and wrap again: " .. table.concat(list, ", ")))
     elseif cmd == "gallery" then
         local P = GuildOS.WinterVeilPanel
         if P and P.ShowGallery then P:ShowGallery("gallery") end
@@ -886,7 +901,7 @@ SlashCmdList.OUTLAWOSVEIL = function(msg)
         GuildOS:Print(string.format("Winter Veil: %s, %d joined, %s.", WV:Phase(), #WV:Entrants(),
             c.pairs > 0 and string.format("Chimney %d%% (%d of %d)", math.floor((c.share or 0) * 100), c.wrapped, c.pairs) or "not drawn yet"))
         GuildOS:Print("/veil clues (hints about your Santa), /veil gallery, /snowball <name>")
-        if GuildOS:IsOfficer() then GuildOS:Print("/veil draw (after sign-ups close), /veil unwrapped, /veil pull, /veil status" .. (WV:MayPreview() and ", /veil preview <phase>, /veil ceremony <rarity>" or "")) end
+        if GuildOS:IsOfficer() then GuildOS:Print("/veil draw (after sign-ups close), /veil unwrapped, /veil mismatch, /veil pull, /veil status" .. (WV:MayPreview() and ", /veil preview <phase>, /veil ceremony <rarity>" or "")) end
     end
 end
 

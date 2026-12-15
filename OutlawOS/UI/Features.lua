@@ -25,16 +25,16 @@ UI:RegisterFeature({
 
 UI:RegisterFeature({
     id = "raids", label = L["Raids"], order = 45,
-    subs = { "sessions", "raiders", "cores", "audit", "raidtools" },
+    subs = { "sessions", "raiders", "cores", "audit", "raidtools", "spoils", "rule", "accounts", "lists", "history" },
     build = function(c, win) GuildOS:CreateRaidHubPanel(c, win) end,
 })
 
 -- One Loot window for every member (issue #346): the rule, the accounts, the lists and the history.
 -- On retail too since issue #183: the history and the equity of personal loot, no soft reserves.
+-- Spoils is a sub-tab of Raids now (Dec 2026): /outlawos open loot [rule|accounts|lists|history] opens it there, and
+-- its switch stays in Settings.
 UI:RegisterFeature({
-    id = "loot", label = "Spoils", order = 90,  -- EKO patch (lore)
-    subs = { "rule", "accounts", "lists", "history" },
-    build = function(c, win) GuildOS:CreateLootWindow(c, win) end,
+    id = "loot", label = "Spoils", order = 90, tab = false, opens = { "raids", "spoils" },  -- EKO patch (lore)
 })
 
 -- The DKP and the guild's wishlists are the Loot window's Accounts and Lists (issue #346): their
@@ -47,6 +47,12 @@ UI:RegisterFeature({
 UI:RegisterFeature({
     id = "wishlist", label = L["Wishlist"], order = 38, tab = false, opens = { "loot", "lists" },   -- retail too since #185
     condition = function() return GuildOS:IsOfficer() and GuildOS:LootSystemShowsWishlist() end,
+})
+
+-- The Shop (Dec 2026): Marks, the spendable side of Notoriety. Keepsakes, Showcase slots, flair, gifts, bounties.
+UI:RegisterFeature({
+    id = "shop", label = "Shop", order = 52,
+    build = function(c, win) GuildOS.MarksPanel:BuildTab(c) end,
 })
 
 -- The Crafts tab (issue #389): the guild's professions and its craft orders in one place. The

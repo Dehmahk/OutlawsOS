@@ -851,6 +851,7 @@ function A:Toast(icon, title, line, sfx, onClick)
     if not f then
         f = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
         f:SetSize(500, 78); f:SetPoint("TOP", UIParent, "TOP", 0, -120); f:SetFrameStrata("DIALOG")
+        f:Hide()   -- a new frame starts shown; without this the first toast of a session showed an empty box for 8 s
         f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
         f:SetBackdropColor(0.04, 0.06, 0.11, 0.95); f:SetBackdropBorderColor(0.85, 0.66, 0.30, 1)
         f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetSize(48, 48); f.icon:SetPoint("LEFT", 14, 0)
