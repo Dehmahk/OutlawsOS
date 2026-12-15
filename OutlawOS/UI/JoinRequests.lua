@@ -606,6 +606,14 @@ local function secureButton()
     b:SetFrameStrata("FULLSCREEN_DIALOG")
     b:RegisterForClicks("AnyUp", "AnyDown")
     b:SetAttribute("type", "macro")
+    -- a gold glow while it is over an Approve button, so the officer sees the click will invite
+    local glow = b:CreateTexture(nil, "OVERLAY")
+    glow:SetAllPoints(); glow:SetColorTexture(1, 0.82, 0.35, 0.18)
+    b:SetScript("OnEnter", function(self_)
+        GameTooltip:SetOwner(self_, "ANCHOR_TOP")
+        GameTooltip:SetText("Click to invite " .. tostring(self_.who or "them") .. " to the guild", 1, 0.82, 0.3)
+        GameTooltip:Show()
+    end)
     b:Hide()
     local last = 0
     b:SetScript("PostClick", function(self_)
@@ -618,6 +626,7 @@ local function secureButton()
     b:SetScript("OnLeave", function(self_)
         local over = self_.over
         if over then local f = over:GetScript("OnLeave"); if f then pcall(f, over) end end
+        GameTooltip:Hide()
         if not InCombatLockdown() then self_:Hide() end
     end)
     local ev = CreateFrame("Frame")
@@ -638,6 +647,6 @@ function GuildOS.SecureInviteOver(btn)
     b:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l * s, bt * s)
     b:SetSize(w * s, h * s)
     b:SetAttribute("macrotext", "/ginvite " .. btn.secureName)
-    b.rid, b.over = btn.secureId, btn
+    b.rid, b.over, b.who = btn.secureId, btn, btn.secureName
     b:Show()
 end

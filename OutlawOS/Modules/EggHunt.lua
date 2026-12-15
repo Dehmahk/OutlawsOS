@@ -635,10 +635,10 @@ function EH:Initialize()
         GuildOS.Compat.After(55, function()
             if EH:Closed() then pcall(EH._AutoDraw, EH) return end
             local d = EH:Day()
-            if d and not EH:Found()[d] then GuildOS:Print("|cffffd200Outlaws' Egg Hunt:|r Day " .. d .. "'s riddle is up! /egg") end
+            if d and not EH:Found()[d] then GuildOS:CatchUp("|cffffd200Egg Hunt:|r day " .. d .. "'s riddle is up (/egg)") end
             if EH:Easter() then
                 local n = EH:SealedCount()
-                if n > 0 then GuildOS:Print(string.format("|cffffd200Happy Easter!|r %d egg%s in your basket to crack open. /egg", n, n == 1 and "" or "s")) end
+                if n > 0 then GuildOS:CatchUp(string.format("|cffffd200Happy Easter!|r %d egg%s to crack open (/egg)", n, n == 1 and "" or "s")) end
             end
         end)
     end)
@@ -668,6 +668,7 @@ function EH:Preview(phase)
     self.clockShift = at - real
     local d = { finds = {}, eggs = {}, opens = {}, water = {}, names = {}, spots = {} }
     self.demo = d
+    if GuildOS.WakeFestival then GuildOS:WakeFestival(self) end
     local LN = GuildOS.LunarNewYear
     local names = LN and LN.DEMO_NAMES or { "Genevieve Hunt", "Ryzen Moros", "Korgran Ironborne" }
     local mk = keyOf(me())

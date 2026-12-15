@@ -133,7 +133,11 @@ function N:BuildTab(panel)
         for _, it in ipairs(list) do
             local est = #it.text * 8 + 40
             if x + est > maxW and x > x0 then x = x0; y = y + 30 end
-            local _, w = chip(parent, it.text, isOn(it.key), x, y, function() onClick(it.key) end)
+            local cb, w = chip(parent, it.text, isOn(it.key), x, y, function() onClick(it.key) end)
+            if it.tip and type(cb) == "table" and cb.HookScript then
+                cb:HookScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetText(it.text, 1, 0.82, 0.3); GameTooltip:AddLine(it.tip, 1, 1, 1, true); GameTooltip:Show() end)
+                cb:HookScript("OnLeave", function() GameTooltip:Hide() end)
+            end
             x = x + w + 6
         end
         return y + 30
@@ -177,6 +181,15 @@ function N:BuildTab(panel)
     local function done(f, y, cy) f:SetHeight(cy + 14); return y + cy + 14 end
 
     local me = function() return UnitName("player") or "" end
+    -- The block screens (UI/NewsBlocksPanel.lua) draw with these same helpers.
+    local H = { T = T, btn = btn, chip = chip, chips = chips, box = box, rule = rule, card = card, done = done,
+        colored = colored, ago = ago, ui = ui, child = child, refresh = function() if refresh then refresh() end end }
+    local BU = N.BlocksUI
+    if BU then BU.lastH = H end   -- the block forms draw their live preview with these helpers
+    local function layoutLabel()
+        local n = (N.Blocks and N.Blocks:IsBoss()) and #N.Blocks:Waiting() or 0
+        return "Issue Builder" .. (n > 0 and (" (" .. n .. ")") or "")
+    end
 
     ------------------------------------------------------------------
     -- Header
@@ -213,6 +226,7 @@ function N:BuildTab(panel)
             list[#list + 1] = { "short", "Short Story" .. (n > 0 and (" (" .. n .. ")") or "") }
         end
         if N:IsTeam() then list[#list + 1] = { "issue", "This Week's Issue" } end
+        if N:IsTeam() and BU then list[#list + 1] = { "layout", layoutLabel() } end
         list[#list + 1] = { "team", "Team" }
         if N:CanReviewApps() then
             local n = #N:Applications("open")
@@ -537,14 +551,55 @@ function N:BuildTab(panel)
     ------------------------------------------------------------------
     -- Story Desk (team)
     ------------------------------------------------------------------
+    ------------------------------------------------------------------
+    -- Story Desk look: painted cards, gold icons, the stories as a table
+    ------------------------------------------------------------------
+    local function ico(parent, path, x, y, s, layer)
+        local t = parent:CreateTexture(nil, layer or "ARTWORK")
+        t:SetTexture(path); t:SetSize(s, s); t:SetPoint("TOPLEFT", x, -y)
+        return t
+    end
+    local function art(name) return MEDIA .. name end
+    -- A painted card with a big emblem, its title and a line under it; returns the frame and where its body starts.
+    local function artCard(y, w, title, sub, emblem)
+        local f = CreateFrame("Frame", nil, child, "BackdropTemplate")
+        f:SetPoint("TOPLEFT", 8, -y); f:SetWidth(w)
+        if BU and BU.Nine then BU.Nine(f, art("gzc_card"), 0.2, 30)
+        else
+            f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+            f:SetBackdropColor(0.04, 0.06, 0.11, 0.9); f:SetBackdropBorderColor(0.72, 0.55, 0.25, 0.9)
+        end
+        ico(f, art(emblem or "gzk_column"), 18, 14, 46)
+        T(f, title, 74, 16, nil, 22, GOLD, "serifBold")
+        T(f, sub, 76, 48, w - 100, 13, IVORY, "italic")
+        local dv = f:CreateTexture(nil, "ARTWORK")
+        dv:SetTexture(art("gzc_divider")); dv:SetPoint("TOPLEFT", 18, -72); dv:SetPoint("TOPRIGHT", -18, -72); dv:SetHeight(10)
+        return f, 92
+    end
+    -- A button with an icon on its left.
+    local function iconBtn(parent, text, iconPath, x, y, fn, gold, h, rightAnchor)
+        local wd = #text * 8 + 62
+        local b = btn(parent, text, wd, x, y, fn, rightAnchor, gold and "gold" or nil, h or 28)
+        if b and b.CreateTexture and iconPath then
+            local t = b:CreateTexture(nil, "OVERLAY")
+            t:SetTexture(iconPath); t:SetSize(18, 18); t:SetPoint("LEFT", b, "LEFT", 10, 0)
+            if iconPath:find("Interface\\Icons\\", 1, true) then t:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+        end
+        return b, wd
+    end
+    N.TEMPLATE_ICON = { raid = art("gzk_recap"), spot = art("gzk_highlights"), bounty = art("gzk_bounty"), craft = "Interface\\Icons\\Trade_BlackSmithing" }
+    N.BEAT_ICON = { dng = art("gzk_recap"), raid = art("gzk_scoreboard"), new = art("gzk_highlights"), econ = art("gzk_coin"),
+        world = art("gzk_classifieds"), col = art("gzk_announce"), letter = art("gzk_letters") }
+    local STAGE_ICON = { idea = art("gzk_puzzle"), draft = art("gzk_column"), review = art("gzk_letters"), approved = art("gzk_highlights"), published = art("gzk_news") }
+    -- The table's columns, from the card's width.
+    local function deskCols(w)
+        return { head = 52, beat = math.floor(w * 0.40), stage = math.floor(w * 0.52), due = math.floor(w * 0.64), author = math.floor(w * 0.71),
+            headW = math.floor(w * 0.40) - 60, beatW = math.floor(w * 0.12) - 8, authorW = math.floor(w * 0.13) }
+    end
+
     local function storyRow(f, s, cy, w)
         local mineS = N.SameName(s.author, me())
         local editor = N:IsEditor()
-        local row = CreateFrame("Frame", nil, f, "BackdropTemplate")
-        local extra = (s.note and s.st == "draft") and 18 or 0
-        row:SetPoint("TOPLEFT", 14, -cy); row:SetPoint("TOPRIGHT", -14, -cy); row:SetHeight(52 + extra)
-        row:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-        row:SetBackdropColor(0.02, 0.04, 0.08, 0.7); row:SetBackdropBorderColor(0.55, 0.42, 0.22, 0.55)
         local buttons = {}
         local function add(text, fn, gold) buttons[#buttons + 1] = { text = text, fn = fn, gold = gold } end
         local function write()
@@ -592,31 +647,59 @@ function N:BuildTab(panel)
                 refresh()
             end)
         end
-        local bw = 0
-        for _, b in ipairs(buttons) do b.w = math.max(60, #b.text * 8 + 16); bw = bw + b.w + 4 end
-        T(row, s.title, 10, 6, w - 40 - bw, 15, CREAM, "serifBold"):SetWordWrap(false)
-        local due = ""
+        -- the row: a line of the table, its other actions under "Move..."
+        local C = deskCols(w)
+        local extra = (s.note and s.st == "draft") and 20 or 0
+        local open = ui.rowOpen == s.id
+        local row = CreateFrame("Frame", nil, f, "BackdropTemplate")
+        row:SetPoint("TOPLEFT", 14, -cy); row:SetPoint("TOPRIGHT", -14, -cy); row:SetHeight(40 + extra + (open and 38 or 0))
+        row:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+        row:SetBackdropColor(0.02, 0.04, 0.08, 0.6); row:SetBackdropBorderColor(0.55, 0.42, 0.22, 0.35)
+        ico(row, art("gzk_news"), 12, 9, 22)
+        T(row, s.title, C.head - 14, 11, C.headW, 15, CREAM, "serif"):SetWordWrap(false)
+        T(row, N.BEAT_TEXT[s.beat] or "News", C.beat - 14, 12, C.beatW, 13, IVORY, "serif"):SetWordWrap(false)
+        -- the stage, as a pill
+        local pill = CreateFrame("Frame", nil, row)
+        pill:SetPoint("TOPLEFT", C.stage - 14, -6); pill:SetSize(140, 28)
+        if BU and BU.Nine then BU.Nine(pill, art("gzc_inset"), 0.06, 8, "BORDER") end
+        ico(pill, STAGE_ICON[s.st] or art("gzk_column"), 12, 6, 16)
+        T(pill, N.STATUS_TEXT[s.st] or s.st, 34, 7, 100, 13, s.st == "review" and GOLD or CREAM, "serif")
+        local dueTxt = "-"
         if s.due and s.st ~= "published" and s.st ~= "approved" then
-            due = s.due < time() and "  \194\183  |cffff7a5aLATE|r" or ("  \194\183  due " .. date("%a", s.due))
+            dueTxt = s.due < time() and "|cffff7a5aLATE|r" or (date("%b %d", s.due):gsub(" 0", " "))
         end
-        local meta = (N.BEAT_TEXT[s.beat] or "News") .. "  \194\183  " .. colored(s.author or "?") .. "  \194\183  " .. ago(math.floor((s.rev or 0) / 100))
-            .. ((s.body or "") ~= "" and ("  \194\183  " .. #s.body .. " chars") or "  \194\183  |cffcc8866not written yet|r") .. due
-            .. (s.tipFrom and ("  \194\183  tip from " .. s.tipFrom) or "")
-        T(row, meta, 10, 30, w - 40 - bw, 12, SOFT, "serif"):SetWordWrap(false)
-        if extra > 0 then T(row, "|cffffb070Editor:|r " .. s.note, 10, 48, w - 40 - bw, 12, IVORY, "italic"):SetWordWrap(false) end
+        T(row, dueTxt, C.due - 14, 12, C.author - C.due - 6, 13, IVORY, "serif")
+        T(row, colored(s.author or "?"), C.author - 14, 12, C.authorW, 13, IVORY, "serif"):SetWordWrap(false)
+        -- Edit (write) and Move... (everything else)
+        local writeB, rest
+        for _, b in ipairs(buttons) do if b.text == "Write" then writeB = b else rest = rest or {}; rest[#rest + 1] = b end end
         local rx = -8
-        for i = #buttons, 1, -1 do
-            local b = buttons[i]
-            btn(row, b.text, b.w, rx, 13, b.fn, true, b.gold and "gold" or nil, 26)
-            rx = rx - b.w - 4
+        if rest then
+            btn(row, open and "Close" or "Move...", 86, rx, 7, function() ui.rowOpen = (ui.rowOpen ~= s.id) and s.id or nil; refresh() end, true, nil, 26)
+            rx = rx - 90
+        end
+        if writeB then btn(row, "Edit", 72, rx, 7, writeB.fn, true, nil, 26) end
+        if extra > 0 then T(row, "|cffffb070Editor:|r " .. s.note, C.head - 14, 34, w - C.head - 40, 12, IVORY, "italic"):SetWordWrap(false) end
+        if open and rest then
+            local ax = C.head - 14
+            T(row, "Move or do:", ax, 44 + extra, nil, 12, GOLDL or GOLD, "italic")
+            ax = ax + 80
+            for _, b in ipairs(rest) do
+                local wd = math.max(70, #b.text * 8 + 20)
+                btn(row, b.text, wd, ax, 40 + extra, b.fn, false, b.gold and "gold" or nil, 26)
+                ax = ax + wd + 6
+            end
         end
         row:EnableMouse(true)
         row:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(s.title, 1, 0.82, 0.2, true)
+            local meta = colored(s.author or "?") .. "  \194\183  " .. ago(math.floor((s.rev or 0) / 100)) .. ((s.body or "") ~= "" and ("  \194\183  " .. #s.body .. " characters") or "  \194\183  not written yet")
+                .. (s.tipFrom and ("  \194\183  tip from " .. s.tipFrom) or "")
+            GameTooltip:AddLine(meta, 0.7, 0.7, 0.7, true)
             GameTooltip:AddLine((s.body or "") ~= "" and s.body or "Not written yet.", 1, 1, 1, true); GameTooltip:Show()
         end)
         row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        cy = cy + 58 + extra
+        cy = cy + 44 + extra + (open and 38 or 0)
         -- Interviews and quotes for this story: answers and allowed quotes go into it with one click.
         for _, iv in ipairs(N:Interviews()) do
             if iv.story == s.id and iv.st ~= "gone" then
@@ -672,12 +755,11 @@ function N:BuildTab(panel)
     end
 
     local function templatesCard(y, w)
-        local f, cy = card(8, y, w, "Start a Story", "Pick a template, or a starter from what OutlawOS knows about the week.")
-        T(f, "Templates:", 18, cy + 4, nil, 13, GOLD, "serif")
-        local x = 110
+        local f, cy = artCard(y, w, "Start a Story", "Pick a template, or start from guild data below to get rolling.", "gzk_column")
+        T(f, "Templates:", 20, cy + 6, nil, 14, GOLD, "serifBold")
+        local x = 180
         for _, tp in ipairs(N.TEMPLATES) do
-            local bw = #tp.text * 8 + 26
-            btn(f, tp.text, bw, x, cy, function()
+            local _, bw = iconBtn(f, (tp.text:gsub("(%a)(%w*)", function(a2, b2) return a2:upper() .. b2 end)), N.TEMPLATE_ICON[tp.key], x, cy, function()
                 local ok, rec = N:SaveStory({ title = tp.title .. "...", body = tp.body, beat = tp.beat, st = "draft" })
                 if not ok then GuildOS:Print(rec) return end
                 writeBox("Headline", "The headline for your " .. tp.text:lower() .. ".", tp.title, function(t)
@@ -685,62 +767,76 @@ function N:BuildTab(panel)
                     refresh()
                 end)
                 refresh()
-            end, false, nil, 24)
-            x = x + bw + 6
+            end, false, 30)
+            x = x + bw + 8
         end
-        cy = cy + 34
+        cy = cy + 42
         local list = N:Starters()
         if #list > 0 then
-            rule(f, cy); cy = cy + 10
             for i, st in ipairs(list) do
                 if i > 8 then break end
                 local covers = N:CoverOf(st.beat)
-                T(f, "|cfffacc6b" .. st.head .. ":|r " .. st.text .. (#covers > 0 and ("  |cff8f8a7e(" .. table.concat(covers, ", ") .. "'s beat)|r") or ""),
-                    18, cy + 4, w - 36 - 130, 13, IVORY, "serif"):SetWordWrap(false)
-                btn(f, "Start story", 120, -18, cy, function()
+                T(f, st.head .. ":", 20, cy + 6, 220, 13, GOLD, "serif"):SetWordWrap(false)
+                T(f, st.text .. (#covers > 0 and ("  |cff8f8a7e(" .. table.concat(covers, ", ") .. "'s beat)|r") or ""), 250, cy + 6, w - 250 - 150, 13, IVORY, "serif"):SetWordWrap(false)
+                btn(f, "Start story", 120, -20, cy + 2, function()
                     local ok, why = N:SaveStory({ title = st.head, body = st.text, st = "draft", beat = st.beat })
                     if not ok and why then GuildOS:Print(why) end
                     refresh()
-                end, true, nil, 24)
-                cy = cy + 28
+                end, true, nil, 26)
+                cy = cy + 30
             end
         end
-        rule(f, cy); cy = cy + 10
-        T(f, "Or your own:", 18, cy + 4, nil, 13, GOLD, "serif")
-        local tb = box(f, w - 36 - 120 - 240, 120, cy, "Headline", "title", N.TITLE_MAX)
-        btn(f, "Save as idea", 112, -130, cy, function()
+        local dv = f:CreateTexture(nil, "ARTWORK")
+        dv:SetTexture(art("gzc_divider")); dv:SetPoint("TOPLEFT", 18, -(cy + 4)); dv:SetPoint("TOPRIGHT", -18, -(cy + 4)); dv:SetHeight(10)
+        cy = cy + 20
+        T(f, "Or your own:", 20, cy + 6, nil, 14, GOLD, "serifBold")
+        local tb = box(f, w - 180 - 280, 150, cy + 2, "Headline", "title", N.TITLE_MAX)
+        btn(f, "Save as idea", 124, -144, cy, function()
             local ok, why = N:SaveStory({ title = tb:GetText(), beat = ui.beat, st = "idea" })
             if not ok then GuildOS:Print(why) else ui.drafts.title = "" end
             tb:ClearFocus(); refresh()
-        end, true)
-        btn(f, "Write it", 104, -18, cy, function()
+        end, true, nil, 32)
+        btn(f, "Write it", 116, -20, cy, function()
             local ok, rec = N:SaveStory({ title = tb:GetText(), beat = ui.beat, st = "draft" })
             if not ok then GuildOS:Print(rec) return end
             ui.drafts.title = ""; tb:ClearFocus()
             writeBox("Write: " .. rec.title, "The story (" .. N.BODY_MAX .. " characters at most).", "", function(t) N:SaveStory({ id = rec.id, body = t }); refresh() end)
             refresh()
-        end, true, "gold")
-        cy = cy + 34
-        T(f, "Beat:", 18, cy + 4, nil, 13, GOLD, "serif")
-        cy = chips(f, N.BEATS, 70, cy, w - 18, function(k) return ui.beat == k end, function(k) ui.beat = k; refresh() end)
-        return done(f, y, cy)
+        end, true, "gold", 32)
+        cy = cy + 42
+        T(f, "Beat:", 20, cy + 6, nil, 14, GOLD, "serifBold")
+        local bx = 150
+        for _, bt in ipairs(N.BEATS) do
+            local wd = #bt.text * 8 + 62
+            if bx + wd > w - 20 and bx > 150 then bx = 150; cy = cy + 34 end
+            iconBtn(f, bt.text, N.BEAT_ICON[bt.key], bx, cy, function() ui.beat = bt.key; refresh() end, ui.beat == bt.key, 28)
+            bx = bx + wd + 6
+        end
+        cy = cy + 44
+        f:SetHeight(cy)
+        return y + cy + 10
     end
 
     local function deskCard(y, w)
-        local f, cy = card(8, y, w, "The Story Desk", "Idea, then Drafting, then In Review; the Editor approves stories for the issue.")
+        local f, cy = artCard(y, w, "The Story Desk", "Track stories, move them through review, and get them in the paper.", "gzk_column")
+        local C = deskCols(w)
+        -- the table's header
+        local hd = CreateFrame("Frame", nil, f)
+        hd:SetPoint("TOPLEFT", 14, -cy); hd:SetPoint("TOPRIGHT", -14, -cy); hd:SetHeight(30)
+        if BU and BU.Nine then BU.Nine(hd, art("gzc_inset"), 0.06, 8, "BORDER") end
+        for _, c in ipairs({ { "Headline", C.head - 14 }, { "Beat", C.beat - 14 }, { "Stage", C.stage + 40 }, { "Due", C.due - 14 }, { "Author", C.author - 14 } }) do
+            T(hd, c[1], c[2], 7, nil, 14, GOLD, "serifBold")
+        end
+        T(hd, "Actions", -40, 7, nil, 14, GOLD, "serifBold", "RIGHT")
+        cy = cy + 36
         local any = false
         for _, st in ipairs({ "review", "draft", "idea", "approved" }) do
-            local list = N:Stories(st)
-            if #list > 0 then
-                any = true
-                T(f, N.STATUS_TEXT[st] .. "  (" .. #list .. ")", 18, cy, nil, 16, st == "review" and GOLD or CREAM, "serifBold")
-                cy = cy + 28
-                for _, s in ipairs(list) do cy = storyRow(f, s, cy, w) end
-                cy = cy + 6
-            end
+            for _, s in ipairs(N:Stories(st)) do any = true; cy = storyRow(f, s, cy, w) end
         end
-        if not any then T(f, "No stories yet. Start one above, or from a tip.", 18, cy, w - 36, 13, SOFT, "italic"); cy = cy + 26 end
-        return done(f, y, cy)
+        if not any then T(f, "No stories yet. Start one above, or from a tip.", 20, cy + 4, w - 40, 14, SOFT, "italic"); cy = cy + 30 end
+        cy = cy + 10
+        f:SetHeight(cy)
+        return y + cy + 10
     end
 
     ------------------------------------------------------------------
@@ -927,15 +1023,18 @@ function N:BuildTab(panel)
         local list = N:Applications()
         local canGive = GuildOS:IsOfficer()
         if #list == 0 then T(f, "No applications yet. Members apply from the Team tab.", 18, cy, nil, 13, SOFT, "italic"); cy = cy + 28 end
-        local STT = { open = "|cfffacc6bNew|r", accepted = "|cff7fd28aAccepted|r", declined = "|cff8f8a7eDeclined|r", recommended = "|cff7fd28aRecommended, waiting for an officer|r" }
+        local STT = { open = "|cfffacc6bNew|r", accepted = "|cff7fd28aAccepted|r", declined = "|cff8f8a7eDeclined|r", withdrawn = "|cff8f8a7eWithdrawn|r", recommended = "|cff7fd28aRecommended, waiting for an officer|r" }
+        local declBox = box(f, w - 36, 18, cy, "Optional note shown to the applicant if you decline (" .. N.APP_NOTE_MAX .. " characters)", "declnote", N.APP_NOTE_MAX)
+        cy = cy + 36
         for i, a in ipairs(list) do
             if i > 25 then break end
-            T(f, colored(a.from) .. "  |cff8f8a7e" .. ago(a.at) .. "  \194\183  for " .. a.role .. (a.beats ~= "" and ("  \194\183  " .. N.ListBeats(a.beats)) or "") .. "|r  " .. (STT[a.st] or ""),
+            local trial = (a.st == "accepted" and a.dat) and ("  |cff8f8a7e(trial ends " .. date("%b %d", a.dat + N.TRIAL_DAYS * 86400) .. ")|r") or ""
+            T(f, colored(a.from) .. "  |cff8f8a7e" .. ago(a.at) .. "  \194\183  for " .. a.role .. (a.beats ~= "" and ("  \194\183  " .. N.ListBeats(a.beats)) or "") .. "|r  " .. (STT[a.st] or "") .. trial,
                 18, cy, w - 330, 12, SOFT, "serif"):SetWordWrap(false)
             T(f, "\226\128\156" .. a.text .. "\226\128\157", 18, cy + 18, w - 330, 13, a.st == "open" and IVORY or SOFT, "italic"):SetWordWrap(false)
             local rx = -18
             if a.st == "open" or a.st == "recommended" then
-                btn(f, "Decline", 80, rx, cy + 4, function() N:DecideApp(a.id, "declined"); refresh() end, true, nil, 24)
+                btn(f, "Decline", 80, rx, cy + 4, function() N:DecideApp(a.id, "declined", declBox:GetText()); ui.drafts.declnote = ""; refresh() end, true, nil, 24)
                 rx = rx - 90
                 if a.st == "open" or canGive then
                     btn(f, canGive and "Accept" or "Recommend", 100, rx, cy + 4, function()
@@ -947,6 +1046,14 @@ function N:BuildTab(panel)
                 end
             end
             btn(f, "Whisper", 80, rx, cy + 4, function() if ChatFrame_OpenChat then pcall(ChatFrame_OpenChat, "/w " .. a.from .. " ") end end, true, nil, 24)
+            if a.link and a.link ~= "" then
+                T(f, "|cff8f8a7eSample:|r " .. a.link, 18, cy + 36, w - 330, 12, SOFT, "serif"):SetWordWrap(false)
+                cy = cy + 18
+            end
+            if a.st == "declined" and a.note and a.note ~= "" then
+                T(f, "|cff8f8a7eNote sent:|r " .. a.note, 18, cy + 36, w - 330, 12, SOFT, "italic"):SetWordWrap(false)
+                cy = cy + 18
+            end
             cy = cy + 44
         end
         return done(f, y, cy)
@@ -1581,7 +1688,7 @@ function N:BuildTab(panel)
             nameHot(pg, disp, Q(36), Q(ry + 4), Q(205), Q(34))
             PT(pg, colored(disp), Q(42), Q(ry + 11), Q(200), F(21), IVORY, "serif", nil, true):SetWordWrap(false)
             TX(pg, "tm_press", Q(255), Q(ry + 6), Q(26), Q(28))
-            PT(pg, r.role, Q(291), Q(ry + 11), Q(110), F(21), r.role == "Editor" and { 0.98, 0.85, 0.55 } or IVORY, "serif", nil, true)
+            PT(pg, r.role, Q(291), Q(ry + 11), Q(150), F(r.role:len() > 10 and 17 or 21), r.role == "Editor" and { 0.98, 0.85, 0.55 } or IVORY, "serif", nil, true):SetWordWrap(false)
             PT(pg, tostring(st.filed), C(466, 100), Q(ry + 11), Q(100), F(21), IVORY, "serif", "CENTER", true)
             PT(pg, tostring(st.published), C(628, 100), Q(ry + 11), Q(100), F(21), IVORY, "serif", "CENTER", true)
             PT(pg, tostring(st.reacts), C(781, 100), Q(ry + 11), Q(100), F(21), IVORY, "serif", "CENTER", true)
@@ -1609,7 +1716,7 @@ function N:BuildTab(panel)
         local onTeam = N:IsTeam()
         local count = 0
         for _ in pairs(mineB) do count = count + 1 end
-        for k, b in ipairs(N.BEATS) do
+        for k, b in ipairs(N.TEAM_BEATS or N.BEATS) do
             local cy = ({ 111, 142, 173, 204, 234, 264 })[k] or (111 + (k - 1) * 31)
             local on = mineB[b.key] and true or false
             TX(pg, on and "tm_box_on" or "tm_box_off", Q(1408), Q(cy - 11), Q(22), Q(22))
@@ -1619,7 +1726,7 @@ function N:BuildTab(panel)
                 if not on and count >= 3 then GuildOS:Print("Pick up to 3 beats. Untick one first.") return end
                 mineB[b.key] = not on or nil
                 local l = {}
-                for _, bb in ipairs(N.BEATS) do if mineB[bb.key] then l[#l + 1] = bb.key end end
+                for _, bb in ipairs(N.TEAM_BEATS or N.BEATS) do if mineB[bb.key] then l[#l + 1] = bb.key end end
                 N:SetBeats(table.concat(l, ",")); refresh()
             end, onTeam and "Tips and story starters for your beats come to you first." or "For Gazette team members.")
         end
@@ -1687,7 +1794,12 @@ function N:BuildTab(panel)
         L(TX(pg, "tm_rules", Q(1394), Q(YB), Q(259), Q(182)))
         PT(pg, "Ask before you quote someone.", Q(1432), Q(YB + 110), Q(215), F(16), IVORY, "italic", nil, true):SetWordWrap(false)
         local yy = top + Q(total) + 8
-        return teamCard(yy, W, true)
+        yy = teamCard(yy, W, true)
+        if BU then
+            local okR, ry = pcall(BU.RolesCard, H, yy, W)
+            if okR and ry then yy = ry else GuildOS:Print("OutlawOS Gazette roles: " .. tostring(ry)) end
+        end
+        return yy
     end
 
     local function gazettePage(W)
@@ -1695,7 +1807,7 @@ function N:BuildTab(panel)
         local d = N:DB()
         local week = N.WeekKey()
         local view = ui.tab
-        if (view == "desk" or view == "issue") and not N:IsTeam() then view = "gazette" end
+        if (view == "desk" or view == "issue" or view == "layout") and not N:IsTeam() then view = "gazette" end
         if view == "apps" and not N:CanReviewApps() then view = "gazette" end
         ui.tab = view
         local S = W / 1404
@@ -1707,7 +1819,11 @@ function N:BuildTab(panel)
         page:SetPoint("TOPLEFT", 8, 0); page:SetSize(W, Z(260))
 
         -- Banner and its three buttons.
-        TX(page, "gz_banner", 0, 0, W, Z(205))
+        local banner = TX(page, "gz_banner", 0, 0, W, Z(205))
+        do   -- the issue's theme tints the masthead
+            local th = N.Blocks and N.Blocks:Theme()
+            if th and th.tint then banner:SetVertexColor(th.tint[1], th.tint[2], th.tint[3]) end
+        end
         local tabsDef = { { "gazette", "Newsroom", "gzi_newsroom", 255, 448 }, { "short", "Short Story of the Week", "gzi_trophy", 452, 718 }, { "back", "Back Issues", "gzi_book", 722, 916 } }
         for _, t in ipairs(tabsDef) do
             local on = view == t[1]
@@ -1721,6 +1837,7 @@ function N:BuildTab(panel)
         do
             local list = { { "tips", "Tip Line" .. ((N:IsTeam() and #N:Tips("open") > 0) and (" (" .. #N:Tips("open") .. ")") or "") }, { "ads", "Classifieds" } }
             if N:IsTeam() then list[#list + 1] = { "desk", "Story Desk" }; list[#list + 1] = { "issue", "This Week's Issue" } end
+            if N:IsTeam() and BU then list[#list + 1] = { "layout", layoutLabel() } end
             list[#list + 1] = { "team", "Team" }
             if N:CanReviewApps() then
                 local n = #N:Applications("open")
@@ -1779,6 +1896,9 @@ function N:BuildTab(panel)
                     yy = adsCard(top, Wc)
                 end
             elseif view == "issue" then yy = issueCard(top, Wc)
+            elseif view == "layout" and BU then
+                local ok, r = pcall(BU.Desk, H, top, Wc)
+                if ok then yy = r else GuildOS:Print("OutlawOS Issue Builder: " .. tostring(r)) end
             elseif view == "team" then
                 local ok, r = pcall(teamArt, top, Wc)
                 if ok then yy = r else
@@ -1811,210 +1931,57 @@ function N:BuildTab(panel)
         local iss = d and d.issues[week]
         if iss then N:MarkRead(week) end
 
-        -- The parchment page and the dark sidebar (heights set at the end).
-        local pg = CreateFrame("Frame", nil, page)
-        pg:SetPoint("TOPLEFT", X(250), -top); pg:SetWidth(Z(1284 - 250))
-        local pgt = pg:CreateTexture(nil, "BACKGROUND"); pgt:SetAllPoints(); pgt:SetTexture(MEDIA .. "gz_page")
-        local sb = CreateFrame("Frame", nil, page, "BackdropTemplate")
-        sb:SetPoint("TOPLEFT", X(1296), -top); sb:SetWidth(Z(1644 - 1296))
-        sb:SetBackdrop({ bgFile = MEDIA .. "gz_dark", edgeFile = WHITE, edgeSize = 1, tile = true, tileSize = 128 })
-        sb:SetBackdropBorderColor(0.72, 0.55, 0.25, 0.9)
-
-        -- Week line.
-        local issueNo = 0
-        for _, i2 in ipairs(N:Issues()) do if (tonumber(i2.week) or 0) <= (tonumber(week) or 0) then issueNo = issueNo + 1 end end
-        if not iss then issueNo = issueNo + 1 end
-        PT(pg, "Week of " .. (date("%B %d", tonumber(week) or 0):gsub(" 0", " ")) .. "   \226\151\134   Issue No. " .. issueNo,
-            0, Z(14), Z(1034), fz(40), INK, "serifBold", "CENTER")
-        local dv = pg:CreateTexture(nil, "ARTWORK"); dv:SetTexture(MEDIA .. "divider"); dv:SetVertexColor(0.45, 0.28, 0.10)
-        dv:SetSize(Z(520), Z(14)); dv:SetPoint("TOP", 0, -Z(46))
-
-        local colL, colLW = X(266) - X(250), Z(856 - 266)
-        local colM, colMW = X(868) - X(250), Z(1272 - 868)
-        local hdrH = Z(46)
-        local function cardHead(parent, x, y, w, icon, title)
-            three(parent, "gz_hdr", x, y, w, hdrH, 14, 96, 512)
-            TX(parent, icon, x + Z(8), y + Z(7), Z(32), Z(32))
-            PT(parent, title, x + Z(48), y + Z(10), nil, fz(36), { 0.98, 0.90, 0.72 }, "serifBold", nil, true)
-            return y + hdrH
+        -- The live edition's blocks (UI/NewsBlocksPanel.lua), above the week's page.
+        if BU then
+            local okB, ny = pcall(BU.Front, H, top, W - 16)
+            if okB and ny then top = ny else GuildOS:Print("OutlawOS Gazette blocks: " .. tostring(ny)) end
         end
-        local function body(parent, x, y, w, h, dark)
-            local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-            f:SetPoint("TOPLEFT", x, -y); f:SetSize(w, h)
-            f:SetBackdrop({ bgFile = MEDIA .. (dark and "gz_dark" or "gz_parch"), edgeFile = WHITE, edgeSize = 1, tile = true, tileSize = 256 })
-            f:SetBackdropBorderColor(0.45, 0.30, 0.12, 0.8)
-            f:SetFrameLevel(parent:GetFrameLevel() + 1)
-            return f
-        end
-
-        -- LEFT: Story of the Week (or the published issue).
-        local ly = Z(386 - 326)
-        if iss then
-            ly = cardHead(pg, colL, ly, colLW, "gzi_star", "This Week's Issue")
-            local bf = body(pg, colL, ly, colLW, 10)
-            local txt = render(iss.text):gsub("|cfffacc6b", "|cff5a2e08"):gsub("|cffd8cfb8", "|cff5a3a1a")
-            local fs = PT(bf, txt, Z(12), Z(10), colLW - Z(24), fz(26), INK, "serif")
-            local h = math.ceil(fs:GetStringHeight() or 100) + Z(24)
-            bf:SetHeight(h)
-            ly = ly + h + Z(12)
-        else
-            ly = cardHead(pg, colL, ly, colLW, "gzi_star", "Story of the Week")
-            local st = climbers[1]
-            local by = st and st.name or (levelers[1] and levelers[1].name)
-            local first = by and (by:match("^(%S+)") or by) or nil
-            local head = st and (first .. " Takes the Notoriety Crown!") or (levelers[1] and (first .. " Levels Up the Fastest!")) or "A Quiet Week on the Road"
-            local sub = st and ("With a stellar +" .. st.n .. " points, " .. st.name .. " leads this week's race.")
-                or (levelers[1] and (levelers[1].name .. " gained " .. levelers[1].n .. " levels this week.")) or "No standings yet. Get out there, Outlaws!"
-            local bodyTxt = st and ("A fierce week of questing and dungeon runs has put " .. st.name .. " at the top of the Notoriety charts. Congratulations!")
-                or "Every bounty, every ding and every dungeon counts. Next week's story could be yours."
-            local bh = Z(150)
-            local bf = body(pg, colL, ly, colLW, bh)
-            PT(bf, head, Z(10), Z(10), colLW - Z(20), fz(44), INK, "serifBold")
-            PT(bf, sub, Z(10), Z(50), colLW - Z(20), fz(28), INK_SOFT, "italic")
-            PT(bf, bodyTxt, Z(10), Z(86), colLW - Z(20), fz(28), INK, "serif")
-            if by then nameHot(bf, by, Z(10), Z(8), colLW - Z(20), Z(70)) end
-            ly = ly + bh + Z(14)
-        end
-        -- LEFT: In the Ledger.
-        ly = cardHead(pg, colL, ly, colLW, "gzi_ledger", "In the Ledger")
-        local rows = {
-            { "New Members:", #mv.joins .. (#mv.joins == 1 and " brave soul joined our ranks this week!" or " brave souls joined our ranks this week!"), mv.joins, "joins" },
-            { "Departures:", #mv.leaves .. (#mv.leaves == 1 and " member has moved on." or " members have moved on."), GuildOS:IsOfficer() and mv.leaves or nil, "leaves" },
-            { "Promotions:", #mv.promos .. " earned new ranks.", nil },
-        }
-        ui.open = ui.open or {}
-        local rh = Z(33)
-        local lf = body(pg, colL, ly, colLW, 10)
-        local ry = Z(8)
-        for _, r in ipairs(rows) do
-            PT(lf, r[1], Z(10), ry, nil, fz(30), INK, "serifBold")
-            PT(lf, r[2], Z(222), ry + Z(2), colLW - Z(232), fz(27), INK, "serif")
-            if r[3] and #r[3] > 0 then
-                hot(lf, Z(222), ry, colLW - Z(232), rh - Z(4), function() ui.open[r[4]] = not ui.open[r[4]] or nil; refresh() end, "Click to " .. (ui.open[r[4]] and "hide" or "show") .. " the names")
-                ry = ry + rh
-                if ui.open[r[4]] then
-                    local names = {}
-                    for i, n in ipairs(r[3]) do if i <= 40 then names[#names + 1] = colored(n) end end
-                    local fs = PT(lf, table.concat(names, ", ") .. (#r[3] > 40 and (" and " .. (#r[3] - 40) .. " more") or ""), Z(222), ry - Z(4), colLW - Z(232), fz(24), INK, "serif")
-                    ry = ry + math.ceil(fs:GetStringHeight() or 20) + Z(6)
-                end
+        -- This Week in the Guild: the week's numbers in one slim strip under the issue (this week's issue only).
+        local fullH = 0
+        if not ui.frontWeek or tostring(ui.frontWeek) == tostring(week) then
+            local SW = W - 16
+            local sf = CreateFrame("Frame", nil, page, "BackdropTemplate")
+            sf:SetPoint("TOPLEFT", 0, -top); sf:SetWidth(SW)
+            if BU and BU.Nine then BU.Nine(sf, MEDIA .. "gzc_card", 0.2, 30)
             else
-                ry = ry + rh
+                sf:SetBackdrop({ bgFile = MEDIA .. "gz_dark", edgeFile = WHITE, edgeSize = 1, tile = true, tileSize = 128 })
+                sf:SetBackdropBorderColor(0.72, 0.55, 0.25, 0.9)
             end
-        end
-        lf:SetHeight(ry + Z(4))
-        ly = ly + ry + Z(16)
-
-        -- MIDDLE: On the Road.
-        local my = Z(386 - 326)
-        my = cardHead(pg, colM, my, colMW, "gzi_swords", "On the Road")
-        local road = { { "Dungeon Runs", #runs .. " this week" } }
-        if runners[1] then road[#road + 1] = { "Top Runner", runners[1].name, runners[1].name, "(" .. runners[1].n .. ")" } end
-        if levelers[1] then road[#road + 1] = { "Top Leveler", levelers[1].name, levelers[1].name, "(+" .. levelers[1].n .. ")" } end
-        if climbers[1] then road[#road + 1] = { "Notoriety Climber", climbers[1].name, climbers[1].name, "(+" .. climbers[1].n .. ")" } end
-        if hunter and hunter.name then road[#road + 1] = { "Bounty Hunter", hunter.name, hunter.name } end
-        if lotwName then road[#road + 1] = { "Location of the Week", tostring(lotwName) } end
-        local rf = body(pg, colM, my, colMW, #road * Z(34) + Z(10), true)
-        for i, r in ipairs(road) do
-            local yy = Z(6) + (i - 1) * Z(34)
-            PT(rf, r[1], Z(26), yy + Z(6), nil, fz(29), GOLDL, "serif", nil, true)
-            local v = r[3] and (colored(r[2]) .. (r[4] and (" |cffb8a888" .. r[4] .. "|r") or "")) or r[2]
-            PT(rf, v, -Z(24), yy + Z(6), colMW * 0.7, fz(29), CREAM, "serif", "RIGHT", true):SetWordWrap(false)
-            if r[3] then nameHot(rf, r[3], colMW * 0.45, yy, colMW * 0.55 - Z(20), Z(32)) end
-            if i < #road then
-                local ln = rf:CreateTexture(nil, "ARTWORK"); ln:SetTexture(WHITE); ln:SetVertexColor(0.72, 0.55, 0.25, 0.25)
-                ln:SetPoint("TOPLEFT", Z(20), -(yy + Z(34))); ln:SetSize(colMW - Z(40), 1)
+            TX(sf, "gzk_scoreboard", 16, 12, 26, 26)
+            T(sf, "THIS WEEK IN THE GUILD", 50, 17, nil, 14, GOLD, "serifBold")
+            local rotm = N:ReporterOfMonth()
+            local nextAt = N:NextScheduled() or (ws + 7 * 86400)
+            local tiles = {
+                { "New Members", tostring(#mv.joins) },
+                { "Promotions", tostring(#mv.promos) },
+                { "Dungeon Runs", tostring(#runs) },
+                { "Top Runner", runners[1] and (colored(runners[1].name) .. " |cffb8a888(" .. runners[1].n .. ")|r"), runners[1] and runners[1].name },
+                { "Top Leveler", levelers[1] and (colored(levelers[1].name) .. " |cffb8a888(+" .. levelers[1].n .. ")|r"), levelers[1] and levelers[1].name },
+                { "Notoriety Climber", climbers[1] and (colored(climbers[1].name) .. " |cffb8a888(+" .. climbers[1].n .. ")|r"), climbers[1] and climbers[1].name },
+                { "Bounty Hunter", hunter and hunter.name and colored(hunter.name), hunter and hunter.name },
+                { "Location of the Week", lotwName and tostring(lotwName) },
+                { "Reporter of the Month", rotm and colored(rotm), rotm },
+                { "Next Issue", (date("%a, %b %d", nextAt):gsub(" 0", " ")) },
+            }
+            local cols = SW >= 1100 and 5 or (SW >= 760 and 4 or 3)
+            local tw = math.floor((SW - 28) / cols)
+            local ty = 52
+            for i, t in ipairs(tiles) do
+                local c = (i - 1) % cols
+                if c == 0 and i > 1 then ty = ty + 50 end
+                local tx = 14 + c * tw
+                T(sf, t[1], tx, ty, tw - 10, 12, GOLDL, "serif")
+                T(sf, t[2] or "|cff8f8a7enot yet|r", tx, ty + 18, tw - 10, 14, CREAM, "serifBold"):SetWordWrap(false)
+                if t[3] then nameHot(sf, t[3], tx, ty + 14, tw - 10, 22) end
             end
+            ty = ty + 58
+            btn(sf, "Send a tip", 120, -18, 14, function() ui.tab = "tips"; refresh() end, true, "gold", 26)
+            btn(sf, "Classifieds", 120, -144, 14, function() ui.tab = "ads"; refresh() end, true, nil, 26)
+            sf:SetHeight(ty)
+            fullH = ty
         end
-        my = my + #road * Z(34) + Z(24)
-        -- MIDDLE: Earned their colors.
-        my = cardHead(pg, colM, my, colMW, "gzi_medal", "Earned their colors")
-        local promos = mv.promos
-        local showN = ui.open.colors and #promos or math.min(5, #promos)
-        local cf = body(pg, colM, my, colMW, 10, true)
-        local cyy = Z(6)
-        if #promos == 0 then PT(cf, "No promotions yet this week.", Z(26), cyy + Z(6), nil, fz(27), SOFT, "italic", nil, true); cyy = cyy + Z(32) end
-        for i = 1, showN do
-            local g = promos[i]
-            PT(cf, colored(g.name) .. (g.alts > 0 and (" |cff8f8a7e+" .. g.alts .. "|r") or ""), Z(26), cyy + Z(4), colMW * 0.5, fz(29), CREAM, "serif", nil, true)
-            PT(cf, "\226\134\146", colMW * 0.5 + Z(10), cyy + Z(4), nil, fz(29), CREAM, "serif", nil, true)
-            PT(cf, tostring(g.rank), colMW * 0.5 + Z(40), cyy + Z(4), colMW * 0.45, fz(29), CREAM, "serif", nil, true)
-            nameHot(cf, g.name, Z(20), cyy, colMW * 0.48, Z(28))
-            cyy = cyy + Z(29)
-        end
-        if #promos > 5 then
-            PT(cf, ui.open.colors and "show less" or ("and " .. (#promos - 5) .. " more\226\128\166"), Z(26), cyy + Z(4), nil, fz(26), GOLDL, "italic", nil, true)
-            hot(cf, Z(20), cyy, Z(220), Z(26), function() ui.open.colors = not ui.open.colors or nil; refresh() end)
-            cyy = cyy + Z(29)
-        end
-        cf:SetHeight(cyy + Z(8))
-        my = my + cyy + Z(22)
 
-        local pageH = math.max(ly, my) + Z(6)
-        pg:SetHeight(pageH)
-
-        -- SIDEBAR.
-        local sw = Z(1644 - 1296)
-        local sx, sy = Z(6), Z(16)
-        local scw = sw - Z(12)
-        sy = cardHead(sb, sx, sy, scw, "gzi_crown", "Reporter of the Month")
-        local rotm = N:ReporterOfMonth()
-        local s1 = body(sb, sx, sy, scw, Z(124))
-        local hp = s1:CreateTexture(nil, "ARTWORK"); hp:SetTexture(MEDIA .. "gz_hooded"); hp:SetPoint("TOPLEFT", Z(8), -Z(6)); hp:SetSize(Z(108), Z(112))
-        PT(s1, rotm and colored(rotm) or "Not named yet", Z(128), Z(12), scw - Z(136), fz(40), INK, "serifBold")
-        PT(s1, rotm and "Thank you for keeping the Outlaws informed!" or "Your stories keep our alliance informed!", Z(128), Z(54), scw - Z(136), fz(30), INK_SOFT, "italic")
-        if rotm then nameHot(s1, rotm, 0, 0, scw, Z(124)) end
-        sy = sy + Z(124) + Z(16)
-        sy = cardHead(sb, sx, sy, scw, "gzi_calendar", "Next Issue")
-        local at = N:NextScheduled() or (ws + 7 * 86400)
-        local s2 = body(sb, sx, sy, scw, Z(150))
-        PT(s2, (date("%A, %b %d", at):gsub(" 0", " ")), Z(24), Z(10), scw - Z(30), fz(36), INK, "serifBold")
-        PT(s2, "Send us your tips and stories!", Z(24), Z(46), scw - Z(30), fz(30), INK_SOFT, "italic")
-        local tb = TX(s2, "gz_sendtip", Z(38), Z(86), Z(250), Z(58))
-        hot(s2, Z(38), Z(86), Z(250), Z(58), function() ui.tab = "tips"; refresh() end, "Open the Tip Line")
-        sy = sy + Z(150) + Z(16)
-        sy = cardHead(sb, sx, sy, scw, "gzi_scales", "Classifieds")
-        local ads = N:Ads()
-        local s3 = body(sb, sx, sy, scw, 10)
-        local ay = Z(10)
-        if #ads == 0 then PT(s3, "No ads this week.", Z(24), ay, nil, fz(30), INK_SOFT, "italic"); ay = ay + Z(34) end
-        for i, a in ipairs(ads) do
-            if i > 3 then break end
-            local fs = PT(s3, "|cff7a3a08[" .. (N.AD_TEXT[a.kind] or "AD") .. "]|r " .. a.text, Z(16), ay, scw - Z(30), fz(25), INK, "serif")
-            ay = ay + math.ceil(fs:GetStringHeight() or 16) + Z(6)
-        end
-        local cbx, cbw = math.floor((scw - Z(156)) / 2), Z(156)
-        three(s3, "gz_btn_off", cbx, ay, cbw, Z(30), 22, 18, 256)
-        PT(s3, "All classifieds", cbx, ay + Z(6), cbw, fz(26), { 0.98, 0.90, 0.70 }, "serifBold", "CENTER", true)
-        hot(s3, cbx, ay, cbw, Z(30), function() ui.tab = "ads"; refresh() end)
-        ay = ay + Z(40)
-        s3:SetHeight(ay)
-        sy = sy + ay + Z(14)
-        sb:SetHeight(math.max(sy, pageH))
-        local fullH = math.max(sy, pageH)
-
-        -- Reactions under the page.
-        local ry2 = top + fullH + Z(8)
-        local rid = iss and nil or ("auto:" .. week .. ":front")
-        local storyId
-        if iss then for id in tostring(iss.ids or ""):gmatch("[^,]+") do storyId = storyId or id end end
-        rid = storyId or ("auto:" .. week .. ":front")
-        local counts, _, mine = N:Reactions(rid)
-        local rx = X(252)
-        for _, r in ipairs({ { "ale", "gz_r_cheers", 84 }, { "sword", "gz_r_epic", 68 }, { "lol", "gz_r_ha", 68 }, { "heart", "gz_r_love", 81 } }) do
-            local rk = r[1]
-            local w2 = Z(r[3])
-            local tx = TX(page, r[2], rx, ry2, w2, Z(38))
-            if mine == rk then tx:SetVertexColor(1, 1, 1) else tx:SetVertexColor(0.85, 0.80, 0.72) end
-            local cnt = counts[rk] or 0
-            if mine == rk then
-                local gl = page:CreateTexture(nil, "OVERLAY"); gl:SetTexture(WHITE); gl:SetVertexColor(1, 0.8, 0.3, 0.18); gl:SetAllPoints(tx)
-            end
-            hot(page, rx, ry2, w2, Z(38), function() N:React(rid, rk); refresh() end, cnt > 0 and (cnt .. " reacted") or "React")
-            rx = rx + w2 + Z(4)
-            if cnt > 0 then PT(page, tostring(cnt), rx, ry2 + Z(9), nil, fz(28), GOLDL, "serifBold", nil, true); rx = rx + Z(24) end
-        end
-        local endY = ry2 + Z(46)
+        local endY = top + fullH + Z(10)
         page:SetHeight(endY)
         return endY
     end
@@ -2023,8 +1990,9 @@ function N:BuildTab(panel)
     -- Team
     ------------------------------------------------------------------
     teamCard = function(y, w, applyOnly)
-        if applyOnly and (GuildOS:IsOfficer() or N:IsTeam()) then return y end
-        local f, cy = card(8, y, w, applyOnly and "Apply to Join" or "The Gazette Team", applyOnly and "Love writing? Tell the Editor and Guild Master what you'd like to cover." or "The Editor approves and lays out the issue; Reporters write. Each carries a Press Pass (a newspaper mark after their name in the Ledger).")
+        local preview = applyOnly and ui.appPreview
+        if applyOnly and (GuildOS:IsOfficer() or N:IsTeam()) and not preview then return y end
+        local f, cy = card(8, y, w, applyOnly and (preview and "Apply to Join  |cffff7a5a(preview: what a member sees)|r" or "Apply to Join") or "The Gazette Team", applyOnly and "Love writing? Tell the Editor and Guild Master what you'd like to cover." or "The Editor approves and lays out the issue; Reporters write. Each carries a Press Pass (a newspaper mark after their name in the Ledger).")
         local team = N:Team()
         local rows = {}
         for k, role in pairs(team) do rows[#rows + 1] = { name = k, role = role } end
@@ -2053,15 +2021,17 @@ function N:BuildTab(panel)
         -- My beats (team members).
         if N:IsTeam() and not applyOnly then
             rule(f, cy); cy = cy + 10
+            btn(f, "Story Desk", 110, -140, cy - 2, function() ui.tab = "desk"; refresh() end, true, "gold", 24)
+            btn(f, "Issue Builder", 130, -24, cy - 2, function() ui.tab = "layout"; refresh() end, true, nil, 24)
             T(f, "Your beats", 18, cy, nil, 15, GOLD, "serifBold")
             T(f, "Tips and starters for your beats come to you first.", 120, cy + 2, w - 140, 12, SOFT, "italic")
             cy = cy + 28
             local mine = {}
             for k in N:BeatsOf(me()):gmatch("[^,]+") do mine[k] = true end
-            cy = chips(f, N.BEATS, 18, cy, w - 18, function(k) return mine[k] end, function(k)
+            cy = chips(f, N.TEAM_BEATS or N.BEATS, 18, cy, w - 18, function(k) return mine[k] end, function(k)
                 mine[k] = not mine[k] or nil
                 local l = {}
-                for _, b in ipairs(N.BEATS) do if mine[b.key] then l[#l + 1] = b.key end end
+                for _, b in ipairs(N.TEAM_BEATS or N.BEATS) do if mine[b.key] then l[#l + 1] = b.key end end
                 N:SetBeats(table.concat(l, ",")); refresh()
             end)
         end
@@ -2087,38 +2057,78 @@ function N:BuildTab(panel)
             cy = cy + 32
             T(f, "Type a name, then Add Reporter, Add Editor, or Reporter of the Month (empty clears the pick).", 18, cy, w - 36, 12, SOFT, "italic")
             cy = cy + 24
-        elseif not N:IsTeam() then
+        elseif not N:IsTeam() or preview then
             if not applyOnly then
                 rule(f, cy); cy = cy + 10
                 T(f, "Apply to join the Gazette team", 18, cy, nil, 15, GOLD, "serifBold"); cy = cy + 26
             end
-            local mine = N:MyApplication()
-            if mine and mine.st == "open" then
-                T(f, "Your application is in. The Editor and Guild Master will be in touch.", 18, cy, w - 36, 13, IVORY, "serif"); cy = cy + 30
+            local mine
+            if preview then mine = BU and BU.PreviewApp() else mine = N:MyApplication() end
+            local wait = (not preview) and N:ApplyWaitDays() or 0
+            if mine and mine.st == "accepted" and preview then
+                T(f, "Your application was accepted. Welcome to the Gazette team! You now carry a Press Pass, and the Story Desk and Issue Builder tabs open for you. You start with a " .. N.TRIAL_DAYS .. "-day trial.", 18, cy, w - 36, 13, IVORY, "serif"); cy = cy + 40
+                T(f, "First step: pitch your first story to the Editor.", 18, cy, w - 36, 12, SOFT, "italic"); cy = cy + 24
+                btn(f, "Open Story Desk", 140, 18, cy, function() GuildOS:Print("Preview only: members who are accepted open the Story Desk from here.") end, false, "gold", 26)
+                btn(f, "Open Issue Builder", 160, 168, cy, function() GuildOS:Print("Preview only: members who are accepted open the Issue Builder from here.") end, false, nil, 26)
+                cy = cy + 40
+            elseif mine and (mine.st == "open" or mine.st == "recommended") then
+                if mine.st == "recommended" then
+                    T(f, "The Editor recommended you. An officer will add you to the team shortly.", 18, cy, w - 36, 13, IVORY, "serif"); cy = cy + 30
+                else
+                    T(f, "Your application is in. The Editor and Guild Master will be in touch.", 18, cy, w - 36, 13, IVORY, "serif"); cy = cy + 24
+                    local sum = "You applied for " .. (mine.role or "Reporter") .. ((mine.beats and mine.beats ~= "") and (", beats: " .. N.ListBeats(mine.beats)) or "") .. ", sent " .. (mine.at and ago(mine.at) or "just now") .. "."
+                    T(f, sum, 18, cy, w - 36, 12, SOFT, "italic"); cy = cy + 24
+                    if mine.link and mine.link ~= "" then T(f, "Sample: " .. mine.link, 18, cy, w - 36, 12, SOFT, "italic"); cy = cy + 22 end
+                    btn(f, "Withdraw", 110, 18, cy, function()
+                        if preview then GuildOS:Print("Preview only: nothing was sent."); return end
+                        local ok, why = N:WithdrawApp()
+                        if ok then GuildOS:Print("Application withdrawn.") elseif why then GuildOS:Print(why) end
+                        refresh()
+                    end, false, nil, 24)
+                    cy = cy + 34
+                end
+            elseif wait > 0 then
+                T(f, "Your last application wasn't accepted this time.", 18, cy, w - 36, 13, IVORY, "serif"); cy = cy + 24
+                if mine.note and mine.note ~= "" then T(f, "Note from the Editor: " .. mine.note, 18, cy, w - 36, 12, SOFT, "italic"); cy = cy + 24 end
+                T(f, "You can apply again in " .. wait .. " day" .. (wait == 1 and "" or "s") .. ". Thanks for offering!", 18, cy, w - 36, 12, SOFT, "italic"); cy = cy + 26
             else
                 if mine and mine.st == "declined" then
                     T(f, "Your last application wasn't accepted this time. You're welcome to apply again.", 18, cy, w - 36, 12, SOFT, "italic"); cy = cy + 22
+                    if mine.note and mine.note ~= "" then T(f, "Note from the Editor: " .. mine.note, 18, cy, w - 36, 12, SOFT, "italic"); cy = cy + 22 end
                 end
+                T(f, "What to expect: a Reporter files about one piece a week, and every new teammate starts with a " .. N.TRIAL_DAYS .. "-day trial.", 18, cy, w - 36, 12, SOFT, "italic"); cy = cy + 22
                 T(f, "Applying for:", 18, cy + 4, nil, 13, GOLD, "serif")
-                cy = chips(f, { { key = "Reporter", text = "Reporter" }, { key = "Editor", text = "Editor" } }, 110, cy, w - 18,
+                local roleChips = {}
+                for _, r in ipairs(N.ROLES or { { key = "Reporter", text = "Reporter" }, { key = "Editor", text = "Editor" } }) do roleChips[#roleChips + 1] = { key = r.key, text = r.text, tip = r.desc } end
+                cy = chips(f, roleChips, 110, cy, w - 18,
                     function(k) return (ui.appRole or "Reporter") == k end, function(k) ui.appRole = k; refresh() end)
+                do
+                    local rd
+                    for _, r in ipairs(N.ROLES or {}) do if r.key == (ui.appRole or "Reporter") then rd = r.desc end end
+                    if rd then T(f, rd, 110, cy, w - 130, 12, SOFT, "italic"); cy = cy + 22 end
+                end
                 T(f, "Beats you'd like:", 18, cy + 4, nil, 13, GOLD, "serif")
                 ui.appBeats = ui.appBeats or {}
-                cy = chips(f, N.BEATS, 140, cy, w - 18, function(k) return ui.appBeats[k] end, function(k)
+                cy = chips(f, N.TEAM_BEATS or N.BEATS, 140, cy, w - 18, function(k) return ui.appBeats[k] end, function(k)
                     ui.appBeats[k] = not ui.appBeats[k] or nil; refresh()
                 end)
                 local tb = box(f, w - 36 - 120, 18, cy, "Why you'd be good at it (" .. N.APP_MAX .. " characters)", "app", N.APP_MAX)
+                local lb = box(f, w - 36 - 120, 18, cy + 34, "A link to something you've written (optional)", "applink", N.APP_NOTE_MAX)
                 btn(f, "Apply", 110, -18, cy, function()
+                    if preview then
+                        GuildOS:Print("Preview only: nothing was sent. This is what a member sees next.")
+                        ui.appPreview = "sent"; tb:ClearFocus(); lb:ClearFocus(); refresh(); return
+                    end
                     local l = {}
                     for _, b in ipairs(N.BEATS) do if ui.appBeats[b.key] then l[#l + 1] = b.key end end
-                    local ok, why = N:Apply(ui.appRole or "Reporter", table.concat(l, ","), tb:GetText())
+                    local ok, why = N:Apply(ui.appRole or "Reporter", table.concat(l, ","), tb:GetText(), lb:GetText())
                     if not ok then GuildOS:Print(why) else
-                        ui.drafts.app = ""; ui.appBeats = nil
+                        ui.drafts.app = ""; ui.drafts.applink = ""; ui.appBeats = nil
                         GuildOS:Print("Application sent to the Gazette team. Thanks for applying!")
                     end
-                    tb:ClearFocus(); refresh()
+                    tb:ClearFocus(); lb:ClearFocus(); refresh()
                 end, true, "gold")
-                cy = cy + 40
+                cy = cy + 74
                 T(f, "Only the Editor and the Guild Master can read applications.", 18, cy, w - 36, 12, SOFT, "italic"); cy = cy + 22
             end
         end
@@ -2156,8 +2166,12 @@ function N:BuildTab(panel)
             y = adsCard(y, width)
         elseif ui.tab == "issue" then
             y = issueCard(y, width)
+        elseif ui.tab == "layout" and BU then
+            y = BU.Desk(H, y, width)
         elseif ui.tab == "team" then
             y = teamCard(y, width)
+            if BU then y = BU.RolesCard(H, y, width) end
+            if ui.appPreview then y = teamCard(y, width, true) end
         elseif ui.tab == "short" then
             y = shortCard(y, width)
             y = winnerCard(y, width)
@@ -2166,6 +2180,10 @@ function N:BuildTab(panel)
             y = appsCard(y, width)
         else
             y = waitingCard(y, width)
+            if BU then
+                local okB, ny = pcall(BU.Front, H, y, width - 8)
+                if okB and ny then y = ny end
+            end
             y = gazetteCard(y, width)
             y = winnerCard(y, width)
             y = backCard(y, width)

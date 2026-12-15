@@ -553,20 +553,56 @@ local function buildComposer()
     local function countNote()
         noteCount:SetText(string.format(L["%d/%d"], #(note:GetText() or ""), NOTE_LEN))
     end
-    note:HookScript("OnTextChanged", countNote)
     countNote()
+    -- The quick phrases toggle: a click adds the phrase, a second click takes it back out (and it's never
+    -- added twice). A chip shows selected while its phrase is in the note, typed by hand or not.
     local noteChips = {}
-    for _, text in ipairs({ L["Chill run"], L["Voice optional"], L["Quick run"], L["Know the fights"] }) do
+    local function notePieces()
+        local out = {}
+        for piece in string.gmatch(note:GetText() or "", "[^,]+") do
+            piece = piece:gsub("^%s+", ""):gsub("%s+$", "")
+            if piece ~= "" then out[#out + 1] = piece end
+        end
+        return out
+    end
+    local function hasPiece(pieces, text)
+        local want = text:lower()
+        for i, p in ipairs(pieces) do if p:lower() == want then return i end end
+    end
+    local function paintChips()
+        local pieces = notePieces()
+        for _, b in ipairs(noteChips) do UI:SetSelected(b, hasPiece(pieces, b.phrase) ~= nil) end
+    end
+    note:HookScript("OnTextChanged", function() countNote(); paintChips() end)
+    local PHRASES = {
+        "Chill run", "Quick run", "Speed clear", "Know the fights", "Learning run", "New player friendly", "Patient group",
+        "Voice optional", "Discord voice", "Text only",
+        "Bounty run", "Full Outlaw party", "Screenshot at the end",
+        "Full clear", "Quest run", "Gear farm", "Key run", "Multiple runs",
+        "Need before greed", "Rolls for loot", "Soft res",
+        "Summons available", "Meet at the stone",
+    }
+    for i, p in ipairs(PHRASES) do PHRASES[i] = L[p] or p end
+    for _, text in ipairs(PHRASES) do
         local b = UI:CreateButton(f, text, 60, 20)
         b.label:SetText(text)
+        b.phrase = text
         b:SetWidth(math.ceil(b.label:GetStringWidth() or 40) + 14)
         b:SetScript("OnClick", function()
-            local cur = note:GetText() or ""
-            local nxt = cur == "" and text or (cur .. ", " .. text)
-            if #nxt <= NOTE_LEN then note:SetText(nxt) end
+            local pieces = notePieces()
+            if hasPiece(pieces, text) then
+                local keep = {}
+                for _, p in ipairs(pieces) do if p:lower() ~= text:lower() then keep[#keep + 1] = p end end
+                note:SetText(table.concat(keep, ", "))
+            else
+                pieces[#pieces + 1] = text
+                local nxt = table.concat(pieces, ", ")
+                if #nxt <= NOTE_LEN then note:SetText(nxt) end
+            end
         end)
         noteChips[#noteChips + 1] = b
     end
+    paintChips()
 
     -- Timing (#4, #5): two rows with a label each: when it starts (a group's), and how long it stays
     -- listed (a player looking has this one alone).
@@ -758,17 +794,15 @@ local function buildComposer()
         note:ClearAllPoints()
         note:SetPoint("TOPLEFT", PAD, ty)
         ty = ty - 22 - 6
-        local cx = PAD
+        -- the quick phrases wrap onto as many rows as they need (none is left off)
+        local cx, right = PAD, f:GetWidth() - PAD
         for _, b in ipairs(noteChips) do
             local w = b:GetWidth()
-            if cx + w <= f:GetWidth() - PAD then
-                b:ClearAllPoints()
-                b:SetPoint("TOPLEFT", cx, ty)
-                b:Show()
-                cx = cx + w + 4
-            else
-                b:Hide()
-            end
+            if cx > PAD and cx + w > right then cx = PAD; ty = ty - 20 - 4 end
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", cx, ty)
+            b:Show()
+            cx = cx + w + 4
         end
         ty = ty - 20 - 12
 

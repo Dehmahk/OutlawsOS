@@ -1,5 +1,5 @@
 ----------------------------------------------------------------------
--- OutlawOS - Event Collection: keepsakes earned from guild events (1.51.66)
+-- OutlawOS - Keepsakes Collection: keepsakes earned from guild events (1.51.66)
 --
 -- A keepsake is earned two ways:
 --   auto     worked out from what the guild already records: an opened Winter Veil globe, a wrapped globe, a raffle
@@ -29,7 +29,7 @@ K.RARITY = {
     legendary = { 1.00, 0.50, 0.00, "ff8000", "Legendary" },
 }
 K.RARITY_ORDER = { common = 1, uncommon = 2, rare = 3, epic = 4, legendary = 5 }
-K.CATS = { { "all", "All" }, { "seasonal", "Seasonal" }, { "contests", "Contests" }, { "raffle", "Raffle" }, { "milestones", "Milestones" } }
+K.CATS = { { "all", "All" }, { "seasonal", "Seasonal" }, { "contests", "Contests" }, { "raffle", "Raffle" }, { "milestones", "Milestones" }, { "secrets", "Secrets" } }
 
 -- The catalog. `src` is the short label under the name; `how` shows on a locked one.
 K.CATALOG = {
@@ -37,6 +37,29 @@ K.CATALOG = {
       flavor = "A tiny Outlaws tavern, forever snowed in.", how = "Open your globe at the Winter Veil Secret Santa (Dec 25)." },
     { id = "gift", name = "Secret Santa Gift Ribbon", cat = "seasonal", rarity = "uncommon", icon = "ks_gift", src = "Winter Veil",
       flavor = "Tied with care for someone else's Winter Veil.", how = "Wrap a snow globe for your Secret Santa match." },
+    -- Winter Veil, more (Modules/WinterVeil.lua and UI/WinterVeilPanel.lua). Icons borrowed from other festivals until art is made.
+    { id = "wvmitten", name = "Snowball Champion's Mitten", cat = "seasonal", rarity = "uncommon", icon = "ks_cloak", src = "Winter Veil",
+      flavor = "Wet, frozen and very proud.", how = "Throw 25 snowballs at guildmates during Winter Veil (/snowball)." },
+    { id = "wvshield", name = "Snow Fort Shield", cat = "seasonal", rarity = "uncommon", icon = "ks_badge", src = "Winter Veil",
+      flavor = "Dented by fifteen very good throws.", how = "Get hit by 15 snowballs during Winter Veil." },
+    { id = "wvgreat", name = "Greatfather Winter's Mitten", cat = "seasonal", rarity = "epic", icon = "ks_laurel", src = "Winter Veil",
+      flavor = "The whole guild threw. The mittens remember.", how = "Throw a snowball while the guild reaches 500 snowballs thrown." },
+    { id = "wvcard", name = "Thank-You Card", cat = "seasonal", rarity = "uncommon", icon = "ks_nyscroll", src = "Winter Veil",
+      flavor = "Signed with a smudge of cocoa.", how = "Send a thank-you to your Secret Santa." },
+    { id = "wvpenned", name = "Perfectly Penned Note", cat = "seasonal", rarity = "rare", icon = "ks_quill", src = "Winter Veil",
+      flavor = "Forty letters or more, and not one wasted.", how = "Wrap a globe with a note of 40 or more characters." },
+    { id = "wvearly", name = "Early Elf Bell", cat = "seasonal", rarity = "uncommon", icon = "ks_mslantern", src = "Winter Veil",
+      flavor = "Rang before the workshop opened.", how = "Wrap your globe within 3 days of the draw." },
+    { id = "wvlate", name = "Last-Minute Elf Cap", cat = "seasonal", rarity = "uncommon", icon = "ks_flameshard", src = "Winter Veil",
+      flavor = "Wrapped with minutes to spare. Barely.", how = "Wrap your globe on the final day of wrapping." },
+    { id = "wvbell", name = "Tinsel's Jingle Bell", cat = "seasonal", rarity = "rare", icon = "ks_ramshoe", src = "Winter Veil",
+      flavor = "Tinsel gave you one, in case someone falls behind.", how = "Volunteer to give one more globe if someone falls behind." },
+    { id = "wvcoal", name = "Chimney Keeper's Lump of Coal", cat = "seasonal", rarity = "rare", icon = "ks_firecracker", src = "Winter Veil",
+      flavor = "Kept the fire lit. Mostly kept it clean.", how = "Wrap your globe and help the Chimney reach 100%." },
+    { id = "wvshelf", name = "Globe Collector's Shelf", cat = "seasonal", rarity = "epic", icon = "ks_case", src = "Winter Veil",
+      flavor = "Three globes, three Winter Veils, one very full shelf.", how = "Have 3 opened globes in your Collection across years." },
+    { id = "wvfrost", name = "Legendary Frostfire Globe", cat = "seasonal", rarity = "legendary", icon = "ks_globe", src = "Winter Veil",
+      flavor = "The snow inside glows. Nobody can explain it.", how = "Open a Legendary snow globe." },
     { id = "coin", name = "Raffle Winner's Coin", cat = "raffle", rarity = "rare", icon = "ks_coin", src = "Raffle",
       flavor = "Struck with the Outlaws' feather. Lucky, and it knows it.", how = "Win a place in the Sunday raffle." },
     { id = "crown", name = "Bounty Hunter of the Month Crown", cat = "contests", rarity = "legendary", icon = "ks_crown", src = "Bounty",
@@ -146,6 +169,15 @@ K.CATALOG = {
       flavor = "Answered before the question finished.", how = "Win a guild trivia night. An officer hands these out." },
     { id = "monocle", name = "Movie Critic's Monocle", cat = "contests", rarity = "uncommon", icon = "ks_monocle", src = "Movie Night",
       flavor = "Seen it all, rated it all.", how = "Rate five Movie Night films in the 1 to 5 polls." },
+    -- Movie Night attendance: the "did you watch it with us" poll after each film (option 1, at least half)
+    { id = "mnpop", name = "Opening Night Popcorn", cat = "milestones", rarity = "common", icon = "ks_mnpop", src = "Movie Night",
+      flavor = "Buttered, salted, and mostly on the floor.", how = "Watch a Movie Night film with the guild (say so in the poll after it)." },
+    { id = "mnreel", name = "Front Row Film Reel", cat = "milestones", rarity = "uncommon", icon = "ks_mnreel", src = "Movie Night",
+      flavor = "Five nights, same seat.", how = "Watch 5 Movie Night films with the guild." },
+    { id = "mngold", name = "Golden Film Reel", cat = "milestones", rarity = "rare", icon = "ks_mngold", src = "Movie Night",
+      flavor = "Ten films in, and still asking for the sequel.", how = "Watch 10 Movie Night films with the guild." },
+    { id = "mnstar", name = "Silver Screen Star", cat = "milestones", rarity = "epic", icon = "ks_mnstar", src = "Movie Night",
+      flavor = "Twenty nights. The usher knows your name.", how = "Watch 20 Movie Night films with the guild." },
     { id = "horseshoe", name = "Lucky Horseshoe", cat = "raffle", rarity = "uncommon", icon = "ks_horseshoe", src = "Raffle",
       flavor = "Hung the right way up, for once.", how = "Be in the weekly raffle five times." },
     { id = "dice", name = "Gambler's Dice", cat = "raffle", rarity = "rare", icon = "ks_dice", src = "Raffle",
@@ -167,6 +199,13 @@ K.CATALOG = {
     { id = "pin", name = "Raid Core Pin", cat = "milestones", rarity = "epic", icon = "ks_pin", src = "Raids", give = true,
       flavor = "Worn over the heart, on the first kill.", how = "Take a first boss kill with a raid core. An officer hands these out." },
 }
+-- Which festival a seasonal keepsake belongs to (several share a label or spell it two ways), and the year's order for sorting.
+K.FESTS = { "Winter Veil", "Outlaws' New Year", "Love Is in the Air", "Lunar New Year", "Outlaws' Egg Hunt", "Children's Week",
+    "Midsummer", "Brewfest", "Hallow's End", "Pilgrim's Bounty", "Guild events", "Secrets" }
+local FEST_OF = { ["Lunar Festival"] = "Lunar New Year", Event = "Guild events", Feast = "Guild events", Secret = "Secrets" }
+function K.festOf(c) return FEST_OF[c.src] or c.src end
+K.FEST_RANK = {}
+for i, n in ipairs(K.FESTS) do K.FEST_RANK[n] = i end
 K.BY_ID, K.BY_NAME = {}, {}
 for i, c in ipairs(K.CATALOG) do c.order = i; K.BY_ID[c.id] = c; K.BY_NAME[c.name:lower()] = c end
 
@@ -227,9 +266,54 @@ AUTO[#AUTO + 1] = function(fam, out)   -- Winter Veil: an opened globe, and a wr
         local w = s.wraps and s.wraps[k]
         if w and (tonumber(w.at) or 0) <= (WV.WRAP_UNTIL or math.huge) then take(out, "gift", tonumber(w.at)) end
     end
+    -- the rest of Winter Veil: snowballs, thanks, wrapping habits, the Chimney, the Collection
+    do
+        local stamps = s.kept
+        if not stamps then stamps = {}; s.kept = stamps end
+        local function got(k, id, at)
+            local key = k .. "|" .. id
+            local when = tonumber(at) or stamps[key]
+            if not when then when = now(); stamps[key] = when end
+            take(out, id, when)
+        end
+        for k in pairs(fam.shorts) do
+            local st = s.snowers and s.snowers[k]
+            local thrown, hit = st and tonumber(st.t) or 0, st and tonumber(st.h) or 0
+            if thrown >= 25 then got(k, "wvmitten") end
+            if hit >= 15 then got(k, "wvshield") end
+            if thrown >= 1 and (tonumber(s.snow) or 0) >= 500 then got(k, "wvgreat") end
+            local th = s.thanks and s.thanks[k]
+            if th then got(k, "wvcard", th.at) end
+            local w = s.wraps and s.wraps[k]
+            local wrapped = w and (tonumber(w.at) or 0) <= (WV.WRAP_UNTIL or math.huge)
+            if wrapped then
+                local drawAt = s.draw and tonumber(s.draw.at)
+                if drawAt and w.at <= drawAt + 3 * DAY then got(k, "wvearly", w.at) end
+                if w.at >= (WV.WRAP_UNTIL or 0) - DAY then got(k, "wvlate", w.at) end
+                local okC, ch = pcall(WV.Chimney, WV)
+                if okC and ch and ch.full and now() >= (WV.WRAP_UNTIL or math.huge) then got(k, "wvcoal", WV.WRAP_UNTIL) end
+            end
+            local ent = s.entrants and s.entrants[k]
+            if ent and ent.v then got(k, "wvbell", ent.at) end
+            local o = s.opens and s.opens[k]
+            if o then
+                local okR, g = pcall(WV.Received, WV, k)
+                if okR and g and g.rarity == "legendary" then got(k, "wvfrost", o.at) end
+            end
+        end
+        -- only this character can read the note it wrapped
+        if fam.shorts[(me() or ""):lower()] then
+            local okW, mw = pcall(WV.MyWrap, WV)
+            if okW and mw and (tonumber(mw.at) or 0) <= (WV.WRAP_UNTIL or math.huge) then
+                local n = select(2, tostring(mw.note or ""):gsub("[^\128-\191]", ""))
+                if n >= (WV.CAPRICE or 40) then got((me() or ""):lower(), "wvpenned", mw.at) end
+            end
+        end
+    end
     -- this account's own opened globes (any year), when the event's year has moved on
     if fam.shorts[(me() or ""):lower()] and WV.Collection then
         local okC, col = pcall(WV.Collection, WV)
+        if okC and type(col) == "table" and #col >= 3 then take(out, "wvshelf", tonumber(col[1] and col[1].at)) end
         for _, c in ipairs(okC and col or {}) do
             if type(c) == "table" and c.char and fam.shorts[low(c.char)] then
                 take(out, "globe", tonumber(c.at), { from = c.from, note = c.note, rarity = (c.rarity == "common" and "rare") or c.rarity or "epic",
@@ -529,6 +613,97 @@ AUTO[#AUTO + 1] = function(fam, out)   -- five Movie Night films rated (the rati
     end
 end
 
+AUTO[#AUTO + 1] = function(fam, out)   -- Movie Night attendance: 1, 5, 10 and 20 films (the "seen" polls, kept as they are seen)
+    local e = E()
+    local MN = e and e.Movie
+    local db = e and e.DB and e:DB()
+    if not (MN and MN.Get and MN.Attended and db) then return end
+    db.keepsakeSeen = db.keepsakeSeen or {}
+    for _, h in ipairs(MN.Get().history or {}) do
+        if h.seen then
+            local _, set = MN.Attended(h)
+            for n in pairs(set or {}) do
+                db.keepsakeSeen[n] = db.keepsakeSeen[n] or {}
+                db.keepsakeSeen[n][h.seen] = db.keepsakeSeen[n][h.seen] or tonumber(h.at) or true
+            end
+        end
+    end
+    local seen, times = {}, {}
+    for n in pairs(fam.shorts) do
+        for id, at in pairs(db.keepsakeSeen[n] or {}) do
+            if not seen[id] then seen[id] = true; times[#times + 1] = type(at) == "number" and at or 0 end
+        end
+    end
+    table.sort(times)
+    for _, tier in ipairs({ { 1, "mnpop" }, { 5, "mnreel" }, { 10, "mngold" }, { 20, "mnstar" } }) do
+        if #times >= tier[1] then
+            local at = times[tier[1]]
+            take(out, tier[2], at > 0 and at or nil)
+            if not out[tier[2]] then out[tier[2]] = {} end
+        end
+    end
+end
+
+AUTO[#AUTO + 1] = function(fam, out)   -- secrets found by poking around: kept per character, and shared by each finder's own client
+    local e = E()
+    local db = e and e.DB and e:DB()
+    local eggs = db and db.eggs
+    if type(eggs) ~= "table" then return end
+    for n in pairs(fam.shorts) do
+        local t = eggs[n]
+        if type(t) == "table" then
+            for id, at in pairs(t) do
+                if K.BY_ID[id] and K.BY_ID[id].egg and type(at) == "number" then take(out, id, at > 0 and at or nil) end
+            end
+        end
+    end
+end
+
+-- Extra catalog entries and derivations that ship packed (see Core/Hush.lua).
+K.take, K.low = take, low
+function K:Extend(list, auto)
+    for _, c in ipairs(list or {}) do
+        c.order = #K.CATALOG + 1
+        K.CATALOG[#K.CATALOG + 1] = c
+        K.BY_ID[c.id] = c
+        if c.name ~= "???" then K.BY_NAME[c.name:lower()] = c end
+    end
+    if auto then AUTO[#AUTO + 1] = auto end
+    if K.Forget then K:Forget() end
+end
+
+-- Earn a secret keepsake (once per character). Returns true the first time.
+function K:EggEarn(id)
+    local c = K.BY_ID[id]
+    local e = E()
+    local db = e and e.DB and e:DB()
+    local who = me() and me():lower()
+    if not (c and c.egg and db and who) then return false end
+    if self:Owned(who)[id] then return false end
+    db.eggs = type(db.eggs) == "table" and db.eggs or {}
+    db.eggs[who] = type(db.eggs[who]) == "table" and db.eggs[who] or {}
+    if db.eggs[who][id] then return false end
+    db.eggs[who][id] = now()
+    self:Forget()
+    local S = GuildOS.SyncService
+    if S then pcall(S.Publish, S, "keepsake", "egg", { id = id, at = db.eggs[who][id] }, { priority = "NORMAL" }) end
+    GuildOS:Print("You found a secret keepsake: [Keepsake: " .. c.name .. "]! See My Toon > Keepsakes Collection in OutlawOS.")
+    local KU = GuildOS.KeepsakeUnlock
+    if KU then pcall(KU.Mark, KU, id); pcall(KU.Show, KU, id) end
+    return true
+end
+-- Say which secrets I have (a few seconds after login, and to anyone who asks)
+function K:PublishEggs()
+    local e = E()
+    local db = e and e.DB and e:DB()
+    local mine = db and type(db.eggs) == "table" and me() and db.eggs[me():lower()]
+    local S = GuildOS.SyncService
+    if not (S and type(mine) == "table" and next(mine)) then return end
+    local list = {}
+    for id, at in pairs(mine) do if K.BY_ID[id] and K.BY_ID[id].egg then list[id] = at end end
+    pcall(S.Publish, S, "keepsake", "eggs", { list = list }, { priority = "BULK" })
+end
+
 function K:Awards()
     local e = E()
     local rec = e and e.GetShared and e:GetShared("keepsakes")
@@ -632,6 +807,8 @@ function K:Award(name, id, note)
     local proper = m.name
     note = note and strtrim(tostring(note):gsub("[|%c]", "")):sub(1, 80) or nil
     local officer = GuildOS:IsOfficer()
+    -- never hand out one they already have, from any source (earned, derived, or awarded before)
+    if self:Owned(proper)[id] then return false, proper .. " already has that one." end
     if not officer then
         -- An Event Organizer: an Event Keepsake only, sent to the officers to write.
         if not c.give then return false, "Event Organizers hand out the event keepsakes only; this one comes by itself." end
@@ -649,7 +826,10 @@ function K:Award(name, id, note)
         local ok, why = self:_Write(proper, id, note, me())
         if not ok then return false, why end
     end
-    pcall(SendChatMessage, "You earned an Outlaws keepsake: [Keepsake: " .. c.name .. "]! See My Toon > Event Collection in OutlawOS.", "WHISPER", nil, proper)
+    pcall(SendChatMessage, "You earned an Outlaws keepsake: [Keepsake: " .. c.name .. "]! See My Toon > Keepsakes Collection in OutlawOS.", "WHISPER", nil, proper)
+    -- tell their client now so the unlock pop-up appears for them straight away
+    local S = GuildOS.SyncService
+    if S then S:Publish("keepsake", "gift", { name = proper, id = id }, { priority = "ALERT", now = true }) end
     return true, proper
 end
 
@@ -766,7 +946,47 @@ end
 function K:OnSync(env, sender)
     local who = low(sender)
     if not who or who == (me() or ""):lower() then return end
+    if env.act == "egg" or env.act == "eggs" then
+        local e = E()
+        local db = e and e.DB and e:DB()
+        local d = env.data
+        if not (db and type(d) == "table") then return end
+        db.eggs = type(db.eggs) == "table" and db.eggs or {}
+        db.eggs[who] = type(db.eggs[who]) == "table" and db.eggs[who] or {}
+        local list = env.act == "egg" and { [d.id] = d.at } or d.list
+        if type(list) ~= "table" then return end
+        local lim, cnt = now() + DAY, 0
+        for id, at in pairs(list) do
+            cnt = cnt + 1
+            if cnt > 20 then break end
+            at = tonumber(at)
+            if type(id) == "string" and K.BY_ID[id] and K.BY_ID[id].egg and at and at > 0 and at <= lim and not db.eggs[who][id] then
+                db.eggs[who][id] = at
+            end
+        end
+        self:Forget()
+        return
+    end
+    if env.act == "gift" or env.act == "award" then
+        -- Someone handed me a keepsake: show the unlock pop-up now instead of waiting for the next check.
+        local d = env.data
+        if type(d) == "table" and type(d.id) == "string" and type(d.name) == "string"
+           and short(d.name) and short(d.name):lower() == (me() or ""):lower() then
+            local c = K.BY_ID[d.id]
+            local fromOfficer = GuildOS.IsOfficerByName and GuildOS:IsOfficerByName(sender)
+            if c and (fromOfficer or (c.give and self:IsOrganizer(sender))) then
+                local KU = GuildOS.KeepsakeUnlock
+                if KU then KU:Announce(d.id) end
+                self:Forget()
+            end
+        end
+        if env.act == "gift" then return end
+    end
     if env.act == "pull" then
+        if not self.eggPubAt or (GetTime() - self.eggPubAt) > 120 then
+            self.eggPubAt = GetTime()
+            C_Timer.After(3 + math.random() * 20, function() pcall(self.PublishEggs, self) end)
+        end
         -- answer only with something to show, and not twice in a minute
         if #self:Pins() == 0 then return end
         if (GetTime() - (self.lastPub or -999)) < 60 then return end
@@ -878,7 +1098,7 @@ function K:FillTooltip(tt, id, rec, owner)
     do
         local f = tipIcon(tt)
         local r0 = K.RARITY[self:RarityOf(id, rec)] or K.RARITY.common
-        local locked = rec == nil and owner == nil   -- a locked one keeps its secret
+        local locked = rec == nil   -- not earned (by this Outlaw, for a link from chat)
         f.icon:SetTexture(MEDIA .. (locked and "ks_lock" or c.icon))
         if locked then f.edge:SetVertexColor(0.4, 0.4, 0.4, 1) end
         if not locked then f.edge:SetVertexColor(r0[1], r0[2], r0[3], 1) end
@@ -887,6 +1107,12 @@ function K:FillTooltip(tt, id, rec, owner)
     local r = K.RARITY[self:RarityOf(id, rec)] or K.RARITY.common
     tt:AddLine(self:Label(id, rec), r[1], r[2], r[3])
     tt:AddLine("Event Keepsake  \194\183  " .. r[5], 1, 1, 1)
+    if c.egg and not rec then
+        tt:AddLine("Locked", 0.9, 0.35, 0.3)
+        tt:AddLine("A secret. Keep looking.", 0.7, 0.7, 0.7, true)
+        if owner then tt:AddLine("Linked by " .. owner, 0.6, 0.8, 1) end
+        return
+    end
     tt:AddLine(c.flavor, 1, 0.82, 0.3, true)
     if rec then
         local bits = {}
@@ -894,10 +1120,17 @@ function K:FillTooltip(tt, id, rec, owner)
         if rec.from then bits[#bits + 1] = "From: " .. tostring(rec.from) end
         if #bits > 0 then tt:AddLine(table.concat(bits, "  \194\183  "), 0.8, 0.8, 0.8) end
         if rec.note and rec.note ~= "" then tt:AddLine("\"" .. rec.note .. "\"", 0.9, 0.85, 0.7, true) end
+        local mine = false
+        if c.egg and owner and UnitName then
+            local okM, mm = pcall(function() return self:Owned(UnitName("player"))[id] end)
+            mine = okM and mm and true or false
+        end
+        if c.how and c.how ~= "" and not (c.egg and owner and not mine) then tt:AddLine("How it was earned: " .. c.how, 0.7, 0.85, 0.7, true) end
     else
+        tt:AddLine("Locked", 0.9, 0.35, 0.3)
         tt:AddLine("How to earn: " .. c.how, 0.7, 0.7, 0.7, true)
     end
-    if owner then tt:AddLine("Shown by " .. owner, 0.6, 0.8, 1) end
+    if owner then tt:AddLine((rec and "Shown by " or "Linked by ") .. owner, 0.6, 0.8, 1) end
 end
 
 local lastClick, lastAt = nil, 0
@@ -937,6 +1170,7 @@ function K:Initialize()
         -- say what I have pinned, and ask who else has a Showcase
         C_Timer.After(25 + math.random() * 20, function()
             if #K:Pins() > 0 then pcall(K.PublishPins, K) end
+            pcall(K.PublishEggs, K)
             pcall(S.Publish, S, SYNC, "pull", {}, { priority = "BULK" })
         end)
     end

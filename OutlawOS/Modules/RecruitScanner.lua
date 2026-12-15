@@ -500,14 +500,26 @@ function RecruitScanner:BuildArtInto(f)
         local cur = next(cfg.classes)
         classB.label:SetText(cur and (LOCALIZED_CLASS_NAMES_MALE[cur] or cur) or L["Any"])
     end
-    classB:SetScript("OnClick", function()
-        local order = (GuildOS.Recruitment and GuildOS.Recruitment.CLASSES) or {}
-        local cur, nextCls = next(cfg.classes), nil
-        if cur then for i, c in ipairs(order) do if c == cur then nextCls = order[i + 1]; break end end else nextCls = order[1] end
-        cfg.classes = nextCls and { [nextCls] = true } or {}
+    -- A real dropdown: Any plus every class, in the shared list. The list belongs to a hidden
+    -- dropdown sitting on the button, so the ornate face stays as it is.
+    local classDD = GuildOS.UI:CreateDropdown(fc, 170, 38)
+    classDD:SetAllPoints(classB); classDD:SetAlpha(0); classDD:EnableMouse(false)
+    classDD.listWidth = 190
+    local classOpts = { { value = "", text = L["Any"] } }
+    for _, c in ipairs((GuildOS.Recruitment and GuildOS.Recruitment.CLASSES) or {}) do
+        classOpts[#classOpts + 1] = { value = c, text = LOCALIZED_CLASS_NAMES_MALE[c] or c }
+    end
+    classDD:SetOptions(classOpts)
+    classDD.onSelect = function(self, v)
+        cfg.classes = (v and v ~= "") and { [v] = true } or {}
         paintClass()
+    end
+    classB:SetScript("OnClick", function()
+        classDD:SetValue(next(cfg.classes) or "")
+        if classDD:IsShown() and GuildOS.UI:DropdownOpenFor() == classDD then classDD:Close() else classDD:Open() end
     end)
-    classB:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(L["Class"], 1, 0.82, 0.2); GameTooltip:AddLine(L["Click for the next class. The scan keeps only that class, or everyone on Any."], 1, 1, 1, true); GameTooltip:Show() end)
+    classB:HookScript("OnHide", function() classDD:Close() end)
+    classB:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(L["Class"], 1, 0.82, 0.2); GameTooltip:AddLine(L["Pick a class. The scan keeps only that class, or everyone on Any."], 1, 1, 1, true); GameTooltip:Show() end)
     classB:SetScript("OnLeave", function() GameTooltip:Hide() end)
     paintClass()
     local scanB = abtn(fc, L["Scan"], 220, 52, "ld_btn_gold", "Interface\\Icons\\INV_Misc_Spyglass_03", 20)
@@ -882,35 +894,22 @@ function RecruitScanner:BuildInto(container)
         maxBox:SetScript("OnEnterPressed", commitMax)
         maxBox:HookScript("OnEditFocusLost", commitMax)
 
-        -- Class cycle button: Any -> the 9 TBC classes -> Any. Reuses the
-        -- class order already defined for the recruitment beacon instead
-        -- of duplicating the list here.
-        local classBtn = UI:CreateButton(f, "", 132, BTN_H)
-        classBtn:SetPoint("LEFT", maxBox, "RIGHT", 14, 0)
-        local function currentClass()
-            return next(cfg.classes)
+        -- Class dropdown: Any plus every class, from the order already defined for
+        -- the recruitment beacon instead of duplicating the list here.
+        local classLbl = UI:CreateText(f, L["Class:"], 11, C.text.r, C.text.g, C.text.b)
+        classLbl:SetPoint("LEFT", maxBox, "RIGHT", 14, 0)
+        local classBtn = UI:CreateDropdown(f, 132, BTN_H)
+        classBtn:SetPoint("LEFT", classLbl, "RIGHT", 6, 0)
+        classBtn.listWidth = 160
+        local classOpts = { { value = "", text = L["Any"] } }
+        for _, cls in ipairs((GuildOS.Recruitment and GuildOS.Recruitment.CLASSES) or {}) do
+            classOpts[#classOpts + 1] = { value = cls, text = LOCALIZED_CLASS_NAMES_MALE[cls] or cls }
         end
-        local function classNameFor(cls)
-            return cls and (LOCALIZED_CLASS_NAMES_MALE[cls] or cls) or L["Any"]
+        classBtn:SetOptions(classOpts)
+        classBtn:SetValue(next(cfg.classes) or "")
+        classBtn.onSelect = function(self, v)
+            cfg.classes = (v and v ~= "") and { [v] = true } or {}
         end
-        local function paintClassBtn()
-            classBtn.label:SetText(string.format(L["Class: %s"], classNameFor(currentClass())))
-        end
-        classBtn:SetScript("OnClick", function()
-            local order = (GuildOS.Recruitment and GuildOS.Recruitment.CLASSES) or {}
-            local cur = currentClass()
-            local nextCls
-            if cur then
-                for i, cls in ipairs(order) do
-                    if cls == cur then nextCls = order[i + 1]; break end
-                end
-            else
-                nextCls = order[1]
-            end
-            cfg.classes = nextCls and { [nextCls] = true } or {}
-            paintClassBtn()
-        end)
-        paintClassBtn()
         f.classBtn = classBtn
 
         local scanBtn = UI:CreateButton(f, L["Scan"], 90, BTN_H)

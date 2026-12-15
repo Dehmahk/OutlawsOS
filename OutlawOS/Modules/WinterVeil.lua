@@ -83,6 +83,7 @@ local function clip(s, n)
     if s == "" then return nil end
     return s:sub(1, n)
 end
+local function countKeys(t) local n = 0; for _ in pairs(t or {}) do n = n + 1 end; return n end
 local function num(v) v = tonumber(v); if v and v == v and v ~= math.huge and v ~= -math.huge then return v end end
 
 function WV:Store()
@@ -93,6 +94,7 @@ function WV:Store()
     local s = db.veil[self.YEAR]
     if not s then s = { entrants = {}, wraps = {}, opens = {} }; db.veil[self.YEAR] = s end
     s.entrants, s.wraps, s.opens = s.entrants or {}, s.wraps or {}, s.opens or {}
+    s.thanks, s.pubs = s.thanks or {}, s.pubs or {}
     return s
 end
 
@@ -260,6 +262,7 @@ local function takeDraw(d)
     local cur = s.draw
     -- Two officers drew at once: the earlier wins, then the smaller seed, so every client keeps the same one.
     if cur and (cur.at < at or (cur.at == at and cur.seed <= seed)) then return false end
+    if cur and cur.seed ~= seed then WV._circleFixed = true end   -- an earlier draw replaced a later one here
     s.draw = { seed = seed, at = at, by = clip(d.by, 48), list = list }
     s._pairsFor = nil
     return true
@@ -284,12 +287,40 @@ local function takeOpen(k, o)
     return true
 end
 
+-- A receiver's thank-you to their Santa: { t = text, at }. Newer wins.
+local function takeThanks(k, t)
+    if type(k) ~= "string" or type(t) ~= "table" then return false end
+    local at = num(t.at)
+    local ok, text = WV.CleanNote(t.t)
+    if not (at and ok and text ~= "") then return false end
+    local s = WV:Store()
+    s.thanks = s.thanks or {}
+    local cur = s.thanks[k]
+    if cur and (cur.at or 0) >= at then return false end
+    s.thanks[k] = { t = text, at = at }
+    return true
+end
+-- A receiver's choice to show their globe's note in the gallery: { on, at }. Newer wins.
+local function takePub(k, p)
+    if type(k) ~= "string" or type(p) ~= "table" then return false end
+    local at = num(p.at)
+    if not at then return false end
+    local s = WV:Store()
+    s.pubs = s.pubs or {}
+    local cur = s.pubs[k]
+    if cur and (cur.at or 0) >= at then return false end
+    s.pubs[k] = { on = p.on and true or nil, at = at }
+    return true
+end
+
 ----------------------------------------------------------------------
 -- Sending
 ----------------------------------------------------------------------
 local function publish(act, data)
     if WV.demo or not GuildOS.SyncService then return end
-    GuildOS.SyncService:Publish("veil", act, data, { priority = "NORMAL" })
+    -- a player's own action (wrap, open, thank, gallery choice, sign-up) goes by the fast lane
+    local fast = act == "wrap" or act == "open" or act == "thx" or act == "pub" or act == "ent"
+    GuildOS.SyncService:Publish("veil", act, data, { priority = "NORMAL", now = fast })
 end
 
 function WV:IsIn()
@@ -337,7 +368,14 @@ end
 function WV:Draw()
     if not self:MayDraw() then return false end
     local seed = string.format("%08x%08x", math.random(0, 2147483646), WV.Fnv(me() .. ":" .. tostring(self:Now()) .. ":" .. tostring(GetTime and GetTime() or 0)))
-    local d = { seed = seed, at = self:Now(), by = me(), list = self:Entrants() }
+    -- Anyone who signed up and has since left the guild is left out of the circle.
+    local list = {}
+    for _, k in ipairs(self:Entrants()) do
+        local e = self:Store().entrants[k]
+        if GuildOS:InGuildNow(e and e.n or k) ~= false then list[#list + 1] = k end
+    end
+    if #list < self.DRAW_MIN then return false end
+    local d = { seed = seed, at = self:Now(), by = me(), list = list }
     takeDraw(d)
     publish("draw", { d = d })
     changed()
@@ -354,10 +392,12 @@ function WV:Wrap(scene, note)
     if not SCENE_SET[scene] then return false, "Pick one of the five scenes." end
     local ok, clean = WV.CleanNote(note)
     if not ok then return false, clean end
-    local w = { to = to, s = WV.Seal(scene .. "|" .. clean, sealKey(to)), at = self:Now() }
+    local prev = self:Store().wraps[k]
+    local w = { to = to, s = WV.Seal(scene .. "|" .. clean, sealKey(to)), at = math.max(self:Now(), prev and (prev.at or 0) + 1 or 0) }
     takeWrap(k, w)
     publish("wrap", { k = k, w = w })
     changed()
+    if GuildOS.Aux then pcall(GuildOS.Aux.Ox, GuildOS.Aux, "wrap") end
     return true
 end
 
@@ -452,6 +492,85 @@ function WV:Open()
     return g
 end
 
+-- Thank your Santa: a short note from the receiver (once opened), shown to the giver.
+function WV:Thank(text)
+    local k = keyOf(me())
+    if not self:IsOpened(k) then return false, "Open your globe first." end
+    local ok, clean = WV.CleanNote(text)
+    if not ok then return false, clean end
+    if clean == "" then return false, "Write a few words first." end
+    local t = { t = clean, at = self:Now() }
+    if takeThanks(k, t) then publish("thx", { k = k, t = t }) end
+    changed()
+    return true
+end
+function WV:ThanksFor(recv) local s = self:Store(); return s.thanks and s.thanks[recv or keyOf(me())] end
+-- The thank-you this character's receiver sent them, if any.
+function WV:MyThanks() local r = self:MyReceiver(); return r and self:ThanksFor(r), r end
+
+-- The gallery: a receiver shows their globe's note to the guild (off unless they choose it).
+function WV:SetPublic(on)
+    local k = keyOf(me())
+    local p = { on = on and true or nil, at = self:Now() }
+    if takePub(k, p) then publish("pub", { k = k, p = p }) end
+    changed()
+    return true
+end
+function WV:IsPublic(recv) local s = self:Store(); local p = s.pubs and s.pubs[recv or keyOf(me())]; return p and p.on or false end
+-- Every opened globe for the gallery: from, to, scene, rarity, and the note where its receiver shares it.
+function WV:Gallery()
+    local out = {}
+    if self:Now() < self.OPEN_AT then return out end
+    for recv, o in pairs(self:Store().opens) do
+        local g = self:Received(recv)
+        if g then
+            out[#out + 1] = { from = g.from, to = self:NameOf(recv), scene = g.scene, rarity = g.rarity, at = o.at,
+                note = (self:IsPublic(recv) or g.host) and g.note or nil, host = g.host, recv = recv }
+        end
+    end
+    local rank = { legendary = 4, epic = 3, rare = 2, common = 1 }
+    table.sort(out, function(a, b) if rank[a.rarity] ~= rank[b.rarity] then return rank[a.rarity] > rank[b.rarity] end return a.at < b.at end)
+    return out
+end
+
+-- Clues about your Santa, one more on each of Dec 18, 21 and 24 (server time): their class, how many letters
+-- their name has, its first letter. { at, text, open }.
+WV.CLUE_AT = { 1797314400 + 86400 * 3, 1797314400 + 86400 * 6, 1797314400 + 86400 * 9 }
+function WV:Clues()
+    local out = {}
+    local me_ = keyOf(me())
+    local s = self:Store()
+    if not s.draw then return out end
+    local inDraw = false
+    for _, k in ipairs(s.draw.list or {}) do if k == me_ then inDraw = true break end end
+    if not inDraw then return out end
+    local g = self:GiverOf(me_)
+    if not g then return out end
+    local name = self:NameOf(g) or g
+    local cls = self:ClassOf(g)
+    local clsName = cls and ((LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[cls]) or (cls:sub(1, 1) .. cls:sub(2):lower())) or nil
+    local letters = select(2, tostring(name):gsub("%a", ""))
+    local texts = {
+        clsName and ("Your Santa plays " .. (clsName:match("^[AEIOU]") and "an " or "a ") .. clsName .. ".") or "Your Santa has been very busy in the workshop.",
+        "Your Santa's name has " .. letters .. " letters.",
+        "Your Santa's name starts with " .. tostring(name):sub(1, 1):upper() .. ".",
+    }
+    local now = self:Now()
+    for i, at in ipairs(self.CLUE_AT) do out[i] = { at = at, text = texts[i], open = now >= at } end
+    return out
+end
+
+-- Givers who have not wrapped yet (officers' list), by name.
+function WV:Unwrapped()
+    local out, s = {}, self:Store()
+    for g, r in pairs(self:Pairs()) do
+        local x = s.wraps[g]
+        if not (x and x.to == r) then out[#out + 1] = self:NameOf(g) end
+    end
+    table.sort(out)
+    return out
+end
+
 -- After OPEN_AT: who gave whom, for opened globes only.
 function WV:Chain()
     local out = {}
@@ -475,7 +594,10 @@ function WV:Snapshot()
     for k, e in pairs(s.entrants) do ent[k] = e end
     for k, w in pairs(s.wraps) do wr[k] = w end
     for k, o in pairs(s.opens) do op[k] = o end
-    return { y = self.YEAR, ent = ent, draw = s.draw, wr = wr, op = op }
+    local th, pb = {}, {}
+    for k, t in pairs(s.thanks or {}) do th[k] = t end
+    for k, p in pairs(s.pubs or {}) do pb[k] = p end
+    return { y = self.YEAR, ent = ent, draw = s.draw, wr = wr, op = op, th = th, pb = pb }
 end
 
 function WV:TakeSnapshot(d)
@@ -485,6 +607,8 @@ function WV:TakeSnapshot(d)
     if d.draw then any = takeDraw(d.draw) or any end
     for k, w in pairs(type(d.wr) == "table" and d.wr or {}) do any = takeWrap(k, w) or any end
     for k, o in pairs(type(d.op) == "table" and d.op or {}) do any = takeOpen(k, o) or any end
+    for k, t in pairs(type(d.th) == "table" and d.th or {}) do any = takeThanks(k, t) or any end
+    for k, p in pairs(type(d.pb) == "table" and d.pb or {}) do any = takePub(k, p) or any end
     return any
 end
 
@@ -497,20 +621,68 @@ function WV:OnSync(env, sender)
         if d.k == sk then any = takeEntrant(d.k, d.e) end            -- each about themselves
     elseif act == "draw" then
         if GuildOS:IsOfficerByName(sender) then any = takeDraw(d.d) end
+        local mine = self:Store().draw
+        if not any and mine and type(d.d) == "table" and d.d.seed ~= mine.seed then self:_ResendDraw() end
     elseif act == "wrap" then
-        if d.k == sk then any = takeWrap(d.k, d.w) end
+        if d.k == sk then any = takeWrap(d.k, d.w); self:_CheckCircle(d.k, d.w) end
     elseif act == "open" then
         if d.k == sk then any = takeOpen(d.k, d.o) end
+    elseif act == "thx" then
+        if d.k == sk then any = takeThanks(d.k, d.t) end
+    elseif act == "pub" then
+        if d.k == sk then any = takePub(d.k, d.p) end
+    elseif act == "mine" then
+        if d.k == sk then
+            if d.e then any = takeEntrant(d.k, d.e) or any end
+            if d.w then any = takeWrap(d.k, d.w) or any; self:_CheckCircle(d.k, d.w) end
+            if d.o then any = takeOpen(d.k, d.o) or any end
+            if d.t then any = takeThanks(d.k, d.t) or any end
+            if d.p then any = takePub(d.k, d.p) or any end
+        end
     elseif act == "pull" then
         self:_AnswerPull()
     elseif act == "snap" then
         self._snapSeenAt = GetTime and GetTime() or 0
+        self._snapSeenWraps = type(d.wr) == "table" and countKeys(d.wr) or 0
         any = self:TakeSnapshot(d)
+        local mine = self:Store().draw
+        if type(d.draw) == "table" and mine and d.draw.seed ~= mine.seed then self:_ResendDraw() end
     end
+    if WV._circleFixed then WV._circleFixed = nil; self:_AfterCircleFix() end
     if any then changed() end
 end
 
--- Somebody asked for the event: one answer is enough, so wait a moment and stay quiet if another came first.
+-- Two circles (issue: the Chimney at 1 of 83). Every client keeps the earliest draw, but a client that never heard
+-- it may hold a later one, and globes wrapped there go to the wrong Outlaw. A globe whose receiver is not its giver's
+-- receiver here, or a later draw on the wire, shows that somebody holds another circle: an officer's client sends
+-- the circle it holds again (at most every two minutes), and every client keeps the earlier one.
+function WV:_CheckCircle(k, w)
+    if type(w) ~= "table" or not self:Store().draw then return end
+    local want = self:Pairs()[k]
+    if want and w.to ~= want then self:_ResendDraw() end
+end
+function WV:_ResendDraw()
+    local s = self:Store()
+    if self.demo or not s.draw or not GuildOS:IsOfficer() then return end
+    local t = GetTime and GetTime() or 0
+    if self._drawResentAt and t - self._drawResentAt < 120 then return end
+    self._drawResentAt = t
+    GuildOS.Compat.After(3 + math.random() * 7, function() publish("draw", { d = s.draw }) end)
+end
+-- This client just took the earlier circle in place of the one it held: if this character's globe was wrapped for
+-- the other circle, it no longer counts. Say so, once.
+function WV:_AfterCircleFix()
+    local s, k = self:Store(), keyOf(me())
+    local w, to = s.wraps[k], self:MyReceiver()
+    if w and to and w.to ~= to and self:Phase() == "wrapping" and self._toldRewrap ~= s.draw.seed then
+        self._toldRewrap = s.draw.seed
+        GuildOS:Print("|cffFFD700Winter Veil:|r your game had an old copy of the Secret Santa circle, so the globe you wrapped went to the wrong Outlaw. Your real Secret Santa match is |cffffffff" .. self:NameOf(to) .. "|r. Open the Winter Veil tab and wrap again.")
+    end
+end
+
+-- Somebody asked for the event: one answer is enough, so wait a moment and stay quiet if another came first,
+-- unless that answer carried fewer globes than this client holds (each client only hears the wraps sent while it
+-- was online, so the first answer can be missing many; issue: the Chimney stuck at 1 of 83).
 function WV:_AnswerPull()
     local s = self:Store()
     if not next(s.entrants) then return end
@@ -518,7 +690,7 @@ function WV:_AnswerPull()
     if self._answeredAt and t - self._answeredAt < 120 then return end
     local asked = t
     GuildOS.Compat.After(2 + math.random() * 8, function()
-        if (self._snapSeenAt or -1) >= asked then return end
+        if (self._snapSeenAt or -1) >= asked and (self._snapSeenWraps or 0) >= countKeys(s.wraps) then return end
         self._answeredAt = GetTime and GetTime() or 0
         publish("snap", self:Snapshot())
     end)
@@ -526,12 +698,70 @@ end
 
 function WV:Pull() publish("pull", {}) end
 
+-- Once per login, re-send this character's own part (sign-up, globe, opening, thank-you, gallery choice). The live
+-- message only reached guildmates online at the time; this lets everyone online now merge it (each merge keeps the
+-- newer stamp, so a repeat changes nothing). One small message per login.
+function WV:PushMine()
+    if self.demo or not self:Visible() then return end
+    local s, k = self:Store(), keyOf(me())
+    if not k then return end
+    local d = { k = k, e = s.entrants[k], w = s.wraps[k], o = s.opens[k], t = s.thanks and s.thanks[k], p = s.pubs and s.pubs[k] }
+    if not (d.e or d.w or d.o or d.t or d.p) then return end
+    publish("mine", d)
+end
+
+-- Lines for the officers' event health view (/outlawos event).
+function WV:Health()
+    local r, c = self:Status(), self:Chimney()
+    local L = {}
+    L[#L + 1] = string.format("Phase: %s. Signed up: %d. Draw: %s.", self:Phase(), r.entrants, r.draw)
+    if c.pairs > 0 then
+        L[#L + 1] = string.format("Wrapped: %d of %d (%d%%).", c.wrapped, c.pairs, math.floor((c.share or 0) * 100))
+        L[#L + 1] = string.format("Gifts held here: %d. Wrapped for another circle: %d. From someone not in this draw: %d. After wrapping closed: %d.",
+            r.wraps, r.otherDraw, r.noPair, r.late)
+        if r.otherDraw > 0 then L[#L + 1] = "  Gifts for another circle: those players' games hold an old draw. They are told to wrap again once they hear this one (they need this build)." end
+        local un = self:Unwrapped()
+        if #un > 0 and #un <= 40 then L[#L + 1] = "Not wrapped yet (" .. #un .. "): " .. table.concat(un, ", ")
+        elseif #un > 40 then L[#L + 1] = "Not wrapped yet: " .. #un .. " (/veil unwrapped lists them)" end
+    end
+    return L
+end
+
+-- What this client holds, to find out why the Chimney shows fewer globes than people say they wrapped.
+function WV:Status()
+    local s, p = self:Store(), self:Pairs()
+    local r = { entrants = #self:Entrants(), pairs = 0, wraps = countKeys(s.wraps), counted = 0, otherDraw = 0, late = 0, noPair = 0,
+        draw = s.draw and string.format("%s by %s", date("%b %d %H:%M", s.draw.at), tostring(s.draw.by or "?")) or "none" }
+    for _ in pairs(p) do r.pairs = r.pairs + 1 end
+    for g, w in pairs(s.wraps) do
+        local want = p[g]
+        if not want then r.noPair = r.noPair + 1
+        elseif w.to ~= want then r.otherDraw = r.otherDraw + 1
+        elseif (w.at or 0) > self.WRAP_UNTIL then r.late = r.late + 1
+        else r.counted = r.counted + 1 end
+    end
+    return r
+end
+
 -- An officer online after sign-ups close draws on their own, unless somebody else already did.
 function WV:_AutoDraw()
     if self.demo or not self:MayDraw() then return end
+    -- Only right after sign-ups close. Later, a missing draw here means this client has not heard it yet (the
+    -- catch-up answer is large and can take a while), not that nobody drew: a second circle splits the guild.
+    -- An officer can still /veil draw by hand.
+    if self:Now() > self.JOIN_UNTIL + 2 * 3600 then return end
     GuildOS.Compat.After(30 + math.random() * 60, function()
         if self:MayDraw() then self:Draw() end
     end)
+end
+
+-- One line for the login catch-up: what this character still has to do, if anything.
+function WV:LoginNote()
+    if not self:IsIn() then return nil end
+    local ph = self:Phase()
+    if ph == "wrapping" and not self:MyWrap() then return "|cff66ccffWinter Veil:|r your gift is not wrapped yet (/veil)" end
+    if ph == "open" and not self:IsOpened() and self:MyReceiver() then return "|cff66ccffWinter Veil:|r your globe is ready to open (/veil)" end
+    return nil
 end
 
 function WV:Initialize()
@@ -545,7 +775,12 @@ function WV:Initialize()
         if not WV:Visible() then return end
         if isLogin or isReload then
             GuildOS.Compat.After(20 + math.random() * 10, function() WV:Pull() end)
-            GuildOS.Compat.After(60, function() WV:_AutoDraw() end)
+            GuildOS.Compat.After(40 + math.random() * 30, function() WV:PushMine() end)
+            GuildOS.Compat.After(150, function() WV:_AutoDraw() end)
+            GuildOS.Compat.After(50, function()
+                local ok, msg = pcall(WV.LoginNote, WV)
+                if ok and msg then GuildOS:CatchUp(msg) end
+            end)
         end
     end)
     if C_Timer and C_Timer.NewTicker then
@@ -580,6 +815,7 @@ function WV:Preview(phase)
     local mine = me()
     local d = { entrants = {}, wraps = {}, opens = {} }
     self.demo = d
+    if GuildOS.WakeFestival then GuildOS:WakeFestival(self) end
     local list = { keyOf(mine) }
     d.entrants[keyOf(mine)] = { n = mine, c = select(2, UnitClass("player")), at = at - 86400 * 5 }
     local classes = { "HUNTER", "ROGUE", "WARRIOR", "PRIEST", "MAGE", "WARLOCK", "HUNTER", "PALADIN", "DRUID", "PALADIN" }
@@ -625,13 +861,32 @@ SlashCmdList.OUTLAWOSVEIL = function(msg)
         elseif not (P and P.ui and P.ui.c and P.ui.c:IsVisible()) then GuildOS:Print("Open the Winter Veil tab first.")
         else P:Ceremony(r) end
     elseif cmd == "pull" then WV:Pull(); GuildOS:Print("Asked the guild for the Winter Veil event.")
+    elseif cmd == "status" then
+        local r = WV:Status()
+        GuildOS:Print(string.format("Winter Veil here: draw %s, %d joined, %d pairs. Globes held %d: %d counted, %d for another draw, %d from someone not in this draw, %d after wrapping closed.",
+            r.draw, r.entrants, r.pairs, r.wraps, r.counted, r.otherDraw, r.noPair, r.late))
     elseif cmd == "draw" then
         if WV:Draw() then GuildOS:Print("Drew the Winter Veil circle.") else GuildOS:Print("The draw needs an officer, sign-ups closed and at least 4 Outlaws.") end
+    elseif cmd == "clues" then
+        local list, any = WV:Clues(), false
+        for i, c in ipairs(list) do
+            if c.open then any = true; GuildOS:Print("Clue " .. i .. ": " .. c.text)
+            else GuildOS:Print("Clue " .. i .. ": unlocks " .. date("%b %d", c.at) .. ".") end
+        end
+        if #list == 0 then GuildOS:Print("No clues yet: they start after the draw, for Outlaws in it.") end
+    elseif cmd == "unwrapped" then
+        if not GuildOS:IsOfficer() then GuildOS:Print("Officers only.") return end
+        local list = WV:Unwrapped()
+        GuildOS:Print(#list == 0 and "Everyone has wrapped!" or ("Not wrapped yet (" .. #list .. "): " .. table.concat(list, ", ")))
+    elseif cmd == "gallery" then
+        local P = GuildOS.WinterVeilPanel
+        if P and P.ShowGallery then P:ShowGallery("gallery") end
     else
         local c = WV:Chimney()
         GuildOS:Print(string.format("Winter Veil: %s, %d joined, %s.", WV:Phase(), #WV:Entrants(),
             c.pairs > 0 and string.format("Chimney %d%% (%d of %d)", math.floor((c.share or 0) * 100), c.wrapped, c.pairs) or "not drawn yet"))
-        if GuildOS:IsOfficer() then GuildOS:Print("/veil draw (after sign-ups close), /veil pull" .. (WV:MayPreview() and ", /veil preview <phase>, /veil ceremony <rarity>" or "")) end
+        GuildOS:Print("/veil clues (hints about your Santa), /veil gallery, /snowball <name>")
+        if GuildOS:IsOfficer() then GuildOS:Print("/veil draw (after sign-ups close), /veil unwrapped, /veil pull, /veil status" .. (WV:MayPreview() and ", /veil preview <phase>, /veil ceremony <rarity>" or "")) end
     end
 end
 

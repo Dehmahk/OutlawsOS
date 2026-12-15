@@ -81,6 +81,99 @@ local function shareEntry(e)
     return e
 end
 
+-- On disk, db.recipes is packed (1.53.00): every crafter's {name, itemId, spellId} tables made ~32,000
+-- copies of ~1,200 recipes in the saved file (2.5 MB), each read back as its own table at login. At logout
+-- it is written as one dictionary of recipes and a string of spell IDs per crafter and profession
+-- (db.recipesPacked); right after the guild's db is loaded it is opened back into db.recipes, every entry
+-- shared. An entry that doesn't fit the dictionary (no spellId, another field, a name that differs) is kept
+-- as it is under `loose`. If the packing fails nothing is dropped: db.recipes is only cleared once the packed
+-- copy is complete.
+function Professions.PackRecipes(db)
+    local all = db and db.recipes
+    if type(all) ~= "table" or not next(all) then return end
+    local names, items, crafters, loose = {}, {}, {}, {}
+    for key, profs in pairs(all) do
+        if type(profs) == "table" then
+            for prof, list in pairs(profs) do
+                if type(list) == "table" then
+                    local ids, odd = {}, nil
+                    for i = 1, #list do
+                        local e = list[i]
+                        local plain = type(e) == "table" and type(e.spellId) == "number" and type(e.name) == "string"
+                        if plain then
+                            for k in pairs(e) do if k ~= "name" and k ~= "itemId" and k ~= "spellId" then plain = false break end end
+                        end
+                        if plain then
+                            local id = e.spellId
+                            if names[id] == nil then names[id], items[id] = e.name, e.itemId or false
+                            elseif names[id] ~= e.name or (items[id] or nil) ~= e.itemId then plain = false end
+                        end
+                        if plain then ids[#ids + 1] = e.spellId
+                        else odd = odd or {}; odd[#odd + 1] = e end
+                    end
+                    if #ids > 0 then
+                        crafters[key] = crafters[key] or {}
+                        crafters[key][prof] = table.concat(ids, ",")
+                    end
+                    if odd then
+                        loose[key] = loose[key] or {}
+                        loose[key][prof] = odd
+                    end
+                end
+            end
+        end
+    end
+    db.recipesPacked = { v = 1, names = names, items = items, c = crafters, loose = loose }
+    db.recipes = nil
+end
+
+function Professions.UnpackRecipes(db)
+    local pk = db and db.recipesPacked
+    if type(pk) ~= "table" or pk.v ~= 1 then return end
+    db.recipes = db.recipes or {}
+    local all = db.recipes
+    local entry = {}
+    local function get(id)
+        local e = entry[id]
+        if not e and pk.names[id] then
+            e = shareEntry({ name = pk.names[id], itemId = pk.items[id] or nil, spellId = id })
+            entry[id] = e
+        end
+        return e
+    end
+    for key, profs in pairs(pk.c or {}) do
+        if all[key] == nil then          -- a crafter already loaded the long way keeps theirs
+            local out = {}
+            for prof, str in pairs(profs) do
+                local list = {}
+                for id in string.gmatch(str, "%d+") do
+                    local e = get(tonumber(id))
+                    if e then list[#list + 1] = e end
+                end
+                out[prof] = list
+            end
+            for prof, odd in pairs((pk.loose or {})[key] or {}) do
+                out[prof] = out[prof] or {}
+                for _, e in ipairs(odd) do table.insert(out[prof], e) end
+            end
+            all[key] = out
+        end
+    end
+    for key, profs in pairs(pk.loose or {}) do
+        if all[key] == nil then all[key] = profs end
+    end
+    db.recipesPacked = nil
+end
+
+-- packed at logout (and /reload): the last thing written to the saved file
+do
+    local f = CreateFrame("Frame")
+    f:RegisterEvent("PLAYER_LOGOUT")
+    f:SetScript("OnEvent", function()
+        if GuildOS.db then pcall(Professions.PackRecipes, GuildOS.db) end
+    end)
+end
+
 function Professions:ShareRecipeEntries()
     local all = GuildOS.db and GuildOS.db.recipes
     if type(all) ~= "table" then return 0 end

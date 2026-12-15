@@ -52,6 +52,7 @@ SyncService.OFFICER_DOMAINS = {
     cta      = true,   -- an officer's call to arms (answering it is a member action, issue #108)
     ban      = true,   -- blacklist add/remove (officer-authoritative)
     audit    = true,   -- guild audit trail (officer-authoritative, id-deduped)
+    joindates = true,  -- the join dates officers hold, so a member's own client can count days in the guild (asking is a member action)
     recruit  = true,   -- applicant tracker: stage, claim, notes and checklist of a join request (officers only)
     allyboard = true,  -- alliance bulletin posts this guild authored (ambassadors)
     allyhide  = true,  -- chat lines an ambassador pulled from the alliance feed
@@ -84,6 +85,7 @@ SyncService.MEMBER_ACTIONS = {
     event = { rsvp = true, pull = true },    -- event signup; pull (1.51.53): any member may ask for the calendar
     allylink = { ask = true, have = true },   -- asking for the alliance code, and relaying an officer's
     poll  = { vote = true },    -- poll vote
+    joindates = { ask = true },   -- a member asking for their own join date
     cta   = { going = true, maybe = true, cant = true },   -- answers to an officer's call to arms (issue #108)
 }
 
@@ -128,6 +130,11 @@ function SyncService:Initialize()
             if GuildOS.TrialTracker then GuildOS.TrialTracker:OnConfigSync(env) end
             return
         end
+        -- Winter Veil snow on the Now tab, the Guild Master's switch for the whole guild; it carries no `max`.
+        if env.act == "nowsnow" then
+            if GuildOS.Ambience then GuildOS.Ambience:OnNowSnowSync(env) end
+            return
+        end
         -- Who creates calendar events (issue #283).
         if env.act == "events" then
             GuildOS:OnEventMaxRankSync(env)
@@ -159,6 +166,8 @@ end
 -- opts (all optional):
 --   target     send to a single player (WHISPER) instead of GUILD
 --   priority   ChatThrottleLib priority ("BULK"|"NORMAL"|"ALERT")
+--   now        send a one-part GUILD message straight away instead of waiting in ChatThrottleLib's queue
+--              (for small, rare, player-made messages such as a snowball; still retried if throttled)
 --   rev        entity revision (receiver applies only if newer)
 --   pv         payload schema version (default 1)
 --   src        origin tag ("local"|"sync"|"migration"|"import")
@@ -195,7 +204,7 @@ function SyncService:Publish(domain, action, data, opts)
     end
 
     GuildOS.CommSystem:SendMessage(self.ENVELOPE_MSGTYPE, serialized, opts.target, opts.priority,
-        self.ENVELOPE_MSGTYPE .. " " .. tostring(domain))   -- /outlawos perf counts it by domain (issue #324)
+        self.ENVELOPE_MSGTYPE .. " " .. tostring(domain), opts.now)   -- /outlawos perf counts it by domain (issue #324)
 
     if env.ack then
         self.pendingAcks[env.id] = {
@@ -264,7 +273,9 @@ function SyncService:OnEnvelope(sender, raw, channel)
 
     local handler = self.handlers[env.dom]
     if handler then
+        local t0 = GuildOS.Perf and GuildOS.Perf:Start()
         GuildOS:SafeCall(handler, env, sender)
+        if t0 then GuildOS.Perf:Stop("sync handler " .. tostring(env.dom), t0) end
     end
 
     if env.ack then sendAck(env.id, sender) end

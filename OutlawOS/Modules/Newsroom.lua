@@ -17,7 +17,7 @@ N.BODY_MAX  = 900
 N.TIP_MAX   = 600   -- 1.51.62: was 200, too short to tell a story
 N.AD_MAX    = 600   -- 1.51.62: was 120
 N.Q_MAX     = 5
-N.DISCORD_MAX = 1900
+N.DISCORD_MAX = 3900   -- the guild's Discord takes 4000 a post
 N.AD_DAYS   = 7
 
 N.BEATS = {
@@ -26,8 +26,12 @@ N.BEATS = {
     { key = "new",   text = "New Blood" },
     { key = "econ",  text = "Economy" },
     { key = "world", text = "Around Azeroth" },
-    { key = "col",   text = "Column" },
+    { key = "col",   text = "Opinion" },
+    { key = "letter", text = "Letter to the Editor" },   -- printed in the Letters block, with a reply
 }
+-- The beats a team member covers (a letter goes to the Editor, not to a beat).
+N.TEAM_BEATS = {}
+for _, b in ipairs(N.BEATS) do if b.key ~= "letter" then N.TEAM_BEATS[#N.TEAM_BEATS + 1] = b end end
 N.BEAT_TEXT = {}
 for _, b in ipairs(N.BEATS) do N.BEAT_TEXT[b.key] = b.text end
 
@@ -170,7 +174,7 @@ function N:SetRole(name, role)
     local map = {}
     for k, v in pairs(self:Team()) do map[k] = v end
     for k in pairs(map) do if sameName(k, name) then map[k] = nil end end
-    map[key(name)] = (role == "Editor" or role == "Reporter") and role or nil
+    map[key(name)] = (N.ROLE_OK and N.ROLE_OK[role] or role == "Editor" or role == "Reporter") and role or nil
     return E:SetShared("newsteam", map)
 end
 
@@ -397,7 +401,7 @@ end
 
 function N:React(id, e)
     local d = self:DB()
-    if not d or type(id) ~= "string" or not (d.stories[id] or id:find("^auto:")) then return false end
+    if not d or type(id) ~= "string" or not (d.stories[id] or id:find("^auto:") or (d.blocks and d.blocks[id])) then return false end
     local cur = d.reacts[id] and d.reacts[id][key(me())]
     if cur and cur.e == e then e = "none" end   -- a second click takes it back
     local rec = { id = id, who = me(), e = N.REACT_OK[e] and e or "none", rev = newRev() }
@@ -567,6 +571,11 @@ function N:IssueText(forDiscord)
             if s.body ~= "" then out[#out + 1] = s.body end
             out[#out + 1] = ""
         end
+    end
+    -- The live blocks of the issue (Modules/NewsBlocks.lua).
+    if N.Blocks then
+        local bt = N.Blocks:IssueText(forDiscord)
+        if bt ~= "" then out[#out + 1] = bt end
     end
     local win = self:WinnerShort()
     if win then
@@ -891,29 +900,55 @@ function N:MyApplication()
     for _, a in ipairs(self:Applications()) do if sameName(a.from, me()) and (not best or (a.at or 0) > (best.at or 0)) then best = a end end
     return best
 end
-local APP_ST = { open = true, accepted = true, declined = true, recommended = true }
+N.APP_WAIT_DAYS = 7    -- a declined applicant may apply again after this many days
+N.TRIAL_DAYS    = 14   -- a new Gazette teammate starts with a trial this long
+N.APP_NOTE_MAX  = 120  -- the Editor's note on a decline, and the writing-sample link
+local APP_ST = { open = true, accepted = true, declined = true, recommended = true, withdrawn = true }
 local function appRec(a)
     local beats = {}
     for k in tostring(a.beats or ""):gmatch("[^,]+") do if N.BEAT_TEXT[k] then beats[#beats + 1] = k end end
-    return { id = a.id, from = short(a.from), beats = table.concat(beats, ","), role = a.role == "Editor" and "Editor" or "Reporter",
+    return { id = a.id, from = short(a.from), beats = table.concat(beats, ","), role = (N.ROLE_OK and N.ROLE_OK[a.role]) and a.role or (a.role == "Editor" and "Editor" or "Reporter"),
         text = clean(a.text, N.APP_MAX), st = APP_ST[a.st] and a.st or "open", by = a.by and short(a.by) or nil,
-        at = tonumber(a.at) or now(), rev = a.rev }
+        at = tonumber(a.at) or now(), rev = a.rev,
+        note = a.note and clean(a.note, N.APP_NOTE_MAX) or nil, link = a.link and clean(a.link, N.APP_NOTE_MAX) or nil,
+        dat = tonumber(a.dat) or nil }
 end
-function N:Apply(role, beats, text)
-    local d = self:DB()
-    if not d or me() == "" then return false, "Not ready yet." end
-    if self:IsTeam() then return false, "You are already on the team." end
+-- Days until a declined applicant may apply again (0 when free to apply).
+function N:ApplyWaitDays()
     local cur = self:MyApplication()
-    if cur and cur.st == "open" then return false, "Your application is already in." end
-    text = clean(text, N.APP_MAX)
-    if text == "" then return false, "Tell us a little about why you'd be good at it." end
-    local rec = appRec({ id = idFor("a"), from = me(), beats = beats, role = role, text = text, st = "open", at = now(), rev = newRev() })
+    if not (cur and cur.st == "declined") then return 0 end
+    local left = (cur.dat or cur.at or 0) + N.APP_WAIT_DAYS * 86400 - now()
+    return left > 0 and math.ceil(left / 86400) or 0
+end
+-- Pull back an application that has not been answered yet.
+function N:WithdrawApp()
+    local d = self:DB()
+    local cur = self:MyApplication()
+    if not (d and cur and cur.st == "open") then return false, "There is nothing to withdraw." end
+    local rec = appRec(cur)
+    rec.st, rec.rev = "withdrawn", newRev()
     put(d.apps, rec.id, rec)
     publish("app", rec)
     changed()
     return true
 end
-function N:DecideApp(id, st)
+function N:Apply(role, beats, text, link)
+    local d = self:DB()
+    if not d or me() == "" then return false, "Not ready yet." end
+    if self:IsTeam() then return false, "You are already on the team." end
+    local cur = self:MyApplication()
+    if cur and (cur.st == "open" or cur.st == "recommended") then return false, "Your application is already in." end
+    local wait = self:ApplyWaitDays()
+    if wait > 0 then return false, "You can apply again in " .. wait .. " day" .. (wait == 1 and "" or "s") .. "." end
+    text = clean(text, N.APP_MAX)
+    if text == "" then return false, "Tell us a little about why you'd be good at it." end
+    local rec = appRec({ id = idFor("a"), from = me(), beats = beats, role = role, text = text, link = (link and link ~= "") and link or nil, st = "open", at = now(), rev = newRev() })
+    put(d.apps, rec.id, rec)
+    publish("app", rec)
+    changed()
+    return true
+end
+function N:DecideApp(id, st, note)
     local d = self:DB()
     local a = d and d.apps[id]
     if not a or not self:CanReviewApps() then return false end
@@ -928,10 +963,38 @@ function N:DecideApp(id, st)
     end
     local rec = appRec(a)
     rec.st, rec.by, rec.rev = st, me(), newRev()
+    rec.dat = now()
+    rec.note = (note and note ~= "") and clean(note, N.APP_NOTE_MAX) or nil
     put(d.apps, id, rec)
     publish("app", rec)
     changed()
     return true, st
+end
+
+-- Tells the applicant how their application went, once per answer (live when it arrives, or at login if they were away).
+function N:TellAppNews(r)
+    local d = self:DB()
+    if not (d and r and (r.st == "accepted" or r.st == "declined" or r.st == "recommended")) then return end
+    d.appSeen = d.appSeen or {}
+    if d.appSeen[r.id] == r.st then return end
+    d.appSeen[r.id] = r.st
+    if r.st == "declined" then
+        GuildOS:Print("Newsroom: your Gazette application wasn't accepted this time. Thanks for offering!" .. ((r.note and r.note ~= "") and (" Note from the Editor: " .. r.note:gsub("[%.!]$", "") .. ".") or "") ..
+            " You can apply again in " .. N.APP_WAIT_DAYS .. " days.")
+    elseif r.st == "recommended" then
+        GuildOS:Print("Newsroom: the Editor recommended you for the Gazette team. An officer will add you shortly.")
+    else
+        GuildOS:Print("Newsroom: your Gazette application was accepted! Welcome to the team. Open the Gazette tab > Story Desk to pitch your first story. You start with a " .. N.TRIAL_DAYS .. "-day trial.")
+    end
+end
+-- At login, after the sync: an answer they missed, and for the Editor and Guild Master the applications waiting.
+function N:CheckAppNews()
+    local mine = self:MyApplication()
+    if mine then self:TellAppNews(mine) end
+    if self:CanReviewApps() then
+        local n = #self:Applications("open")
+        if n > 0 then GuildOS:Print("Newsroom: " .. n .. " Gazette application" .. (n == 1 and " is" or "s are") .. " waiting (Gazette > Applications).") end
+    end
 end
 
 ----------------------------------------------------------------------
@@ -1009,16 +1072,17 @@ local function handle(env, sender)
     elseif act == "app" then
         if type(rec.id) ~= "string" then return end
         local cur = d.apps[rec.id]
-        if cur then
-            if not N:CanReviewApps(s) then return end
-        elseif not sameName(rec.from, s) then return end
         local r = appRec(rec)
-        if not cur then r.st, r.by = "open", nil end
+        if cur then
+            if sameName(cur.from, s) and cur.st == "open" and r.st == "withdrawn" then
+                r = appRec(cur); r.st, r.rev = "withdrawn", rec.rev   -- the applicant can only pull their own application back
+            elseif not N:CanReviewApps(s) then return end
+        elseif not sameName(rec.from, s) then return end
+        if not cur then r.st, r.by, r.note, r.dat = "open", nil, nil, nil end
         ok = put(d.apps, rec.id, r)
+        if ok and cur and r.st == "withdrawn" and N:CanReviewApps(me()) and not sameName(r.from, me()) then GuildOS:Print("Newsroom: " .. r.from .. " withdrew their application.") end
         if ok and not cur and N:CanReviewApps(me()) then GuildOS:Print("Newsroom: " .. r.from .. " applied to join the Gazette team.") end
-        if ok and cur and sameName(r.from, me()) and r.st ~= "open" then
-            GuildOS:Print("Newsroom: your application was " .. (r.st == "declined" and "not accepted this time. Thanks for offering!" or "accepted. Welcome to the Gazette team!"))
-        end
+        if ok and cur and sameName(r.from, me()) then N:TellAppNews(r) end
     elseif act == "beat" then
         if not sameName(rec.name, s) then return end
         ok = put(d.beats, key(s), { name = s, beats = tostring(rec.beats or ""):sub(1, 60), rev = rec.rev })
@@ -1117,6 +1181,12 @@ if GuildOS.SyncService then
                 N:UpdateBadge()
             end)
         end)
+        C_Timer.After(80, function()   -- after the catch-up has had time to arrive
+            GuildOS:SafeCall(function()
+                if not (IsInGuild and IsInGuild()) then return end
+                N:CheckAppNews(); N:UpdateBadge()
+            end)
+        end)
         -- The schedule: checked each minute on a client that may publish.
         C_Timer.NewTicker(60, function()
             GuildOS:SafeCall(function()
@@ -1150,8 +1220,8 @@ function N:UpdateBadge()
     local d = self:DB()
     local text
     local week = weekKey()
-    if d and d.issues[week] and not (d.reads[week] and d.reads[week][key(me())]) then text = "NEW" end
-    if not text and self:CanReviewApps() and #self:Applications("open") > 0 then text = tostring(#self:Applications("open")) end
+    if self:CanReviewApps() and #self:Applications("open") > 0 then text = tostring(#self:Applications("open")) end   -- waiting applications come first
+    if not text and d and d.issues[week] and not (d.reads[week] and d.reads[week][key(me())]) then text = "NEW" end
     if not text and self:IsEditor() then
         local n = 0
         for _, r in ipairs(self:Shorts()) do if r.st == "entry" then n = n + 1 end end

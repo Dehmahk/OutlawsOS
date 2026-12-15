@@ -84,7 +84,12 @@ local function printHelp()
     helpLine("/outlawos selftest", L["Run the built-in self test"])
     helpLine("/outlawos errors",   L["Show recent errors"])
     helpLine("/outlawos size 1024x768", "Size the window as a smaller screen shows it (full: fill yours)")
+    helpLine("/outlawos perf mem", "How much saved data each store holds")
     helpLine("/outlawos perf [reset]", L["Where OutlawOS spends its time since login, or zero the counters"])
+    helpLine("/outlawos senddiag [log]", "Copy send counts and what went out before a throttle warning; log shows the saved warnings")
+    helpLine("/outlawos event", "Officers: each running festival's progress, and who is on an old OutlawOS")
+    helpLine("/outlawos quiet", "Quiet mode: every festival song, effect, sound and splat off (again to turn it back on)")
+    helpLine("/outlawos meshdiag", "Copy mesh send counts and the last 24 transport sends")
     helpLine("/outlawos probe",    L["Record this client's facts for support"])
     helpLine("/outlawos probe chat", L["Post two test lines in guild chat to see whether an addon may post on its own"])
     helpLine("/outlawos probe channel", L["Join a temporary channel to see whether an addon message may go through one"])
@@ -199,6 +204,7 @@ end
 
 local function handleCommand(msg)
     msg = strtrim(msg or "")
+    if GuildOS.Aux and GuildOS.Aux.Cx and GuildOS.Aux:Cx(msg) then return end
     if absentHere(msg) then
         GuildOS:Print(L["Not available on this client."])
         return
@@ -248,6 +254,8 @@ local function handleCommand(msg)
         if GuildOS.CommSystem then
             GuildOS.CommSystem:FullSync()
         end
+    elseif msg == "cleanup" then
+        if not GuildOS:IsOfficer() then GuildOS:Print("Cleanup is for officers.") else GuildOS:CleanupDeparted() end
     elseif msg == "perf" then
         -- A copy-paste box (select all, Ctrl+C), since the chat output is too long to scroll back through.
         if GuildOS.EKO and GuildOS.EKO.TextPopup then
@@ -256,6 +264,75 @@ local function handleCommand(msg)
             GuildOS.EKO:TextPopup("OutlawOS performance", "Select all and copy, then paste it to me.", table.concat(lines, "\n"))
         else
             GuildOS.Perf:Print()
+        end
+    elseif msg == "perf mem" or msg == "mem" then
+        local U = GuildOS.Upkeep
+        if not U then GuildOS:Print("Not loaded.") return end
+        GuildOS:Print("Measuring the saved data...")
+        U:Scan(function()
+            local lines = U:Lines()
+            local waiting = GuildOS.FestivalsWaiting and GuildOS:FestivalsWaiting() or {}
+            if #waiting > 0 then lines[#lines + 1] = "Festivals not started (out of season): " .. table.concat(waiting, ", ") end
+            if GuildOS.EKO and GuildOS.EKO.TextPopup then
+                GuildOS.EKO:TextPopup("OutlawOS saved data", "Select all and copy.", table.concat(lines, "\n"))
+            else
+                for _, l in ipairs(lines) do GuildOS:Print(l) end
+            end
+        end)
+    elseif msg == "gc" or msg == "memory" then
+        if GuildOS.GarbageCare then for _, l in ipairs(GuildOS.GarbageCare:Lines()) do GuildOS:Print(l) end end
+    elseif msg == "event" or msg == "events" then
+        if not GuildOS:IsOfficer() then GuildOS:Print("The event health view is for officers.") return end
+        local F = GuildOS.Festivals
+        local lines = F and F.HealthLines and F:HealthLines() or { "No festival module loaded." }
+        if GuildOS.EKO and GuildOS.EKO.TextPopup then
+            GuildOS.EKO:TextPopup("Festival health", "What this client holds. Select all and copy to share it.", table.concat(lines, "\n"))
+        else
+            for _, l in ipairs(lines) do GuildOS:Print(l) end
+        end
+    elseif msg == "quiet" then
+        local A = GuildOS.Ambience
+        if A and A.SetQuiet then
+            A:SetQuiet(not A:QuietOn())
+            GuildOS:Print(A:QuietOn() and "Quiet mode on: no festival music, effects, sounds or splats. /outlawos quiet turns it off."
+                or "Quiet mode off: your festival settings are back as they were.")
+        end
+    elseif msg == "senddiag" or msg:match("^senddiag%s") then
+        local d = _G.OutlawOSSendDiag
+        if not d then
+            GuildOS:Print("Send diagnostics are not loaded. Restart the game after installing.")
+        else
+            local arg = msg:match("^senddiag%s+(%a+)")
+            local said = d.Command(arg)
+            if arg == "log" then
+                GuildOS.EKO:TextPopup("OutlawOS throttle log", "Select all and copy.", table.concat(d.LogLines(), "\n"))
+            elseif said then
+                GuildOS:Print(said)
+            elseif GuildOS.EKO and GuildOS.EKO.TextPopup then
+                GuildOS.EKO:TextPopup("OutlawOS send diagnostics", "Select all and copy.", table.concat(d.Lines(), "\n"))
+            end
+        end
+    elseif msg == "meshdiag" then
+        local mesh = _G.ChehulMesh
+        if not (mesh and mesh.stats and GuildOS.EKO and GuildOS.EKO.TextPopup) then
+            GuildOS:Print("Mesh diagnostics are not available.")
+        else
+            local st, lines = mesh.stats, {}
+            table.insert(lines, "Mesh version: " .. tostring(mesh.version or "?"))
+            table.insert(lines, "Queue: " .. tostring(mesh._realmQueueCount or 0) .. "/" .. tostring(mesh.REALM_QUEUE_MAX or "?"))
+            table.insert(lines, "Totals: ok=" .. tostring(st.ok or 0) .. " fail=" .. tostring(st.fail or 0)
+                .. " queued=" .. tostring(st.realmQueued or 0) .. " sent=" .. tostring(st.realmSent or 0)
+                .. " dropped=" .. tostring(st.realmDropped or 0) .. " yell=" .. tostring(st.yell or 0)
+                .. " whisper=" .. tostring(st.dirSent or 0))
+            table.insert(lines, "By distribution:")
+            for dist, count in pairs(st.sendByDist or {}) do table.insert(lines, "  " .. dist .. ": " .. tostring(count)) end
+            table.insert(lines, "By prefix/distribution:")
+            for key, count in pairs(st.sendByPrefix or {}) do table.insert(lines, "  " .. key .. ": " .. tostring(count)) end
+            table.insert(lines, "Last 24 sends (time, prefix, distribution, bytes, result):")
+            for _, t in ipairs(st.sendTrace or {}) do
+                table.insert(lines, string.format("%.1f  %s  %s  %d  %s", t.at or 0, t.prefix or "?", t.dist or "?", t.bytes or 0, t.result or "?"))
+            end
+            GuildOS.EKO:TextPopup("OutlawOS mesh diagnostics", "Copy this report and send it to me.", table.concat(lines, "\n"))
         end
     elseif msg == "perf chat" then
         GuildOS.Perf:Print()
@@ -820,6 +897,7 @@ local function handleCommand(msg)
         if def and (def.tab or def.opens) then
             GuildOS.UI:OpenWindow(id, sub)
         else
+            if id and GuildOS.Aux and GuildOS.Aux.Nx then GuildOS.Aux:Nx() end
             GuildOS:Print(L["Usage: /outlawos open <feature>. Try /outlawos open roster."])
         end
     else

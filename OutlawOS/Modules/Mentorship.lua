@@ -195,6 +195,20 @@ end
 local function key(n) return n and short(n):lower() end
 M.key = key
 
+-- The same character? Names with a space ("Invictus Dawnwalker") often come through as the first part alone
+-- ("Invictus"): from the game's own name for the player and from the sender of a message. A pair an officer
+-- made holds the whole names, so the first name alone has to match it too.
+function M.Same(a, b)
+    if not a or not b then return false end
+    local ka, kb = key(a), key(b)
+    if not ka or not kb then return false end
+    if ka == kb then return true end
+    if not ka:find(" ") and kb:match("^(%S+)") == ka then return true end
+    if not kb:find(" ") and ka:match("^(%S+)") == kb then return true end
+    return key(M:FullName(a)) == key(M:FullName(b))
+end
+local same = M.Same
+
 ----------------------------------------------------------------------
 -- Who is who
 ----------------------------------------------------------------------
@@ -281,9 +295,22 @@ end
 function M:PairOf(mentee)
     local d = self:DB()
     if not d or not mentee then return nil end
-    local p = d.pairs[key(mentee)]
+    local k = key(mentee)
+    local p = d.pairs[k]
     -- Records are filed under the name the character's own client knows; that can be the first name only.
     if not p then local first = short(mentee):match("^(%S+)%s") if first then p = d.pairs[first:lower()] end end
+    -- ...or the whole name (an officer's pairing) while this is the first name alone
+    if not p then local full = key(self:FullName(mentee)); if full and full ~= k then p = d.pairs[full] end end
+    if not p and k and not k:find(" ") then
+        local found, act = {}, {}
+        for kk, pp in pairs(d.pairs) do
+            if type(kk) == "string" and kk:find(" ") and kk:match("^(%S+)") == k then
+                found[#found + 1] = pp
+                if pp.st == "active" then act[#act + 1] = pp end
+            end
+        end
+        if #act == 1 then p = act[1] elseif #act == 0 and #found == 1 then p = found[1] end
+    end
     return p
 end
 
@@ -344,9 +371,25 @@ function M:MyApplication()
     return d and d.apps[key(me())] or nil
 end
 
+-- A pair's ticked steps. They can sit under the whole name and under the first name alone (each side filed them
+-- under the name it knew): both are read, the newer tick of each step winning.
 function M:Checks(mentee)
     local d = self:DB()
-    return d and d.checks[key(mentee)] or {}
+    if not d or not mentee then return {} end
+    local keys, seen = {}, {}
+    local function add(k) if k and not seen[k] then seen[k] = true; keys[#keys + 1] = k end end
+    add(key(mentee))
+    local p = self:PairOf(mentee)
+    if p then add(key(p.mentee)); add((key(p.mentee) or ""):match("^(%S+)")) end
+    add(key(self:FullName(mentee)))
+    if #keys == 1 then return d.checks[keys[1]] or {} end
+    local out = {}
+    for _, k in ipairs(keys) do
+        for ck, c in pairs(d.checks[k] or {}) do
+            if not out[ck] or (c.rev or 0) > (out[ck].rev or 0) then out[ck] = c end
+        end
+    end
+    return out
 end
 
 function M:CheckedCount(mentee)
@@ -363,7 +406,7 @@ function M:LogsOf(mentee, mentor)
     if not d then return out end
     local km, kr = key(mentee), key(mentor)
     for _, l in pairs(d.logs) do
-        if not l.gone and (not km or key(l.mentee) == km) and (not kr or key(l.mentor) == kr) then out[#out + 1] = l end
+        if not l.gone and (not km or same(l.mentee, mentee)) and (not kr or same(l.mentor, mentor)) then out[#out + 1] = l end
     end
     table.sort(out, function(a, b) return (a.at or 0) > (b.at or 0) end)
     return out
@@ -556,9 +599,13 @@ M.RANK_ICON = {
     ["Mentor Legend"] = "Interface\\AddOns\\OutlawOS\\Media\\mentor_legend.tga",
 }
 -- A Mentor's rank symbol, by name (their points over every pair), or nil.
+-- 1.53.25: use the shared 20-second Notoriety points snapshot instead of rescanning every
+-- mentorship pair for every Mentor during each roster chat-cache refresh.
 function M:RankTexture(name)
-    local ok, tex = pcall(function() return M.RANK_ICON[(M:RankOf(M:MentorPoints(name)))] end)
-    return ok and tex or nil
+    local ok, points = pcall(M.NotorietyPoints, M, name)
+    if not ok then return nil end
+    local rank = M:RankOf(points or 0)
+    return M.RANK_ICON[rank]
 end
 -- The inline icon for a rank name, for any line of text.
 function M:RankIconText(rank, size)
@@ -792,11 +839,12 @@ end
 -- Ends a pair: `graduated` when it finished well.
 function M:EndPair(mentee, graduated)
     local d = self:DB()
-    local p = d and d.pairs[key(mentee)]
+    local p = d and self:PairOf(mentee)
     if not p or p.st ~= "active" then return false end
+    mentee = p.mentee
     local n = me()
-    if key(n) ~= key(p.mentor) and key(n) ~= key(p.mentee) and not GuildOS:IsOfficer() then return false, "Only the pair or an officer can end it." end
-    if graduated and key(n) ~= key(p.mentor) then graduated = false end
+    if not same(n, p.mentor) and not same(n, p.mentee) and not GuildOS:IsOfficer() then return false, "Only the pair or an officer can end it." end
+    if graduated and not same(n, p.mentor) then graduated = false end
     local rec = {}
     for k, v in pairs(p) do rec[k] = v end
     rec.st = graduated and "graduated" or "ended"
@@ -812,7 +860,7 @@ end
 function M:LogSession(mentee, kind, note)
     local d = self:DB()
     local p = d and self:ActivePairOf(mentee)
-    if not p or key(p.mentor) ~= key(me()) then return false, "That is not your mentee." end
+    if not p or not same(p.mentor, me()) then return false, "That is not your mentee." end
     if not M.KIND_TEXT[kind] then kind = "other" end
     local rev = newRev()
     local rec = { id = string.format("%s%d", key(me()):sub(1, 6), rev), mentor = p.mentor, mentee = p.mentee, kind = kind,
@@ -826,7 +874,7 @@ end
 function M:RemoveLog(id)
     local d = self:DB()
     local l = d and d.logs[id]
-    if not l or key(l.mentor) ~= key(me()) then return false end
+    if not l or not same(l.mentor, me()) then return false end
     local rec = { id = l.id, mentor = l.mentor, mentee = l.mentee, kind = l.kind, at = l.at, gone = true, rev = newRev() }
     put(d.logs, id, rec)
     publish("log", rec)
@@ -840,9 +888,9 @@ function M:SetCheck(mentee, ck, on)
     local p = d and self:ActivePairOf(mentee)
     if not p or not M.CHECK_KEYS[ck] then return false end
     local n = me()
-    if key(n) ~= key(p.mentee) and key(n) ~= key(p.mentor) then return false end
+    if not same(n, p.mentee) and not same(n, p.mentor) then return false, "Only the pair ticks their steps." end
     local rec = { mentee = p.mentee, key = ck, on = on and true or false, at = now(), by = n, rev = newRev() }
-    putCheck(d, key(mentee), ck, rec)
+    putCheck(d, key(p.mentee), ck, rec)
     publish("chk", rec)
     changed()
     return true
@@ -911,7 +959,7 @@ local function validPair(d, rec, sender)
     local s = key(sender)
     if rec.st == "active" then
         -- A Mentor taking a mentee on, or an officer matching a member with a Mentor (M:Assign).
-        local own = key(rec.mentor) == s and M:IsMentor(sender)
+        local own = same(rec.mentor, sender) and M:IsMentor(sender)
         local assigned = (not own) and isOfficerName(sender) and M:IsMentor(rec.mentor)
         if not own and not assigned then return false end
         local cur = d.pairs[key(rec.mentee)]
@@ -919,7 +967,7 @@ local function validPair(d, rec, sender)
         return true
     end
     -- An ending: by either side, or an officer.
-    return key(rec.mentor) == s or key(rec.mentee) == s or isOfficerName(sender)
+    return same(rec.mentor, sender) or same(rec.mentee, sender) or isOfficerName(sender)
 end
 
 local function handle(env, sender)
@@ -960,15 +1008,15 @@ local function handle(env, sender)
         end
     elseif act == "log" then
         if type(rec.id) ~= "string" or type(rec.mentee) ~= "string" then return end
-        local p = d.pairs[key(rec.mentee)]
-        if not p or key(p.mentor) ~= key(s) then return end
+        local p = M:PairOf(rec.mentee)
+        if not p or not same(p.mentor, s) then return end
         ok = put(d.logs, rec.id, { id = rec.id, mentor = short(s), mentee = p.mentee, kind = M.KIND_TEXT[rec.kind] and rec.kind or "other",
             note = cleanNote(rec.note), at = tonumber(rec.at) or now(), gone = rec.gone and true or nil, rev = rec.rev })
     elseif act == "chk" then
         if type(rec.mentee) ~= "string" or not M.CHECK_KEYS[rec.key] then return end
-        local p = d.pairs[key(rec.mentee)]
-        if not p or (key(s) ~= key(p.mentee) and key(s) ~= key(p.mentor)) then return end
-        ok = putCheck(d, key(rec.mentee), rec.key, { mentee = p.mentee, key = rec.key, on = rec.on and true or false,
+        local p = M:PairOf(rec.mentee)
+        if not p or (not same(s, p.mentee) and not same(s, p.mentor)) then return end
+        ok = putCheck(d, key(p.mentee), rec.key, { mentee = p.mentee, key = rec.key, on = rec.on and true or false,
             at = tonumber(rec.at) or now(), by = short(s), rev = rec.rev })
     elseif act == "app" then
         if type(rec.name) ~= "string" or key(rec.name) ~= key(s) then return end

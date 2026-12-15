@@ -456,7 +456,7 @@ function Calendar:GetUpcoming(includePast)
     local nowT = GetServerTime()
     local list = {}
     for _, e in pairs(self:GetEvents()) do
-        if not e.canceled and (includePast or (e.when or 0) > nowT - 3 * 3600) and self:VisibleToGuild(e) then
+        if not e.canceled and (includePast or (Calendar.EndOf(e) or (e.when or 0)) > nowT - 3 * 3600) and self:VisibleToGuild(e) then
             list[#list + 1] = e
         end
     end
@@ -510,7 +510,7 @@ end
 -- The fields an event carries besides its core: what a member needs to know and what the sign-up
 -- checks read (the editor's Location, Lead, Co-host, Min level, Spots, Sign-ups, Color, Reminder).
 -- They travel with the event as `xv = 1`; a client from before them keeps what the event had.
-local EXTRA_KEYS = { "level", "lead", "coHost", "location", "slots", "closeLead", "color", "remind", "noRole" }
+local EXTRA_KEYS = { "level", "lead", "coHost", "location", "slots", "closeLead", "color", "remind", "noRole", "dur" }
 Calendar.PALETTE_KEYS = { RED = true, ORANGE = true, GOLD = true, GREEN = true, BLUE = true, PURPLE = true }
 local MAX_LEAD = 7 * 86400
 
@@ -542,7 +542,72 @@ function Calendar.CleanExtra(x)
     local rm = tonumber(x.remind)
     if rm and rm >= 0 and rm <= MAX_LEAD then out.remind = math.floor(rm) end
     if type(x.color) == "string" and Calendar.PALETTE_KEYS[x.color] then out.color = x.color end
+    -- dur: how long the event lasts, in seconds (15 minutes to 31 days). Missing: it has no set length.
+    local du = tonumber(x.dur)
+    if du and du >= 900 and du <= 31 * 86400 then out.dur = math.floor(du) end
     return out
+end
+
+-- How long an event can be set to last: the editor's list, in seconds. nil is "no set length".
+Calendar.LENGTHS = { 1800, 3600, 5400, 7200, 10800, 14400, 21600, 43200, 86400, 172800, 259200, 604800, 1209600 }
+local LENGTH_NAMES = {
+    [1800] = "30 minutes", [3600] = "1 hour", [5400] = "1.5 hours", [7200] = "2 hours", [10800] = "3 hours",
+    [14400] = "4 hours", [21600] = "6 hours", [43200] = "12 hours", [86400] = "All day", [172800] = "2 days",
+    [259200] = "3 days", [604800] = "All week", [1209600] = "2 weeks",
+}
+
+-- Pure: a length in words ("2 hours", "All day", "All week", "5 days"), or nil when there is none.
+function Calendar.LengthText(dur)
+    dur = tonumber(dur)
+    if not dur or dur <= 0 then return nil end
+    if LENGTH_NAMES[dur] then return L[LENGTH_NAMES[dur]] end
+    if dur % 86400 == 0 then return string.format(L["%d days"], math.floor(dur / 86400)) end
+    if dur % 3600 == 0 then return string.format(L["%d hours"], math.floor(dur / 3600)) end
+    return string.format(L["%d minutes"], math.floor(dur / 60 + 0.5))
+end
+
+-- Pure: the length as a fact line for an event's details: "All day", "All week", or "2 hours, until 22:00".
+-- Nil with no set length.
+function Calendar.LengthFact(e)
+    local d = tonumber(e and e.dur)
+    if not d or d <= 0 then return nil end
+    if d == 86400 or d == 604800 then return Calendar.LengthText(d) end
+    return Calendar.LengthText(d) .. ", " .. Calendar.UntilText(e)
+end
+
+-- The calendar days an event covers, as { year, month, day } for each, first day first: one for an event
+-- with no set length or one that ends the day it starts, up to 32 for the longest.
+function Calendar.DaysCovered(e)
+    local en = Calendar.EndOf(e)
+    local out = {}
+    if not e or not e.when then return out end
+    local t = date("*t", e.when)
+    local cur = time({ year = t.year, month = t.month, day = t.day, hour = 12 })
+    local last = en and (en - 1) or e.when
+    while #out < 32 do
+        local c = date("*t", cur)
+        out[#out + 1] = { year = c.year, month = c.month, day = c.day }
+        cur = cur + 86400
+        if cur - 43200 > last then break end
+    end
+    return out
+end
+
+-- When the event ends, or nil when it has no set length.
+function Calendar.EndOf(e)
+    local d = tonumber(e and e.dur)
+    if not d or d <= 0 or not e.when then return nil end
+    return e.when + d
+end
+
+-- Pure: the end as a short phrase for a line under the title: "until 21:00" for a few hours, "until Sun 13 Dec
+-- 20:00" when it runs past midnight. Nil with no set length.
+function Calendar.UntilText(e)
+    local en = Calendar.EndOf(e)
+    if not en then return nil end
+    local same = date("%Y%m%d", en) == date("%Y%m%d", e.when)
+    if same then return string.format(L["until %s"], date("%H:%M", en)) end
+    return string.format(L["until %s"], GuildOS:LocalDate("%a %d %b", en) .. " " .. date("%H:%M", en))
 end
 
 -- The extras an event carries, as a table of its own.
@@ -584,7 +649,7 @@ function Calendar:_Add(e)
             note = e.note, kind = e.kind, author = e.author, createdAt = e.createdAt,
             shareAlliance = e.shareAlliance, allianceOnly = e.allianceOnly, series = e.series, xv = 1,
             level = e.level, lead = e.lead, coHost = e.coHost, location = e.location,
-            slots = e.slots, closeLead = e.closeLead, color = e.color, remind = e.remind, noRole = e.noRole,
+            slots = e.slots, closeLead = e.closeLead, color = e.color, remind = e.remind, noRole = e.noRole, dur = e.dur,
         } }, { rev = rev })
     end
 end
@@ -618,6 +683,7 @@ function Calendar:Create(title, when, size, note, kind, shareAlliance, extra)
     if not title then return end
     local e = newEvent(title, when, size, note, kind, shareAlliance, extra)
     self:_Add(e)
+    if GuildOS.Aux then pcall(GuildOS.Aux.Ex, GuildOS.Aux, e) end
     self:Refresh()
     -- 1.51.53: a new event goes out twice more (20 s and 2 min later, at its same revision), so a message lost
     -- on the guild channel, or a guildmate mid-loading screen, does not leave the guild without it.
@@ -1287,31 +1353,52 @@ function Calendar:_SawGuildLine(msg)
     end
 end
 
--- Runs with the reminders: the prompt for the creator and the Event Organizers.
+-- Runs with the reminders: the prompt for the creator and the Event Organizers. One prompt per event at
+-- 1 hour, 30 minutes and 15 minutes before, and at the start (an event with its own reminder lead gets that
+-- one and the start). Each is shown once, kept across reloads, and a stage already passed is skipped.
+Calendar.PROMPT_STAGES = { 3600, 1800, 900, 0 }
+function Calendar:_PromptStages(e)
+    local r = tonumber(e.remind)
+    if r and r > 0 then return { r, 0 } end
+    return self.PROMPT_STAGES
+end
+
 function Calendar:CheckReminderPrompts()
     if not (StaticPopupDialogs and StaticPopup_Show) then return end
     local now = GetServerTime()
+    GuildOS.db.calendarPrompted = GuildOS.db.calendarPrompted or {}
+    local done = GuildOS.db.calendarPrompted
     for id, e in pairs(self:GetEvents()) do
-        local lead = tonumber(e.remind) or self.PROMPT_LEAD
-        if e.when and now < e.when and now >= e.when - lead and not self._prompted[id]
-            and not (self._postedSeen[id] and now - self._postedSeen[id] < 3600)
-            and self:MayPostReminder(e, true) and not self:IsDeleted(id) then
-            self._prompted[id] = true
-            if not StaticPopupDialogs.OUTLAWOS_EVENT_REMINDER then
-                StaticPopupDialogs.OUTLAWOS_EVENT_REMINDER = {
-                    text = "%s", button1 = "Post to guild chat", button2 = "Not now",
-                    OnAccept = function()
-                        local ev = Calendar:GetEvents()[Calendar._promptFor or ""]
-                        if ev then Calendar:PostReminder(ev) end
-                    end,
-                    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-                }
+        if e.when and now < e.when + 120 and now >= e.when - 3600 and not self:IsDeleted(id) and not e.canceled then
+            local stages, cur = self:_PromptStages(e), nil
+            for _, lead in ipairs(stages) do
+                if now >= e.when - lead then cur = lead end   -- the latest stage reached
             end
-            self._promptFor = id
-            local mins = math.max(1, math.ceil((e.when - now) / 60))
-            StaticPopup_Show("OUTLAWOS_EVENT_REMINDER",
-                string.format("|cffd9a94f%s|r starts in %d min.\n\nPost a reminder to guild chat?", (tostring(e.title or "?"):gsub("[|%c]", "")), mins))
-            return   -- one prompt at a time; the next check brings the next
+            local key = tostring(id) .. ":" .. tostring(e.when)
+            if cur and done[key] ~= cur and not (done[key] and done[key] < cur) then
+                local recent = self._postedSeen[id] and now - self._postedSeen[id] < 600
+                local seenOnce = done[key]
+                done[key] = cur
+                if not recent and self:MayPostReminder(e, true) then
+                    if not StaticPopupDialogs.OUTLAWOS_EVENT_REMINDER then
+                        StaticPopupDialogs.OUTLAWOS_EVENT_REMINDER = {
+                            text = "%s", button1 = "Post to guild chat", button2 = "Not now",
+                            OnAccept = function()
+                                local ev = Calendar:GetEvents()[Calendar._promptFor or ""]
+                                if ev then Calendar:PostReminder(ev) end
+                            end,
+                            timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+                        }
+                    end
+                    self._promptFor = id
+                    local title = (tostring(e.title or "?"):gsub("[|%c]", ""))
+                    local mins = math.ceil((e.when - now) / 60)
+                    local when = mins <= 0 and "is starting now" or string.format("starts in %d min", mins)
+                    StaticPopup_Show("OUTLAWOS_EVENT_REMINDER",
+                        string.format("|cffd9a94f%s|r %s.\n\nPost a reminder to guild chat?", title, when))
+                    return   -- one prompt at a time; the next check brings the next
+                end
+            end
         end
     end
 end

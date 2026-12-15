@@ -1,8 +1,8 @@
-## Interface: 20506, 16001, 120105
+﻿## Interface: 20506, 16001, 120105
 ## Title: |cffFFD700OutlawOS|r |cff888888Guild Manager|r
 ## Notes: Guild manager for WoW: Forever and Retail: roster, raid attendance, cores, recruitment and professions
 ## Author: Chehul (danielcosta42)
-## Version: 1.52.17
+## Version: 1.53.35
 ## SavedVariables: GuildOSDB, OutlawOSExport
 ## DefaultState: enabled
 ## IconTexture: Interface\AddOns\OutlawOS\Media\minimap-logo
@@ -10,6 +10,9 @@
 ## X-Category: Guild
 ## X-Website: https://github.com/Dehmahk/OutlawsOS
 
+
+# Send diagnostics: before the libraries, so it sees every send
+Core\SendDiag.lua
 
 # Libraries
 Libs\LibStub.lua
@@ -26,6 +29,7 @@ Inbox.lua
 
 # Core
 Core\Config.lua
+Core\Hush.lua
 
 # Localization (Locale.lua first; Locales/enUS.keys.lua is the master list, not loaded: English keys map to themselves)
 Locales\Locale.lua
@@ -123,6 +127,7 @@ Modules\Points.lua
 Modules\TradeCouncil.lua
 Modules\LootEquity.lua
 Modules\Digest.lua
+Modules\Upkeep.lua
 Modules\Backup.lua
 Modules\Toolkit.lua
 Modules\ChatLookup.lua
@@ -220,16 +225,23 @@ UI\FestKitUI.lua
 UI\ChildrensWeekPanel.lua
 UI\MidsummerPanel.lua
 UI\Festivals.lua
+UI\FestivalAmbience.lua
+UI\NowFestive.lua
 Modules\Keepsakes.lua
+Modules\Secrets.lua
 UI\KeepsakesPanel.lua
+UI\KeepsakeUnlock.lua
 Modules\Newsroom.lua
+Modules\NewsBlocks.lua
 UI\NewsroomPanel.lua
+UI\NewsBlocksPanel.lua
 Modules\Reports.lua
 UI\ReportsPanel.lua
 UI\InstallPanel.lua
 UI\MovieNight.lua
 UI\RaffleDraw.lua
 UI\AFKScreen.lua
+UI\AFKSecrets.lua
 UI\ManagementPanel.lua
 UI\TheOffice.lua
 UI\AuditPanel.lua

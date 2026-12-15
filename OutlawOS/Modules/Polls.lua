@@ -49,6 +49,17 @@ function Polls:CatchUp()
     self:SendMine()
 end
 
+-- Ask now, no more than once in 45 seconds. The Movies tab uses it when the movie record names a vote this client
+-- doesn't hold yet (just logged in or updated, before the login catch-up above has run).
+function Polls:PullNow()
+    if not (GuildOS.SyncService and IsInGuild and IsInGuild()) then return false end
+    local now = GetServerTime()
+    if now - (self._pulledAt or 0) < 45 then return false end
+    self._pulledAt = now
+    GuildOS.SyncService:Publish("poll", "pull", {}, { priority = "NORMAL" })
+    return true
+end
+
 function Polls:SendMine()
     local me = keyOf(GuildOS.Compat.PlayerName())
     local out, n = {}, 0

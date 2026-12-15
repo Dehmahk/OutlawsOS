@@ -805,6 +805,40 @@ PAGES.profile = function(F)
             function() local d = GuildOS.EKO:DB(); return not (d and d.noBanner) end,
             function(checked) local d = GuildOS.EKO:DB(); if d then d.noBanner = not checked or nil end end)
     end
+    if GuildOS.Ambience then
+        F:Check("Festival music", "Music plays while a festival tab is open (Winter Veil and the others), through the game's Music volume. The zone's music comes back when you leave the tab.",
+            function() return GuildOS.Ambience:MusicOn() end,
+            function(checked) GuildOS.Ambience:SetMusic(checked) end)
+        F:Check("Quiet mode (raiders)", "One switch for all of it: no festival music, drifting effects, sounds or snowball splats, until you turn it off. /outlawos quiet does the same.",
+            function() return GuildOS.Ambience:QuietOn() end,
+            function(checked) GuildOS.Ambience:SetQuiet(checked) end)
+        F:Check("Festival effects", "Snow, lanterns, hearts, petals, embers or fireworks drift across a festival tab, and the OutlawOS window gets a seasonal edge.",
+            function() return GuildOS.Ambience:FxOn() end,
+            function(checked) GuildOS.Ambience:SetFx(checked) end)
+        F:Check("Festival sounds", "Chimes, bells, crackles and the sounds of big moments (opening a gift, a snowball hit). Music has its own switch above.",
+            function() return GuildOS.Ambience:SoundsOn() end,
+            function(checked) GuildOS.Ambience:SetSounds(checked) end)
+        F:Check("Snowball splats", "When a guildmate's snowball hits you, snow splats across your screen for a moment. Never in a dungeon, a raid or combat either way.",
+            function() return GuildOS.Ambience:SplatsOn() end,
+            function(checked) GuildOS.Ambience:SetSplats(checked) end)
+        F:Check("Automatic memory cleanup", "Out of combat, OutlawOS tidies up the game's addon memory a little every second, and does a full cleanup when memory has climbed well past normal and you're idle (never in combat, a dungeon, a raid or while moving). /outlawos gc shows what it has done.",
+            function() return not (GuildOS.db.settings and GuildOS.db.settings.autoGCOff) end,
+            function(checked) GuildOS.db.settings.autoGCOff = not checked or nil end)
+        F:Check("Saved data size warning", "About three minutes after login, OutlawOS checks how much saved data it holds and tells you once a day, in chat, if it has grown large and which stores are the biggest. /outlawos perf mem lists them all.",
+            function() return not (GuildOS.db.settings and GuildOS.db.settings.sizeWarnOff) end,
+            function(checked) GuildOS.db.settings.sizeWarnOff = not checked or nil end)
+        F:Check("OutlawOS music", "A Christmas song plays while the OutlawOS window is open, on every tab, until the New Year festival starts (the Winter Veil tab plays its own songs). Turn this off to stop it for just you. The note button in the header and /oosmusic do the same.",
+            function() return GuildOS.Ambience:WindowMusicOn() end,
+            function(checked) GuildOS.Ambience:SetWindowMusic(checked) end)
+        F:Check("Snow on the Now tab", "Light snow falls on the Now tab while Winter Veil runs. Turn this off to stop it for just you. It only falls while the Guild Master has it on for the guild and Festival effects is on.",
+            function() return GuildOS.Ambience:NowSnowMineOn() end,
+            function(checked) GuildOS.Ambience:SetNowSnowMine(checked) end)
+        if IsGuildLeader and IsGuildLeader() then
+            F:Check("Now tab snow for the whole guild", "Guild Master only: turns the Now tab's Winter Veil snow on or off for everyone in the guild. Members can still turn it off for themselves.",
+                function() return GuildOS.Ambience:NowSnowGuildOn() end,
+                function(checked) GuildOS.Ambience:SetNowSnowGuild(checked) end)
+        end
+    end
     if GuildOS.EKO and GuildOS.EKO.Entrance then
         F:Check("Matriarch's entrance: sound and kneel", "When the Guild Master logs in, a fanfare plays and your character kneels (never in combat, mounted, flying, in an instance, dead or in a vehicle).",
             function() local d = GuildOS.EKO:DB(); return not (d and d.noEntrance) end,

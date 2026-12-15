@@ -593,6 +593,7 @@ function NY:Preview(phase)
     self.clockShift = at - real
     local d = { toasts = {}, names = {}, res = {}, days = {} }
     self.demo = d
+    if GuildOS.WakeFestival then GuildOS:WakeFestival(self) end
     local LN = GuildOS.LunarNewYear
     local names = LN and LN.DEMO_NAMES or { "Genevieve Hunt", "Ryzen Moros", "Korgran Ironborne" }
     local mk = keyOf(me())

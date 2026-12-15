@@ -2650,6 +2650,10 @@ function GuildOS:CreateRosterPanel(parent, host)
         if visible < 1 then return end
 
         FauxScrollFrame_Update(self.scrollFrame, numMembers, visible, ROW_HEIGHT)
+        -- a small secret: all the way down a long roster
+        if GuildOS.Aux and numMembers > visible + 8 and offset > 0 and offset + visible >= numMembers then
+            pcall(GuildOS.Aux.Rx, GuildOS.Aux)
+        end
 
         for i = 1, visible do
             local row = self.rows[i]
@@ -6117,6 +6121,14 @@ function GuildOS:CreateRecruitmentPanel(parent, _mainFrame)
             D.jrNotes:SetShown(GuildOS.RecruitTracker and GuildOS.RecruitTracker:CanEdit() or false)
             D.jrPrev:SetShown(#list > 1); D.jrNext:SetShown(#list > 1); D.jrPos:SetShown(#list > 1)
             D.jrApprove:SetScript("OnClick", function() JR:Approve(r.id) end)
+            -- Where only the game may invite, the click goes to the secure invite button laid over this one on hover.
+            D.jrApprove.secureName = r.kind ~= "alliance" and r.status == "open" and officer and not GuildOS.Compat.AddonMayInvite()
+                and JR:InviteName(r.id) or nil
+            D.jrApprove.secureId = r.id
+            if not D.jrApprove.secureHooked then
+                D.jrApprove.secureHooked = true
+                D.jrApprove:HookScript("OnEnter", function(self_) if GuildOS.SecureInviteOver then GuildOS.SecureInviteOver(self_) end end)
+            end
             D.jrDecline:SetScript("OnClick", function(self) if V then V.DeclineMenu(self, r) end end)
             D.jrWhisper:SetScript("OnClick", function() ChatFrame_OpenChat("/w " .. GuildOS:WhisperTarget(r.character) .. " ") end)
             D.jrNotes:SetScript("OnClick", function() if V then V.OpenNotes(r.id) end end)

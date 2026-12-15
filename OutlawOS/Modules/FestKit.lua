@@ -180,7 +180,7 @@ function K.New(def)
 
     local function publish(act, data)
         if F.demo or not GuildOS.SyncService then return end
-        GuildOS.SyncService:Publish(F.domain, act, data, { priority = "NORMAL" })
+        GuildOS.SyncService:Publish(F.domain, act, data, { priority = "NORMAL", now = act ~= "snap" and act ~= "pull" })
     end
     F.Publish = function(_, act, data) publish(act, data) end
 
@@ -431,7 +431,10 @@ function K.New(def)
     function F:Pool()
         local leaders = self.demo and {} or leaderSet()
         local keys = {}
-        for k in pairs(self:Everyone()) do if self:Entries(k) > 0 and not isLeader(k, leaders) then keys[#keys + 1] = k end end
+        for k in pairs(self:Everyone()) do
+            -- leadership plays but can't win; nor can anyone who has left the guild since
+            if self:Entries(k) > 0 and not isLeader(k, leaders) and (self.demo or GuildOS:InGuildNow(self:NameOf(k) or k) ~= false) then keys[#keys + 1] = k end
+        end
         table.sort(keys)
         return keys
     end
@@ -601,7 +604,7 @@ function K.New(def)
             GuildOS.Compat.After(52 + math.random() * 15, function() pcall(F.PushMine, F) end)
             GuildOS.Compat.After(60, function()
                 if F:Closed() then pcall(F._AutoDraw, F) return end
-                if F.loginHint then local ok, msg = pcall(F.loginHint, F); if ok and msg then GuildOS:Print(msg) end end
+                if F.loginHint then local ok, msg = pcall(F.loginHint, F); if ok and msg then GuildOS:CatchUp(msg) end end
             end)
         end)
         if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(60, function() if F:Closed() and F:Visible() then pcall(F._AutoDraw, F) end end) end
@@ -632,6 +635,7 @@ function K.New(def)
         self.clockShift = at - real
         local d = { names = {}, finds = {}, gifts = {}, ticks = {}, hunts = {}, rec = {} }
         self.demo = d
+        if GuildOS.WakeFestival then GuildOS:WakeFestival(self) end
         local LN = GuildOS.LunarNewYear
         local names = LN and LN.DEMO_NAMES or { "Genevieve Hunt", "Ryzen Moros", "Korgran Ironborne" }
         local mk = keyOf(me())

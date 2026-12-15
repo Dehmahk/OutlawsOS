@@ -617,7 +617,9 @@ end
 ----------------------------------------------------------------------
 local RX_MAX_NODES, RX_MAX_DEPTH, RX_MAX_STR = 40000, 8, 600
 
-local function rxClean(v, depth, budget)
+-- `seen`, when given, lets a table be cleaned in place: `v` is then the caller's own freshly decoded
+-- table. A table met a second time (shared or cyclic) is copied instead, as before.
+local function rxClean(v, depth, budget, seen)
     local t = type(v)
     if t == "number" then return GuildOS.Finite(v)
     elseif t == "boolean" then return v
@@ -626,15 +628,22 @@ local function rxClean(v, depth, budget)
         return v
     elseif t == "table" then
         if depth > RX_MAX_DEPTH then return nil end
-        local out = {}
+        local out
+        if seen and not seen[v] then
+            seen[v], out = true, v
+        else
+            out, seen = {}, nil
+        end
         for k, x in pairs(v) do
             budget.n = budget.n + 1
             if budget.n > RX_MAX_NODES then budget.over = true; return nil end
             local kt = type(k)
             if kt == "string" and #k <= 64 then
-                out[k] = rxClean(x, depth + 1, budget)
+                out[k] = rxClean(x, depth + 1, budget, seen)
             elseif kt == "number" and GuildOS.Finite(k) then
-                out[k] = rxClean(x, depth + 1, budget)
+                out[k] = rxClean(x, depth + 1, budget, seen)
+            elseif out == v then
+                out[k] = nil
             end
             if budget.over then return nil end
         end
@@ -652,11 +661,14 @@ local RX_FIELD_TYPE = {
     attunements = "table", absent = "table", mplus = "table", vault = "table",
 }
 
--- Returns a clean copy of `data`, or nil when it cannot be one.
+-- Returns `data` cleaned in place (the caller must own it), or nil when it cannot be clean.
+DataCollector._rxSeen = {}
 function DataCollector:SanitizeReceived(data)
     if type(data) ~= "table" then return nil end
     local budget = { n = 0 }
-    local clean = rxClean(data, 1, budget)
+    wipe(self._rxSeen)
+    local clean = rxClean(data, 1, budget, self._rxSeen)
+    wipe(self._rxSeen)
     if type(clean) ~= "table" or budget.over then return nil end
     for field, want in pairs(RX_FIELD_TYPE) do
         local v = clean[field]
@@ -749,7 +761,8 @@ function DataCollector:StoreReceivedData(playerKey, data)
 
     -- Update trial snapshots if this player is a trial
     if GuildOS.TrialTracker then
-        GuildOS.TrialTracker:UpdateSnapshots()
+        -- Only the member whose broadcast was just stored can need a new trial snapshot.
+        GuildOS.TrialTracker:UpdateSnapshots(playerKey)
     end
 
     -- Refresh UI if open. Routed through RefreshRosterUI (not a direct

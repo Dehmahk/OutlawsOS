@@ -133,17 +133,28 @@ end
 -- (authoritative) and the cached member DB as a fallback. Never trusts the
 -- payload. Returns (classFile, level) or (nil, nil).
 function GuildMap:_ResolveClassLevel(key)
-    local n = GetNumGuildMembers() or 0
-    for i = 1, n do
-        local name, _, _, level, _, _, _, _, _, _, classFile = GetGuildRosterInfo(i)
-        if name then
-            local short = name:match("^([^-]+)") or name
-            local realm = name:match("-(.+)$") or GetRealmName()
-            if GuildOS:GetPlayerKey(short, realm) == key then
-                return classFile, level
+    -- 1.53.12: one pass over the roster at most every 30 seconds, kept as a key list, instead of a pass (and two
+    -- string matches per member, 70 KB of garbage) for every position a guildmate sends.
+    local now = GetTime and GetTime() or 0
+    local ix = self._rosterIx
+    if not ix or now - ix.at >= 30 or now < ix.at then
+        ix = ix or { cls = {}, lvl = {} }
+        ix.at = now
+        local cls, lvl = ix.cls, ix.lvl
+        for k in pairs(cls) do cls[k] = nil; lvl[k] = nil end
+        local n = GetNumGuildMembers() or 0
+        for i = 1, n do
+            local name, _, _, level, _, _, _, _, _, _, classFile = GetGuildRosterInfo(i)
+            if name then
+                local short = name:match("^([^-]+)") or name
+                local realm = name:match("-(.+)$") or GetRealmName()
+                local k = GuildOS:GetPlayerKey(short, realm)
+                if cls[k] == nil then cls[k] = classFile or false; lvl[k] = level or false end
             end
         end
+        self._rosterIx = ix
     end
+    if ix.cls[key] ~= nil then return ix.cls[key] or nil, ix.lvl[key] or nil end
     local m = GuildOS.db and GuildOS.db.members and GuildOS.db.members[key]
     if type(m) == "table" then return m.class, m.level end
     return nil, nil
@@ -246,16 +257,16 @@ function GuildMap:HandlePosition(sender, data, channel)
     local exact = (p.exact == true) and x ~= nil and y ~= nil
     local now = time()
     GuildOS.db.mapPeers = GuildOS.db.mapPeers or {}
-    GuildOS.db.mapPeers[key] = {
-        mapID = mapID,
-        x     = exact and x or nil,
-        y     = exact and y or nil,
-        exact = exact,
-        class = class,
-        level = level,
-        ts    = now,
-    }
-    self:_Prune(GuildOS.db.mapPeers, now)
+    -- The guildmate's record is updated in place, and the stale ones are swept at most once a minute,
+    -- not on every position heard.
+    local rec = GuildOS.db.mapPeers[key]
+    if type(rec) ~= "table" then rec = {}; GuildOS.db.mapPeers[key] = rec end
+    rec.mapID, rec.x, rec.y, rec.exact = mapID, exact and x or nil, exact and y or nil, exact
+    rec.class, rec.level, rec.ts = class, level, now
+    if now - (self._prunedAt or 0) >= 60 then
+        self._prunedAt = now
+        self:_Prune(GuildOS.db.mapPeers, now)
+    end
     if self.uiRefresh then GuildOS:SafeCall(self.uiRefresh) end
 end
 

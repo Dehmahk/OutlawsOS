@@ -144,7 +144,7 @@ end
 -- moment 75 seconds after login and left tens of MB of garbage; each copy also stayed in memory (about 1.2 MB).
 -- Members do not need their own: the guild's data comes back from the officers on the next sync.
 Backup.SNAPSHOT_EVERY = 7 * 86400     -- seconds between the automatic ones
-Backup.SNAPSHOT_KEEP = 2              -- automatic ones kept (the "before a restore" ones are extra, two at most)
+Backup.SNAPSHOT_KEEP = 1              -- automatic ones kept, 2 before 1.53.00 (the "before a restore" ones are extra, two at most)
 Backup.SNAPSHOT_MAX_BYTES = 1500000   -- a guild bigger than this is not copied: the saved file would grow too much
 
 local function nowTs() return (GetServerTime and GetServerTime()) or time() end

@@ -105,9 +105,10 @@ local function state()
     local s = GuildOS.State.gbank
     if not s then
         s = { open = false, queried = {}, answered = {}, queue = {}, touched = {}, lastSlotsAt = 0, lastPublish = 0, answer = nil, sort = nil,
-              index = nil, infoWait = {}, rank = {} }
+              index = nil, infoWait = {}, rank = {}, snapshotWire = {} }
         GuildOS.State.gbank = s
     end
+    s.snapshotWire = s.snapshotWire or {}
     return s
 end
 
@@ -380,13 +381,19 @@ function GuildBank:ReadOpenTabs(publish)
         if slots then
             for _, v in pairs(slots) do v.locked = nil end
             db.tabs[tab] = { name = name, icon = icon, ts = t, by = me, slots = slots }
+            -- A local bank read is authoritative for this tab. Forget the last wire image so a
+            -- later peer snapshot cannot reuse a decoded table from before this read.
+            state().snapshotWire[tab] = nil
             changed = true
         elseif db.tabs[tab] then
             db.tabs[tab].name = name or db.tabs[tab].name
             db.tabs[tab].icon = icon or db.tabs[tab].icon
         end
     end
-    for tab = count + 1, MAX_TABS do db.tabs[tab] = nil end
+    for tab = count + 1, MAX_TABS do
+        db.tabs[tab] = nil
+        s.snapshotWire[tab] = nil
+    end
     self:ReadMoney()
     if changed then
         s.index = nil
@@ -449,6 +456,32 @@ end
 --      hour stay two). These go in at their time, so the stream's end stays the newest lines.
 -- Returns how many lines were added. Pure apart from the ledger it writes.
 function GuildBank:MergeStream(k, list)
+    -- Most peer history packets repeat the newest window we already have. Check that case
+    -- directly against the ledger before building Stream/ signature arrays. This is equivalent
+    -- to the full overlap test below: a complete match at the stream tail adds nothing.
+    local ledger = self:Store().ledger
+    local li, matched = #list, true
+    if li > 0 then
+        for i = #ledger, 1, -1 do
+            local e = ledger[i]
+            if e.k == k then
+                local r = list[li]
+                if not r
+                    or (e.ty or "") ~= (r.ty or "")
+                    or (e.n or "") ~= (r.n or "")
+                    or (e.id or 0) ~= (r.id or 0)
+                    or (e.c or 0) ~= (r.c or 0)
+                    or (e.g or 0) ~= (r.g or 0)
+                    or (e.t2 or 0) ~= (r.t2 or 0)
+                    or math.abs((e.t or 0) - (r.t or 0)) >= SAME_EVENT then
+                    matched = false
+                    break
+                end
+                li = li - 1
+                if li == 0 then return 0 end
+            end
+        end
+    end
     local kept = self:Stream(k)
     local ks, ls, newest = {}, {}, -math.huge
     for i, e in ipairs(kept) do ks[i] = sig(e); newest = math.max(newest, e.t or 0) end
@@ -490,23 +523,27 @@ function GuildBank:MergeStream(k, list)
             end
         end
     end
-    local ledger = self:Store().ledger
-    for _, e in ipairs(new) do
-        local pos = #ledger + 1
-        if not atEnd then
-            -- Before the stream's kept lines that are newer than it.
-            for i = #ledger, 1, -1 do
-                local x = ledger[i]
-                if x.k == k then
-                    if (x.t or 0) <= (e.t or 0) then break end
-                    pos = i
+    if #new > 0 then
+        local ledger = self:Store().ledger
+        for _, e in ipairs(new) do
+            local pos = #ledger + 1
+            if not atEnd then
+                -- Before the stream's kept lines that are newer than it.
+                for i = #ledger, 1, -1 do
+                    local x = ledger[i]
+                    if x.k == k then
+                        if (x.t or 0) <= (e.t or 0) then break end
+                        pos = i
+                    end
                 end
             end
+            table.insert(ledger, pos, { k = k, t = e.t, ty = e.ty, n = e.n, id = e.id, c = e.c, g = e.g, t2 = e.t2 })
         end
-        table.insert(ledger, pos, { k = k, t = e.t, ty = e.ty, n = e.n, id = e.id, c = e.c, g = e.g, t2 = e.t2 })
+        -- The kept ledger was already collapsed on load and after every write. Re-scan it only
+        -- when this read actually added lines; most peer backfills are repeats and add nothing.
+        collapseCopies(ledger)
+        while #ledger > LOG_KEEP do table.remove(ledger, 1) end
     end
-    collapseCopies(ledger)
-    while #ledger > LOG_KEEP do table.remove(ledger, 1) end
     return #new
 end
 
@@ -760,18 +797,32 @@ end
 function GuildBank:ApplySnapshot(data, sender)
     if type(data) ~= "table" or type(data.tabs) ~= "table" then return false end
     local db = self:Store()
-    local limit = now() + FUTURE_SLACK
+    local receivedAt = now()
+    local limit = receivedAt + FUTURE_SLACK
     local changed = false
+    local wireCache = state().snapshotWire
     for tab, t in pairs(data.tabs) do
         tab = tonumber(tab)
         local ts = GuildOS.Finite(type(t) == "table" and t.ts)
         if ts and ts > limit then ts = nil end   -- from the future: refused
-        if ts then ts = math.min(ts, now()) end   -- a little ahead (clocks differ): taken as now
+        if ts then ts = math.min(ts, receivedAt) end   -- a little ahead (clocks differ): taken as now
         if tab and tab >= 1 and tab <= MAX_TABS and tab == math.floor(tab) and ts then
             local mine = db.tabs[tab]
             if not mine or ts > (mine.ts or 0) then
+                -- Guild members often send the same bank picture with a newer read timestamp.
+                -- Re-decoding its slot string allocates a fresh table for every slot on every peer
+                -- snapshot. Keep the decoded slots while the exact wire image is unchanged; a local
+                -- bank read invalidates this small per-tab cache above.
+                local wire = type(t.s) == "string" and t.s or nil
+                local slots
+                if wire ~= nil and mine and type(mine.slots) == "table" and wireCache[tab] == wire then
+                    slots = mine.slots
+                else
+                    slots = decodeSlots(t.s)
+                end
+                wireCache[tab] = wire
                 db.tabs[tab] = { name = cleanText(t.n, 40), icon = tonumber(t.ic) or (type(t.ic) == "string" and #t.ic < 200 and t.ic) or nil,
-                                 ts = ts, by = cleanText(t.by, 60) or sender, slots = decodeSlots(t.s) }
+                                 ts = ts, by = cleanText(t.by, 60) or sender, slots = slots }
                 changed = true
             end
         end
@@ -796,14 +847,17 @@ local function cleanRead(read, limit)
     if type(read) ~= "table" or type(read.list) ~= "table" then return nil end
     local k = tonumber(read.k)
     if not k or k < 0 or k > MAX_TABS or k ~= math.floor(k) then return nil end
-    local out = {}
+    local out, ordered, lastTime = {}, true, nil
     for i, e in ipairs(read.list) do
         if i > HIST_MAX then break end
         local t = GuildOS.Finite(type(e) == "table" and e.t)
         local ty = type(e) == "table" and e.ty
         if t and t <= limit and (ty == "d" or ty == "w" or ty == "m" or ty == "r" or ty == "b" or ty == "s") then
+            t = math.floor(t)
+            if lastTime and t < lastTime then ordered = false end
+            lastTime = t
             local id = tonumber(e.id)
-            out[#out + 1] = { t = math.floor(t), ty = ty, n = cleanText(e.n, 60),
+            out[#out + 1] = { t = t, ty = ty, n = cleanText(e.n, 60),
                 id = (id and id > 0 and id < MAX_ITEM_ID) and id or nil,
                 c = GuildOS.Finite(e.c) and math.max(0, math.min(MAX_COUNT, math.floor(e.c))) or nil,
                 g = GuildOS.Finite(e.g) and math.max(0, math.floor(e.g)) or nil,
@@ -813,9 +867,12 @@ local function cleanRead(read, limit)
     -- A peer on an older version sends the repeats its game gave it.
     if k == 0 then squeezeTwins(out, 0) end
     -- In time order, lines of one time kept in the order sent (table.sort is not stable).
-    for i, e in ipairs(out) do e.seq = i end
-    table.sort(out, function(a, b) if a.t ~= b.t then return a.t < b.t end return a.seq < b.seq end)
-    for _, e in ipairs(out) do e.seq = nil end
+    -- Most game logs already arrive ordered; avoid the sort and temporary sequence fields then.
+    if not ordered then
+        for i, e in ipairs(out) do e.seq = i end
+        table.sort(out, function(a, b) if a.t ~= b.t then return a.t < b.t end return a.seq < b.seq end)
+        for _, e in ipairs(out) do e.seq = nil end
+    end
     return k, out
 end
 

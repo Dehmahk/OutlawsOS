@@ -397,6 +397,75 @@ function GuildOS:KeyOfRosterName(full)
     return self:GetPlayerKey(full:match("^([^-]+)") or full, full:match("^[^-]+%-(.+)$"))
 end
 
+-- 1.53.33: the roster passes (RecordFirstSeen, DropDeparted, the trial scan, the chat cache) each worked out
+-- every member's key on every pass, 900 names through a pattern match, a realm lookup and a gsub, four times
+-- over. A name gives the same key until the client's realm settings change, so each answer is kept here and the
+-- lot is dropped when they do (or when it has grown past the roster by a wide margin).
+local rkKey, rkLow, rkShortLow, rkFirst, rkChatShort, rkChatKey = {}, {}, {}, {}, {}, {}
+local rkCount, rkStampAt, rkBound, rkRealm, rkName = 0, nil, nil, nil, nil
+local function rosterKeysFresh()
+    local t = GetTime()
+    if t == rkStampAt then return end
+    rkStampAt = t
+    local b, r, n = GuildOS:RealmBound(), GuildOS:GetClientRealm(), GetRealmName()
+    if b ~= rkBound or r ~= rkRealm or n ~= rkName or rkCount > 6000 then
+        rkBound, rkRealm, rkName, rkCount = b, r, n, 0
+        wipe(rkKey); wipe(rkLow); wipe(rkShortLow); wipe(rkFirst); wipe(rkChatShort); wipe(rkChatKey)
+    end
+end
+
+-- The same answer as KeyOfRosterName.
+function GuildOS:RosterKey(full)
+    rosterKeysFresh()
+    local k = rkKey[full]
+    if not k then
+        k = self:KeyOfRosterName(full)
+        if k then rkKey[full] = k; rkCount = rkCount + 1 end
+    end
+    return k
+end
+
+-- The key, the key lowercased and the short name lowercased, as DropDeparted wants them.
+function GuildOS:RosterKeyLower(full)
+    local k = self:RosterKey(full)
+    if not k then return nil end
+    local low = rkLow[full]
+    if not low then
+        low = k:lower()
+        rkLow[full] = low
+        rkShortLow[full] = (full:match("^([^-]+)") or full):lower()
+    end
+    return k, low, rkShortLow[full]
+end
+
+-- The key RecordFirstSeen has always used (a missing realm is this client's GetRealmName).
+function GuildOS:RosterFirstSeenKey(name)
+    rosterKeysFresh()
+    local k = rkFirst[name]
+    if not k then
+        local short = name:match("^([^-]+)") or name
+        local realm = name:match("-(.+)$") or GetRealmName()
+        k = self:GetPlayerKey(short, realm)
+        if k then rkFirst[name] = k; rkCount = rkCount + 1 end
+    end
+    return k
+end
+
+-- The short name and key the chat cache has always used for a roster name.
+function GuildOS:RosterChatParts(name)
+    rosterKeysFresh()
+    local short = rkChatShort[name]
+    if not short then
+        local realm
+        short, realm = name:match("^([^-]+)%-?(.*)$")
+        if not short then short = name end
+        if realm == "" then realm = GetRealmName() end
+        rkChatShort[name], rkChatKey[name] = short, self:GetPlayerKey(short, realm)
+        rkCount = rkCount + 1
+    end
+    return short, rkChatKey[name]
+end
+
 -- A number off the network, or nil. tonumber takes "nan" and "inf" as text and reads "1e999" as inf. NaN answers
 -- false to every comparison, so it passes any check written as a refusal, and inf passes any "> 0"; and neither may
 -- ever reach a saved table, where a NaN is an unknown risk to the whole GuildOSDB file.
@@ -1310,10 +1379,8 @@ function GuildOS:RecordFirstSeen()
     for i = 1, n do
         local name = GetGuildRosterInfo(i)
         if name then
-            local short = name:match("^([^-]+)") or name
-            local realm = name:match("-(.+)$") or GetRealmName()
-            local key = self:GetPlayerKey(short, realm)
-            if not self.db.firstSeen[key] then
+            local key = self:RosterFirstSeenKey(name)
+            if key and not self.db.firstSeen[key] then
                 self.db.firstSeen[key] = now
             end
         end
@@ -1331,10 +1398,48 @@ end
 -- GetNumGuildMembers counts the whole guild either way, and with it off retail 12.1.5 still
 -- answered all 943 rows of a guild with 10 online; a client that hid them would leave rows empty.
 ----------------------------------------------------------------------
-function GuildOS:WholeRoster()
+-- One shared copy of the roster for the callers that only read it. Rebuilt at most every 20 seconds and
+-- only after a roster update has arrived, into the same tables, so a screen that asks again costs no scan.
+-- rows[i] = { name, rank, rankIndex, level, zone, online, classFile }; byKey and byShort give the rank index
+-- (the lowest, for namesakes), which is what the rank checks on every incoming sync message need.
+local RS = { rows = {}, n = 0, byKey = {}, byShort = {}, at = -1000, ev = -1, built = 0 }
+GuildOS._rosterSnap = RS
+function GuildOS:NoteRosterEvent() self._rosterEv = (self._rosterEv or 0) + 1 end
+function GuildOS:RosterSnapshot(force)
+    local t = GetTime and GetTime() or 0
+    local total = GetNumGuildMembers and GetNumGuildMembers() or 0
+    local fresh = RS.ev == (self._rosterEv or 0) and RS.n == total
+    if not force and total > 0 and (fresh or t - RS.at < 20) and RS.n > 0 then return RS end
+    if not force and total == 0 and t - RS.at < 5 then return RS end
+    RS.at, RS.ev, RS.n = t, self._rosterEv or 0, 0
+    wipe(RS.byKey); wipe(RS.byShort)
+    local retail = GuildOS.Client and GuildOS.Client.isRetail
+    for i = 1, total do
+        local name, rank, rankIndex, level, _, zone, _, _, online, _, classFile = GetGuildRosterInfo(i)
+        if name then
+            local row = RS.rows[RS.n + 1]
+            if not row then row = {}; RS.rows[RS.n + 1] = row end
+            RS.n = RS.n + 1
+            row.name, row.rank, row.rankIndex, row.level, row.zone, row.online, row.classFile =
+                name, rank, rankIndex, level, zone, online, classFile
+            local short = name:match("^([^-]+)") or name
+            if rankIndex and (RS.byShort[short] == nil or rankIndex < RS.byShort[short]) then RS.byShort[short] = rankIndex end
+            if retail then
+                local key = self:KeyOfRosterName(name)
+                if key and RS.byKey[key] == nil then RS.byKey[key] = rankIndex or false end
+            end
+        end
+    end
+    for i = RS.n + 1, #RS.rows do RS.rows[i] = nil end
+    RS.built = RS.built + 1
+    return RS
+end
+
+function GuildOS:WholeRoster(into)
     local n = GetNumGuildMembers() or 0
     if n == 0 then return nil end
-    local names = {}
+    local names = into or {}
+    if into then wipe(into) end
     for i = 1, n do
         local full = GetGuildRosterInfo(i)
         if not full then return nil end
@@ -1355,18 +1460,123 @@ end
 -- ponytail: a full pass on every GUILD_ROSTER_UPDATE, like RecordFirstSeen's; throttle it if a big
 -- guild ever shows it in a profile.
 ----------------------------------------------------------------------
-function GuildOS:DropDeparted()
+----------------------------------------------------------------------
+-- /outlawos cleanup (1.53.01): clears what this client still holds about people who have left the guild,
+-- beyond what DropDeparted takes on its own: their profile leftovers, trial records, officer notes and
+-- alt links. Checked against the live roster, so nobody in the guild is touched. Kept on purpose: the ban
+-- list, the recruit scanner's who-was-already-whispered lists and the alumni list (they exist to remember
+-- people who left). It counts first and deletes only after a confirm. The names cleared are remembered so
+-- another officer's bulk trial or note sync doesn't bring them back; someone who rejoins is in the roster again
+-- and is let through.
+----------------------------------------------------------------------
+local function cleanShort(k) return (tostring(k):match("^([^-]+)") or tostring(k)):lower() end
+local function cleanupPlan(self)
     local roster = self.db and self:IsOnGuildDB() and self:WholeRoster()
+    if not roster or #roster < 10 then return nil end
+    local here = {}
+    for _, full in ipairs(roster) do here[cleanShort(full)] = true end
+    here[cleanShort(self.Compat.PlayerName() or "")] = true
+    local db, eko = self.db, self.db.eko or {}
+    local stores = {
+        -- profile leftovers
+        { db, "members", "profile" }, { db, "professions", "profile" }, { db, "firstSeen", "profile" },
+        { db, "recipes", "profile" }, { db, "guildWishlists", "profile" }, { db, "ekoLastOnline", "profile" },
+        { db.chatLookup or {}, "people", "profile" }, { eko, "patchUsers", "profile" }, { eko, "notLevels", "profile" },
+        { db, "ekoDiscord", "profile" }, { db, "raidSignup", "profile" }, { db, "recruitStats", "profile" },
+        { db, "roleAssign", "profile" },
+        -- trials
+        { db, "trials", "trials" }, { db, "trialBaseline", "trials" },
+        -- officer notes and alt links
+        { db, "officerNotes", "notes" }, { db, "altLinks", "alts" },
+    }
+    local plan, people, counts, total = {}, {}, {}, 0
+    for _, st in ipairs(stores) do
+        local t = type(st[1]) == "table" and st[1][st[2]]
+        if type(t) == "table" then
+            for key in pairs(t) do
+                if type(key) == "string" and key:find("%a") and not key:find("^ally:") and not here[cleanShort(key)] then
+                    plan[#plan + 1] = { t, key, st[3], st[2] }
+                    people[cleanShort(key)] = true
+                    counts[st[3]] = (counts[st[3]] or 0) + 1
+                    total = total + 1
+                end
+            end
+        end
+    end
+    local np = 0
+    for _ in pairs(people) do np = np + 1 end
+    return plan, np, counts, total, people
+end
+
+function GuildOS:CleanupDeparted(confirmed)
+    local plan, np, counts, total, people = cleanupPlan(self)
+    if not plan then
+        self:Print("Cleanup needs the full guild roster, which isn't loaded yet. Open the guild window once and try again.")
+        return
+    end
+    if total == 0 then self:Print("Nothing to clean up: no data left for anyone who has left the guild.") return end
+    if not confirmed then
+        local text = string.format("Clear OutlawOS data for |cffFFD700%d people|r who are no longer in the guild?\n\n" ..
+            "Profile leftovers: %d   Trial records: %d   Officer notes: %d   Alt links: %d\n\n" ..
+            "The ban list and the recruit scanner's whisper lists are kept. This can't be undone.",
+            np, counts.profile or 0, counts.trials or 0, counts.notes or 0, counts.alts or 0)
+        StaticPopupDialogs.OUTLAWOS_CLEANUP = StaticPopupDialogs.OUTLAWOS_CLEANUP or {
+            text = "%s", button1 = "Clear it", button2 = "Cancel",
+            OnAccept = function() GuildOS:SafeCall(GuildOS.CleanupDeparted, GuildOS, true) end,
+            timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+        }
+        StaticPopup_Show("OUTLAWOS_CLEANUP", text)
+        return
+    end
+    local now = GetServerTime()
+    self.db.altStamps = self.db.altStamps or {}
+    for _, p in ipairs(plan) do
+        local t, key, kind = p[1], p[2], p[3]
+        t[key] = nil
+        if kind == "alts" then self.db.altStamps[key] = now end   -- a removal with its time: older copies can't re-add it
+        if p[4] == "professions" and self.Professions and self.Professions.Changed then pcall(self.Professions.Changed, self.Professions, key) end
+    end
+    self.db.clearedDeparted = self.db.clearedDeparted or {}
+    for name in pairs(people) do self.db.clearedDeparted[name] = now end
+    if self.ChatLookup then self.ChatLookup._cache = nil end
+    self:Print(string.format("Cleared %d entries for %d people who left the guild.", total, np))
+    if self.RefreshRosterUI then pcall(self.RefreshRosterUI, self) end
+end
+
+-- True when this client cleared `key` with /outlawos cleanup and they are still not in the guild: a bulk
+-- sync from another officer leaves them out.
+function GuildOS:WasClearedDeparted(key)
+    local c = self.db and self.db.clearedDeparted
+    if not c or not c[cleanShort(key)] then return false end
+    local roster = self:WholeRoster()
+    if not roster then return true end
+    local k = cleanShort(key)
+    for _, full in ipairs(roster) do
+        if cleanShort(full) == k then c[k] = nil; return false end   -- they came back
+    end
+    return true
+end
+
+-- Kept between passes and emptied each time: a 900-name set built from nothing grows by doubling, and every
+-- step leaves its old table to the collector. Nothing handed these tables on keeps them.
+function GuildOS:DropDeparted()
+    local perf = self.Perf
+    local pt = perf and perf:Start()
+    local roster = self.db and self:IsOnGuildDB() and self:WholeRoster()
+    if perf then perf:Stop("roster departed read", pt); pt = perf:Start() end
     if not roster then return end
     local me = self:GetPlayerKey(self.Compat.PlayerName())
     local present = { [me] = true }
     -- guildWishlists is keyed by the name lowercased, with its realm on retail only.
     local names = { [me:lower()] = true, [(self.Compat.PlayerName() or ""):lower()] = true }
     for _, full in ipairs(roster) do
-        local key = self:KeyOfRosterName(full)
-        present[key] = true
-        names[key:lower()], names[(full:match("^([^-]+)") or full):lower()] = true, true
+        local key, keyLow, shortLow = self:RosterKeyLower(full)
+        if key then
+            present[key] = true
+            names[keyLow], names[shortLow] = true, true
+        end
     end
+    if perf then perf:Stop("roster departed keys", pt); pt = perf:Start() end
     -- Raid cores and sign-ups let go of them first, while first-seen still says they were guildmates (1.52.16).
     if self.CoreManager and self.CoreManager.DropDeparted then
         pcall(self.CoreManager.DropDeparted, self.CoreManager, present)
@@ -1375,25 +1585,84 @@ function GuildOS:DropDeparted()
     if self.Calendar and self.Calendar.DropDeparted then
         pcall(self.Calendar.DropDeparted, self.Calendar, present)
     end
+    if perf then perf:Stop("roster departed cores and calendar", pt); pt = perf:Start() end
     -- A members row their own client never published is an inspect (SpecChecker): a pug, or on
     -- retail a cross-guild core member whose scanned spec picks their role. Not a guildmate's sheet.
     for key, rec in pairs(self.db.members or {}) do
         if not present[key] and (tonumber(rec.lastUpdate) or 0) > 0 then self.db.members[key] = nil end
     end
+    if perf then perf:Stop("roster departed members", pt); pt = perf:Start() end
     -- A founder who left loses the badge before their date goes (WoW: Forever, issue #209).
     if self.Founding then self.Founding:Departed(present) end
+    if perf then perf:Stop("roster departed founding", pt); pt = perf:Start() end
     for _, store in ipairs({ "firstSeen", "recipes" }) do
         for key in pairs(self.db[store] or {}) do
             if not present[key] then self.db[store][key] = nil end
         end
     end
+    if perf then perf:Stop("roster departed stores", pt); pt = perf:Start() end
     for key in pairs(self.db.professions or {}) do
         if not present[key] then
             self.db.professions[key] = nil
             if self.Professions then self.Professions:Changed(key) end
         end
     end
+    if perf then perf:Stop("roster departed professions", pt); pt = perf:Start() end
     for key in pairs(self.db.guildWishlists or {}) do
         if not names[key] then self.db.guildWishlists[key] = nil end
     end
+    -- and their guild-chat history (ChatLookup keys a speaker by their name lowercased) (1.53.00)
+    local people = self.db.chatLookup and self.db.chatLookup.people
+    if type(people) == "table" then
+        local dropped = false
+        for key in pairs(people) do
+            local k = tostring(key):lower()
+            if not names[k] and not names[(k:match("^([^-]+)") or k)] then people[key] = nil; dropped = true end
+        end
+        if dropped and self.ChatLookup then self.ChatLookup._cache = nil end
+    end
+    if perf then perf:Stop("roster departed wishlists and chat", pt); pt = perf:Start() end
+    -- Who is in the guild right now, for the festival draws (GuildOS:InGuildNow).
+    self._presentNames = names
+    -- Once a day, the name-keyed leftovers /outlawos cleanup used to need doing by hand: last-online times,
+    -- level notices, version check-ins, controller marks and Discord marks. Trial records, officer notes and
+    -- alt links stay manual (/outlawos cleanup).
+    local t = GetServerTime and GetServerTime() or time()
+    if (self.db.departedSweptAt or 0) < t - 86400 then
+        self.db.departedSweptAt = t
+        local eko = self.db.eko or {}
+        local swept = 0
+        for _, st in ipairs({ { self.db, "ekoLastOnline" }, { eko, "notLevels" }, { eko, "patchUsers" }, { eko, "padUsers" }, { self.db, "ekoDiscord" } }) do
+            local tbl = st[1][st[2]]
+            if type(tbl) == "table" then
+                for key in pairs(tbl) do
+                    local k = tostring(key):lower()
+                    if not names[k] and not names[(k:match("^([^-]+)") or k)] then tbl[key] = nil; swept = swept + 1 end
+                end
+            end
+        end
+        self._departedSwept = swept
+        -- Festival records older than last year: the account's collections (Winter Veil globes, keepsakes)
+        -- are kept elsewhere, so a finished year's sign-ups, gifts and finds are only weight.
+        local thisYear = tonumber(date("%Y", t)) or 0
+        for _, key in ipairs({ "veil", "lunar", "love", "egghunt", "newyear", "childweek", "midsummer" }) do
+            local years = self.db[key]
+            if type(years) == "table" then
+                for y in pairs(years) do
+                    local yn = tonumber(y)
+                    if yn and yn > 1999 and yn < thisYear - 1 then years[y] = nil end
+                end
+            end
+        end
+    end
+    if perf then perf:Stop("roster departed daily sweep", pt) end
+end
+
+-- True when `name` is in the guild by the last whole roster this client read; nil when no roster has been read
+-- yet (so a caller keeps everyone rather than dropping people on a guess).
+function GuildOS:InGuildNow(name)
+    local names = self._presentNames
+    if not names or type(name) ~= "string" then return nil end
+    local k = name:lower()
+    return (names[k] or names[(k:match("^([^-]+)") or k)]) and true or false
 end

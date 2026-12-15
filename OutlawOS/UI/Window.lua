@@ -754,6 +754,11 @@ local function createWindow()
     f.versionText = version
     -- The reference's footer carries only the motto plate; the version shows on the update card.
     if GuildOS.Art and GuildOS.Art.Active() then version:Hide() end
+    if version:IsShown() then   -- a small secret: seven clicks on the version number
+        local vb = CreateFrame("Button", nil, foot)
+        vb:SetAllPoints(version)
+        vb:SetScript("OnClick", function() if GuildOS.Aux then GuildOS.Aux:Vx() end end)
+    end
 
     local grip = CreateFrame("Button", nil, f)
     grip:SetSize(GRIP, GRIP)
@@ -1165,6 +1170,11 @@ local function createWindow()
                 bar.artCandle:ClearAllPoints()
                 bar.artCandle:SetPoint("BOTTOMRIGHT", bar, "BOTTOMLEFT", pillLeft - usedR - 24, 0)
                 bar.artCandle:SetShown(roomRight - x0 > 320 + setW)
+            end
+            -- a running festival's countdown, right of the status line, where it fits
+            if GuildOS.Ambience and GuildOS.Ambience.TitleChip then
+                local before = (bar.artCandle and bar.artCandle:IsShown()) and bar.artCandle or settingsBtn
+                pcall(GuildOS.Ambience.TitleChip, GuildOS.Ambience, bar, lastRight, before)
             end
             return
         end
@@ -1590,6 +1600,7 @@ local function createWindow()
         f:EnableKeyboard(true)
         f:SetPropagateKeyboardInput(true)
         f:SetScript("OnKeyDown", function(self, key)
+            if GuildOS.Aux and GuildOS.Aux.Kx then GuildOS.Aux:Kx(key) end
             local ctrl = IsControlKeyDown and IsControlKeyDown()
             local handled = false
             if ctrl and (key == "RIGHT" or key == "LEFT") then

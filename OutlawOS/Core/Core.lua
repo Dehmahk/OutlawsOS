@@ -196,6 +196,53 @@ local function dbRealm()
 end
 local function guildDBKey(guildName) return guildName .. "-" .. dbRealm() end
 
+-- A WoW: Forever client that once reported a blank realm saved the guild under "<guild>-" (no realm).
+-- dbRealm never loads that key any more, so it is dead weight (1.3 MB for Eastern Kingdoms Outlaws). Before
+-- it goes, any crafter's recipes the real save lacks are copied over (a member may not have opened their
+-- profession since). Everything else in it was checked to belong to people who have left the guild.
+function GuildOS:DropBlankRealmCopy(dbKey)
+    local guildName = GetGuildInfo("player")
+    if type(guildName) ~= "string" or guildName == "" then return end
+    local oldKey = guildName .. "-"
+    if oldKey == dbKey then return end
+    local old = GuildOSDB[oldKey]
+    if type(old) ~= "table" then return end
+    local db = GuildOSDB[dbKey]
+    if type(db) ~= "table" then return end
+    local copied = 0
+    if type(old.recipes) == "table" then
+        db.recipes = db.recipes or {}
+        local byShort = {}
+        for key in pairs(db.recipes) do byShort[(tostring(key):match("^([^-]+)") or tostring(key)):lower()] = key end
+        for key, profs in pairs(old.recipes) do
+            if type(profs) == "table" then
+                local mineKey = byShort[(tostring(key):match("^([^-]+)") or tostring(key)):lower()]
+                if not mineKey then
+                    -- under the key the save uses for that member ("Name-Realm"), or the roster takes it for someone gone
+                    local k2 = (self.LocalMemberKey and self:LocalMemberKey(key)) or key
+                    db.recipes[k2] = profs; copied = copied + 1
+                else
+                    local mine = db.recipes[mineKey]
+                    if type(mine) == "table" then
+                        for prof, list in pairs(profs) do
+                            if type(list) == "table" and #list > 0 and (type(mine[prof]) ~= "table" or #mine[prof] == 0) then
+                                mine[prof] = list; copied = copied + 1
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    GuildOSDB[oldKey] = nil
+    if GuildOSDB._snapshots then GuildOSDB._snapshots[oldKey] = nil end
+    self.Compat.After(12, function()
+        if self:IsOfficer() then
+            self:Print(string.format("Cleaned up an old copy of the guild's data saved under a blank realm name (%d recipe lists kept).", copied))
+        end
+    end)
+end
+
 function GuildOS:ResolveGuildDB()
     local realmName = dbRealm()
     local dbKey, guilded
@@ -254,9 +301,12 @@ function GuildOS:ResolveGuildDB()
     -- next character with no guild at all be asked to post it (#150): it never stays here.
     if not guilded then guildDB.guildRecruitment = nil end
 
+    -- the recipes are packed on disk (Professions.PackRecipes, 1.53.00): opened back before anything reads them
+    if self.Professions and self.Professions.UnpackRecipes then pcall(self.Professions.UnpackRecipes, guildDB) end
     self.db = guildDB
     self.guildKey = dbKey
     self.isGuilded = guilded
+    if guilded then pcall(self.DropBlankRealmCopy, self, dbKey) end
     return true
 end
 
@@ -333,6 +383,8 @@ local MODULE_START = {
     -- Retail only (issue #185): the loot council by trade; the module does not exist elsewhere.
     { "TradeCouncil" },
     { "Digest" },
+    -- Catch-up line at login, saved-data size scan.
+    { "Upkeep" },
     { "Bulletin" },
     -- The guild bank (issue #380): where the client has one.
     { "GuildBank", feature = "bank", ui = "bank" },
@@ -341,18 +393,18 @@ local MODULE_START = {
     { "Polls" },
     { "Calendar" },
     -- Winter Veil Secret Santa (1.51.55): every member holds the event and passes it on.
-    { "WinterVeil" },
+    { "WinterVeil", season = true },
     -- Lunar New Year (2027): envelopes, lantern wishes, the elder passport and fortunes.
-    { "LunarNewYear" },
+    { "LunarNewYear", season = true },
     -- Love Is in the Air (2027): Secret Admirer valentines.
-    { "LoveIsInTheAir" },
+    { "LoveIsInTheAir", season = true },
     -- Outlaws' New Year (Dec 27, 2026 to Jan 3, 2027): toasts, resolutions, the year in review and daily challenges.
-    { "NewYear" },
+    { "NewYear", season = true },
     -- Outlaws' Egg Hunt (Noblegarden, Mar 20 to 29, 2027): riddle eggs, painted egg trades, the garden.
-    { "EggHunt" },
+    { "EggHunt", season = true },
     -- Children's Week (May 3 to 10, 2027) and the Midsummer Fire Festival (Jun 21 to Jul 5), on FestKit.
-    { "ChildrensWeek" },
-    { "Midsummer" },
+    { "ChildrensWeek", season = true },
+    { "Midsummer", season = true },
     -- What OutlawBot and the Companion read (1.51.61): written at /reload and logout.
     { "OutlawExport" },
     { "Milestones" },
@@ -580,11 +632,72 @@ end
 
 -- Start one module from a start-list entry. A module that is not loaded or
 -- is switched off in Settings is skipped, which is not a failure.
-function GuildOS:StartModule(entry)
+----------------------------------------------------------------------
+-- Festivals start when their season does (1.53.36). A festival module (entry.season) listens, pulls and runs a
+-- ticker; out of season there is nothing for it to do, so its start-up waits until 10 days before it shows and
+-- stays on until 3 days after it goes. A 10-minute check starts it then, and a preview starts it at once.
+----------------------------------------------------------------------
+local SEASON_LEAD, SEASON_TAIL = 10 * 86400, 3 * 86400
+local function inSeason(mod)
+    if mod.demo ~= nil then return true end
+    if not (mod.SHOW_FROM and mod.SHOW_UNTIL) then return true end
+    local t = ((GetServerTime and GetServerTime()) or time()) + (mod.clockShift or 0)
+    return t >= mod.SHOW_FROM - SEASON_LEAD and t < mod.SHOW_UNTIL + SEASON_TAIL
+end
+
+local function startLate(item, announce)
+    local list = GuildOS._lazyFest
+    for i = #list, 1, -1 do if list[i] == item then table.remove(list, i) end end
+    GuildOS:StartModule(item.entry, true)
+    if announce then
+        -- A login pull and push happened already for a festival that was running; one that wakes mid-session asks now.
+        local mod = item.mod
+        GuildOS.Compat.After(10 + math.random() * 20, function()
+            if mod.Visible and not mod:Visible() then return end
+            if mod.Pull then pcall(mod.Pull, mod) end
+            if mod.PushMine then GuildOS.Compat.After(20, function() pcall(mod.PushMine, mod) end) end
+        end)
+    end
+end
+
+function GuildOS:DeferFestival(entry, mod)
+    self._lazyFest = self._lazyFest or {}
+    self._lazyFest[#self._lazyFest + 1] = { entry = entry, mod = mod, name = entry[1] }
+    self.Perf:Count("festival start deferred")
+    if self._lazyTickerOn or not (self.Compat and self.Compat.NewTicker) then return end
+    self._lazyTickerOn = true
+    self.Compat.NewTicker(600, function()
+        local list = GuildOS._lazyFest
+        for i = #list, 1, -1 do
+            if inSeason(list[i].mod) then startLate(list[i], true) end
+        end
+    end)
+end
+
+-- A preview (or anything that needs the festival's own start-up now) wakes it. Safe to call for a started one.
+function GuildOS:WakeFestival(mod)
+    local list = self._lazyFest
+    if not list then return end
+    for i = #list, 1, -1 do
+        if list[i].mod == mod then startLate(list[i], false) end
+    end
+end
+
+function GuildOS:FestivalsWaiting()
+    local out = {}
+    for _, item in ipairs(self._lazyFest or {}) do out[#out + 1] = item.name end
+    return out
+end
+
+function GuildOS:StartModule(entry, now)
     local name = entry[1]
     local mod = self[name]
     if not mod then return false end
     if entry.feature and not self:IsFeatureEnabled(entry.feature) then return false end
+    if entry.season and not now and not inSeason(mod) then
+        self:DeferFestival(entry, mod)
+        return false
+    end
     local method = entry.method or "Initialize"
     -- "Module:Method" for anything but Initialize, so two stages of one
     -- module (Recruitment, TrialTracker) never overwrite each other's record.
@@ -676,14 +789,22 @@ end
 -- event comes in bursts, and four passes ran on every one of them).
 -- EKO patch: save each member's last-online time, rank, level and class into the guild's
 -- saved data (db.ekoLastOnline), so it can be read from the file outside the game.
+local lastEkoSnapshotAt = 0
 local function ekoSnapshotLastOnline()
     local db = GuildOS.db
     if not db or not IsInGuild() then return end
+    local now = GetServerTime()
+    -- Roster events can arrive in bursts. Last-online and daily-activity data do not need
+    -- a 15-second refresh; one minute preserves useful freshness while avoiding repeated
+    -- full-roster scans and SavedVariables writes.
+    if now - lastEkoSnapshotAt < 60 then return end
+    lastEkoSnapshotAt = now
+    local perf = GuildOS.Perf
+    local perfStart = perf and perf:Start()
     local store = db.ekoLastOnline or {}
     db.ekoLastOnline = store
     local days = db.ekoDaily or {}
     db.ekoDaily = days
-    local now = GetServerTime()
     local roster = GetNumGuildMembers() or 0
     for i = 1, roster do
         local name, rankName, rankIndex, level, _, zone, _, _, isOnline, _, classFile = GetGuildRosterInfo(i)
@@ -703,7 +824,6 @@ local function ekoSnapshotLastOnline()
             store[short] = e
             if seen then e.lastOnline = seen end
             e.rank, e.rankIndex, e.level, e.class = rankName, rankIndex, level, classFile
-            e.inRosterAt = now
             -- Last known zone: only written while the member is online, so it holds the last place they were seen.
             if isOnline and zone and zone ~= "" then e.zone, e.zoneAt = zone, now end
             -- EKO patch: the day each member was last seen, for the Activity % card.
@@ -722,6 +842,7 @@ local function ekoSnapshotLastOnline()
         if key < cutoff then days[key] = nil end
     end
     db.ekoLastOnlineAt = now
+    if perfStart then perf:Stop("EKO last-online snapshot", perfStart) end
 end
 
 -- EKO patch: the average share of the guild that logged in on each of the last `count` days, as a percent
@@ -745,12 +866,19 @@ end
 
 local function rosterPass()
     pcall(ekoSnapshotLastOnline)
-    local t = GuildOS.Perf:Start()
+    local perf = GuildOS.Perf
+    local t = perf:Start()
+    local t1 = perf:Start()
     if GuildOS.RecordFirstSeen then GuildOS:RecordFirstSeen() end
+    perf:Stop("roster step first seen", t1)
+    t1 = perf:Start()
     if GuildOS.DropDeparted then GuildOS:DropDeparted() end
+    perf:Stop("roster step departed", t1)
     -- Who joined since this client last saw the whole roster: a trial each, with the guild's switch on (#249).
+    t1 = perf:Start()
     if GuildOS.TrialTracker then GuildOS:SafeCall(GuildOS.TrialTracker.ScanRoster, GuildOS.TrialTracker) end
-    GuildOS.Perf:Stop("roster pass", t)
+    perf:Stop("roster step trial scan", t1)
+    perf:Stop("roster pass", t)
     t = GuildOS.Perf:Start()
     GuildOS:RefreshRosterUI()
     GuildOS.Perf:Stop("roster window", t)
@@ -761,6 +889,7 @@ GuildOS.ROSTER_GAP = 15
 
 function GuildOS:OnGuildRosterUpdate()
     self.Perf:Count("roster event")
+    self:NoteRosterEvent()
     self:Coalesce("roster", self.ROSTER_GAP, rosterPass)
 end
 
@@ -1068,7 +1197,17 @@ local Perf = {}
 GuildOS.Perf = Perf
 local clock = debugprofilestop   -- the client's milliseconds; absent off the game, and only counts then
 
-function Perf:Start() return clock and clock() or nil end
+-- 1.53.00: and the Lua memory each call allocates (the garbage the game collects later), so a label that
+-- churns shows up beside the ones that take time.
+local kbAt = {}
+local gcCount = collectgarbage
+function Perf:Start(timeOnly)
+    local t = clock and clock() or nil
+    -- Nested pipeline timers use timeOnly so their allocations are not counted twice
+    -- inside the enclosing per-message allocation measurement.
+    if t and not timeOnly then kbAt[t] = gcCount("count") end
+    return t
+end
 
 local function perfRow(label)
     local st = GuildOS.State.perf
@@ -1086,7 +1225,7 @@ function Perf:Count(label)
     row.n = row.n + 1
 end
 
-function Perf:Stop(label, t0, bytes)
+function Perf:Stop(label, t0, bytes, timeOnly)
     local row = perfRow(label)
     row.n = row.n + 1
     if t0 and clock then
@@ -1095,6 +1234,12 @@ function Perf:Stop(label, t0, bytes)
         if ms > row.max then row.max = ms end
     end
     if bytes then row.bytes = row.bytes + bytes end
+    local kb0 = not timeOnly and t0 and kbAt[t0]
+    if kb0 then
+        kbAt[t0] = nil
+        local d = gcCount("count") - kb0
+        if d > 0 then row.alloc = (row.alloc or 0) + d end   -- negative: a collection ran in between
+    end
 end
 
 function Perf:Reset()
@@ -1113,8 +1258,17 @@ function Perf:Lines()
     else
         lines[#lines + 1] = L["This client has no addon profiler; the times below are OutlawOS's own."]
     end
+    local waiting = GuildOS.FestivalsWaiting and GuildOS:FestivalsWaiting() or {}
+    if #waiting > 0 then
+        lines[#lines + 1] = "Festivals not started yet (out of season, no listening or timers): " .. table.concat(waiting, ", ")
+    end
     local rows = {}
     for label, row in pairs(st.rows) do rows[#rows + 1] = { label = label, row = row } end
+    local made = 0
+    for _, r in ipairs(rows) do made = made + (r.row.alloc or 0) end
+    local secs = math.max(1, GetTime() - (st.since or GetTime()))
+    lines[#lines + 1] = string.format("Garbage made by the measured parts: %.1f MB (%.0f KB a second). All of Lua now: %.0f MB.",
+        made / 1024, made / secs, gcCount("count") / 1024)
     if #rows == 0 then
         lines[#lines + 1] = L["Nothing measured yet."]
         return lines
@@ -1129,6 +1283,8 @@ function Perf:Lines()
         local line = string.format("%s: %d (%.1f/min)", r.label, row.n, row.n / mins)
         if row.ms > 0 then line = line .. string.format(", %.0f ms, max %.1f", row.ms, row.max) end
         if row.bytes > 0 then line = line .. string.format(", %.1f KB", row.bytes / 1024) end
+        if (row.alloc or 0) > 1024 then line = line .. string.format(", made %.1f MB of garbage", row.alloc / 1024)
+        elseif (row.alloc or 0) > 0 then line = line .. string.format(", made %.0f KB of garbage", row.alloc) end
         lines[#lines + 1] = line
     end
     return lines
@@ -1136,6 +1292,106 @@ end
 
 function Perf:Print()
     for _, line in ipairs(self:Lines()) do GuildOS:Print(line) end
+end
+
+----------------------------------------------------------------------
+-- Automatic memory cleanup (1.53.00). Lua leaves garbage behind and the game only cleans up once memory has
+-- about doubled, so OutlawOS (and every addon with it: the game has one cleanup for all of them) climbs and
+-- drops in a saw-tooth. Two helpers, out of combat only, switched off with Settings > Automatic memory cleanup:
+--   * a small cleanup step every second, sized so it never takes more than a couple of milliseconds;
+--   * a full cleanup when memory has climbed well past its usual floor (half again, and 100 MB over) and the
+--     player is idle: not in combat, not in a dungeon, raid or battleground, not moving, not typing, and not
+--     within five minutes of the last one. That one can take a moment, so it waits for a quiet one.
+----------------------------------------------------------------------
+local GC = { stepKB = 256, floor = nil, lastFull = 0, fulls = 0, steps = 0 }
+GuildOS.GarbageCare = GC
+local function gcOn()
+    local s = GuildOS.db and GuildOS.db.settings
+    return not (s and s.autoGCOff)
+end
+GC.On = gcOn
+local function idle()
+    if InCombatLockdown and InCombatLockdown() then return false end
+    local inInst, kind = IsInInstance()
+    if inInst and (kind == "party" or kind == "raid" or kind == "pvp" or kind == "arena" or kind == "scenario") then return false end
+    if GetUnitSpeed and (GetUnitSpeed("player") or 0) > 0 then return false end
+    local eb = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
+    if eb and eb:IsShown() then return false end
+    return true
+end
+-- OutlawOS's own share as the game counts it (garbage included). The game's figure costs a pass over every addon,
+-- so it is read at most every 20 seconds and only in a quiet moment.
+GC.LIMIT_MB = 150
+local function addonMB()
+    local upd = (C_AddOns and C_AddOns.UpdateAddOnMemoryUsage) or UpdateAddOnMemoryUsage
+    local get = (C_AddOns and C_AddOns.GetAddOnMemoryUsage) or GetAddOnMemoryUsage
+    if not (upd and get) then return nil end
+    pcall(upd)
+    local ok, kb = pcall(get, "OutlawOS")
+    return ok and type(kb) == "number" and kb / 1024 or nil
+end
+local function fullCollect(kb)
+    local t0 = debugprofilestop and debugprofilestop()
+    pcall(collectgarbage, "collect")
+    GC.fulls = GC.fulls + 1
+    GC.lastFullMs = t0 and (debugprofilestop() - t0) or nil
+    GC.lastFullFreed = (kb - collectgarbage("count")) / 1024
+    GC.floor = collectgarbage("count")
+end
+do
+    local f, acc = CreateFrame("Frame"), 0
+    f:SetScript("OnUpdate", function(_, e)
+        acc = acc + e
+        if acc < 1 then return end
+        acc = 0
+        if not gcOn() or (InCombatLockdown and InCombatLockdown()) then return end
+        local kb = collectgarbage("count")
+        if not GC.floor or kb < GC.floor then GC.floor = kb end
+        local t = GetTime()
+        -- a full cleanup when OutlawOS itself is over its limit (150 MB). If that does not bring it under (it is
+        -- real data, not garbage), try again only every half hour rather than stall the game for nothing.
+        if t - (GC.lastMeasure or 0) >= 20 and t - GC.lastFull > (GC.backoff or 120) and idle() then
+            GC.lastMeasure = t
+            local mb = addonMB()
+            GC.addonMB = mb
+            local limit = tonumber(GuildOS.db and GuildOS.db.settings and GuildOS.db.settings.autoGCAddonMB) or GC.LIMIT_MB
+            if mb and mb > limit then
+                GC.lastFull = t
+                fullCollect(kb)
+                GC.afterMB = addonMB()
+                GC.limitFulls = (GC.limitFulls or 0) + 1
+                GC.backoff = (GC.afterMB and GC.afterMB > limit) and 1800 or 120
+                return
+            end
+        end
+        -- a full cleanup, in a quiet moment, once memory is well past its floor
+        if kb > GC.floor * 1.5 and kb - GC.floor > 100 * 1024 and t - GC.lastFull > 300 and idle() then
+            GC.lastFull = t
+            fullCollect(kb)
+            return
+        end
+        -- otherwise a small step, grown or shrunk to stay under about 2 ms
+        local t0 = debugprofilestop and debugprofilestop()
+        pcall(collectgarbage, "step", GC.stepKB)
+        GC.steps = GC.steps + 1
+        if t0 then
+            local ms = debugprofilestop() - t0
+            if ms > 2 then GC.stepKB = math.max(32, math.floor(GC.stepKB / 2))
+            elseif ms < 0.5 then GC.stepKB = math.min(8192, GC.stepKB * 2) end
+        end
+        -- the floor creeps back up slowly, so a guild that grows doesn't set off full cleanups for nothing
+        GC.floor = GC.floor + (kb - GC.floor) * 0.002
+    end)
+end
+function GC:Lines()
+    return {
+        string.format("Automatic memory cleanup: %s.", gcOn() and "on" or "off (Settings > Automatic memory cleanup)"),
+        string.format("All addons' Lua memory now: %.0f MB, usual floor about %.0f MB.", collectgarbage("count") / 1024, (self.floor or 0) / 1024),
+        self.addonMB and string.format("OutlawOS now: %.0f MB (a full cleanup runs over %d MB%s).", self.addonMB, self.LIMIT_MB,
+            self.afterMB and string.format("; the last one left it at %.0f MB", self.afterMB) or "") or "OutlawOS's own memory: not read yet.",
+        string.format("Small steps this session: %d (size %d). Full cleanups: %d%s.", self.steps, self.stepKB, self.fulls,
+            self.lastFullMs and string.format(", the last freed %.0f MB in %.0f ms", self.lastFullFreed or 0, self.lastFullMs) or ""),
+    }
 end
 
 ----------------------------------------------------------------------
@@ -1321,27 +1577,13 @@ function GuildOS:HasRankUpToByName(fullName, maxRank)
     -- officer's name on another realm carries no rank (ADR-0026). No realm means this client's.
     if GuildOS.Client and GuildOS.Client.isRetail then
         local key = self:KeyOfRosterName(fullName)
-        for i = 1, GetNumGuildMembers() or 0 do
-            local name, _, rankIndex = GetGuildRosterInfo(i)
-            if name and self:KeyOfRosterName(name) == key then
-                return rankIndex ~= nil and rankIndex <= maxRank
-            end
-        end
-        return false
+        local rank = self:RosterSnapshot().byKey[key]
+        return rank ~= nil and rank ~= false and rank <= maxRank
     end
     -- Normalise: strip realm if present
     local shortName = fullName:match("^([^-]+)") or fullName
-    local numMembers = GetNumGuildMembers() or 0
-    for i = 1, numMembers do
-        local name, _, rankIndex = GetGuildRosterInfo(i)
-        if name then
-            local memberShort = name:match("^([^-]+)") or name
-            if memberShort == shortName and rankIndex and rankIndex <= maxRank then
-                return true
-            end
-        end
-    end
-    return false
+    local rank = self:RosterSnapshot().byShort[shortName]
+    return rank ~= nil and rank <= maxRank
 end
 
 ----------------------------------------------------------------------

@@ -1895,9 +1895,14 @@ function EKO:BuildMoviesSub(panel)
             moreT = T(vote, "", S(13), "plex", GOLD, "RIGHT"); moreT:SetPoint("TOPRIGHT", -S(22), -S(60))
             C_Timer.After(0, updMore)
         else
-            local q = T(vote, "No vote is running.", S(18), "plex", IVORY); q:SetPoint("TOPLEFT", S(66), -S(56))
-            local q2 = T(vote, trim(d.movie) ~= "" and ("This week's movie is " .. trim(d.movie) .. ".")
-                or "An officer starts the vote from this week's submissions.", S(15), "plex", SOFT)
+            -- The movie record names a vote this client doesn't hold yet: ask for it instead of saying none is running.
+            local waiting = trim(d.votePoll) ~= "" and not pollById(d.votePoll) and GuildOS.Polls and GuildOS.Polls.PullNow
+                and not (GuildOS.db.polls and GuildOS.db.polls.gone and GuildOS.db.polls.gone[d.votePoll])
+            if waiting then GuildOS.Polls:PullNow() end
+            local q = T(vote, waiting and "Loading the vote..." or "No vote is running.", S(18), "plex", IVORY); q:SetPoint("TOPLEFT", S(66), -S(56))
+            local q2 = T(vote, waiting and "Asking the guild for it. This fills in by itself in a few seconds, as long as an officer is online."
+                or (trim(d.movie) ~= "" and ("This week's movie is " .. trim(d.movie) .. ".")
+                or "An officer starts the vote from this week's submissions."), S(15), "plex", SOFT)
             q2:SetPoint("TOPLEFT", q, "BOTTOMLEFT", 0, -S(8)); q2:SetWidth(S(350)); q2:SetWordWrap(true)
         end
 

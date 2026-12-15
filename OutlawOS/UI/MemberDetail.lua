@@ -1909,11 +1909,11 @@ local function buildArtDetail()
     end
     f.show.none = T(f.showC, 14, K.SOFT, "italic", "CENTER")
     f.show.label = T(f.showC, 14, K.GOLD, "italic"); f.show.label:SetPoint("TOPRIGHT", -18, -20)
-    -- the count opens the member's whole Event Collection
+    -- the count opens the member's whole Keepsakes Collection
     f.show.open = CreateFrame("Button", nil, f.showC); f.show.open:SetAllPoints(f.show.label)
     f.show.open:SetScript("OnClick", function() local KS = GuildOS.Keepsakes; if KS and KS.OpenFor and f.show.who then KS:OpenFor(f.show.who) end end)
     f.show.open:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText("Event Collection", 1, 0.82, 0.2)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText("Keepsakes Collection", 1, 0.82, 0.2)
         GameTooltip:AddLine("Click to see every keepsake this Outlaw has.", 1, 1, 1, true); GameTooltip:Show()
     end)
     f.show.open:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -2379,7 +2379,7 @@ local function populateArt(data)
         f.show.label:SetText(f.show.compact and ("|cffffd36a" .. (okN and have or 0) .. "/" .. ((okN and total) or 13) .. "|r")
             or ((okN and have or 0) .. " / " .. ((okN and total) or 13) .. "  \194\183  |cffffd36aView all|r"))
         local isMe = KS and KS.me and nm:lower() == (KS.me() or ""):lower()
-        f.show.none:SetText(#list > 0 and "" or (isMe and "Nothing pinned yet. Right-click a keepsake in My Toon > Event Collection to pin it."
+        f.show.none:SetText(#list > 0 and "" or (isMe and "Nothing pinned yet. Right-click a keepsake in My Toon > Keepsakes Collection to pin it."
             or ((okN and (have or 0) > 0) and "Nothing pinned yet." or "No keepsakes yet.")))
         for i, b in ipairs(f.show.slots) do
             local it = list[i]

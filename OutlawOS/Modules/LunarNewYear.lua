@@ -280,7 +280,8 @@ LN._take = { env = takeEnv, open = takeOpen, wish = takeWish, prog = takeProg }
 ----------------------------------------------------------------------
 local function publish(act, data)
     if LN.demo or not GuildOS.SyncService then return end
-    GuildOS.SyncService:Publish("lunar", act, data, { priority = "NORMAL" })
+    -- a player's own action goes by the fast lane; the catch-up traffic (pull, snap) waits its turn
+    GuildOS.SyncService:Publish("lunar", act, data, { priority = "NORMAL", now = act ~= "snap" and act ~= "pull" })
 end
 
 -- A guildmate by name: their roster name and class, or nil.
@@ -583,7 +584,9 @@ function LN:RunDraw()
     if not self:MayDraw() then return false end
     local p = self:Pot()
     local keys = {}
-    for k in pairs(p.senders) do keys[#keys + 1] = k end
+    for k in pairs(p.senders) do
+        if self.demo or GuildOS:InGuildNow(k) ~= false then keys[#keys + 1] = k end   -- not someone who has left
+    end
     table.sort(keys)
     local pool = {}
     for _, k in ipairs(keys) do for _ = 1, p.senders[k] do pool[#pool + 1] = k end end
@@ -748,7 +751,7 @@ function LN:Initialize()
                 GuildOS.Compat.After(48 + math.random() * 15, function() pcall(LN.PushMine, LN) end)
                 GuildOS.Compat.After(45, function()
                     local n = LN:SealedCount()
-                    if n > 0 then GuildOS:Print(string.format("|cffff4040Lunar New Year:|r you have %d sealed red envelope%s waiting. /lunar", n, n == 1 and "" or "s")) end
+                    if n > 0 then GuildOS:CatchUp(string.format("|cffff4040Lunar New Year:|r %d sealed red envelope%s waiting (/lunar)", n, n == 1 and "" or "s")) end
                 end)
             end
         else
@@ -803,6 +806,7 @@ function LN:Preview(phase)
     local mk = keyOf(mine)
     local d = { env = {}, opens = {}, wishes = {}, prog = {}, mine = { elders = {}, fortunes = {} } }
     self.demo = d
+    if GuildOS.WakeFestival then GuildOS:WakeFestival(self) end
     if phase ~= "start" then
         for i, n in ipairs(self.DEMO_NAMES) do
             local k = n:lower()

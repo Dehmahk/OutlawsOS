@@ -18,10 +18,18 @@ GuildOS.ADDON_NAME        = "OutlawOS"
 GuildOS.NAMESPACE         = "GuildOS"
 
 -- ── Version ───────────────────────────────────────────────────────
-GuildOS.VERSION           = "1.52.17"  -- kept in sync with GuildOS.toc by the release workflow
+-- One version number: the .toc's "## Version" is the only place it is written (tools/release_check.py sets it).
+-- The literal is only a fallback for a client that cannot read addon metadata.
+do
+    local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    local ok, v = pcall(function() return get and get("OutlawOS", "Version") end)
+    GuildOS.VERSION = (ok and type(v) == "string" and v:match("^%d+%.%d+%.%d+$") and v) or "1.53.35"
+end
 -- A build being tested on the author's PC: it does not tell the guild its version, so nobody gets an "OutlawOS might
 -- be outdated" pop-up for a build that is not on CurseForge yet. Set to false in the build that is uploaded.
 GuildOS.TEST_BUILD        = false
+-- Private testing: no version check-in or check-in list to the guild. Set to false before releasing.
+GuildOS.QUIET_CHECKIN     = true
 GuildOS.COMM_VERSION      = 1
 
 -- ── SavedVariables ────────────────────────────────────────────────

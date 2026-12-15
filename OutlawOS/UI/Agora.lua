@@ -85,6 +85,12 @@ function Agora:YouLine()
             if not done and lo and lv >= tonumber(lo) - 2 and lv <= tonumber(hi) + 5 then parts[#parts + 1] = "next: " .. b.name; break end
         end
     end
+    -- The Gazette's live Breaking News.
+    do
+        local BU = GuildOS.Newsroom and GuildOS.Newsroom.BlocksUI
+        local ok, line = pcall(function() return BU and BU.NowLine() end)
+        if ok and line then parts[#parts + 1] = line end
+    end
     -- A new Gazette this member has not read.
     local NR = GuildOS.Newsroom
     if NR and NR.DB then
@@ -1050,6 +1056,7 @@ function GuildOS:CreateNowPanel(panel, win)
             f:SetFrameLevel(math.max(1, column:GetFrameLevel() - 1))   -- behind the column's text
             GuildOS.Art.Panel(f)
             boxes[i] = f
+            if GuildOS.NowFestive then GuildOS.NowFestive:Register(f, "panel") end
         end
         f:ClearAllPoints()
         f:SetPoint("TOPLEFT", column, "TOPLEFT", -PANEL_PAD, -t)
@@ -1087,6 +1094,7 @@ function GuildOS:CreateNowPanel(panel, win)
             outer:SetFrameLevel(math.max(1, column:GetFrameLevel() - 1))
             GuildOS.Art.Panel(outer)
             LC.outer = outer
+            if GuildOS.NowFestive then GuildOS.NowFestive:Register(outer, "guild") end
             y = layoutIdentity(0, art)   -- now with its cards
         end
         y = layoutUpdate(y, art)
@@ -1366,14 +1374,18 @@ function GuildOS:CreateNowPanel(panel, win)
     local function refresh()
         local t = GuildOS.Perf:Start()
         GuildOS:SafeCall(function()
-            raid = Agora:NextRaid()
+            -- each step timed on its own (1.53.00), to find which one makes the garbage
+            local P = GuildOS.Perf
+            local s = P:Start(); raid = Agora:NextRaid(); P:Stop("now tab: next raid", s)
             local nv, nn = nil, nil
+            s = P:Start()
             if GuildOS.EKO and GuildOS.EKO.NewerRelease then nv, nn = GuildOS.EKO:NewerRelease() end
+            P:Stop("now tab: newer release", s)
             updVersion, updNotes = nv, nn
-            loading = Agora:RosterLoading()
-            needs = loading and {} or Agora:NeedsMe()
-            feed = Agora:Activity(MAX_FEED)
-            paint()
+            s = P:Start(); loading = Agora:RosterLoading(); P:Stop("now tab: roster loading", s)
+            s = P:Start(); needs = loading and {} or Agora:NeedsMe(); P:Stop("now tab: needs me", s)
+            s = P:Start(); feed = Agora:Activity(MAX_FEED); P:Stop("now tab: activity", s)
+            s = P:Start(); paint(); P:Stop("now tab: paint", s)
         end)
         GuildOS.Perf:Stop("window now tab", t)
     end
@@ -1392,14 +1404,16 @@ function GuildOS:CreateNowPanel(panel, win)
     end)
 
     -- The clock ticks every second while the tab is on screen; the lists
-    -- every ten, and whenever the roster changes.
+    -- every thirty (ten before 1.53.00: each pass made about 2.5 MB of garbage), and whenever the roster changes.
     local ticks = 0
     panel:HookScript("OnShow", function()
         refresh()
         if panel.ticker then return end
         panel.ticker = C_Timer.NewTicker(1, function()
             ticks = ticks + 1
-            if ticks % 10 == 0 then refresh() else tickClock() end
+            if ticks % 30 == 0 then refresh() else
+                local t = GuildOS.Perf:Start(); tickClock(); GuildOS.Perf:Stop("now tab clock", t)
+            end
         end)
     end)
     panel:HookScript("OnHide", function()

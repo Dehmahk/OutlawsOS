@@ -10,6 +10,8 @@
 local WV = GuildOS.WinterVeil
 local MEDIA = "Interface\\AddOns\\OutlawOS\\Media\\Veil\\"
 local W_, H_ = 1656, 810
+local OVX, OVY = 10, 13   -- the pages reach past the hub's margins (10 at the sides, 13 at the bottom) to the window's own edge
+local STRIP = 52   -- the tab strip above the event page (below the icicles that hang from the top)
 
 local CREAM  = { 1.00, 0.93, 0.78 }
 local GOLD   = { 0.95, 0.76, 0.38 }
@@ -70,18 +72,181 @@ local function niceClass(c) return c and (c:sub(1, 1) .. c:sub(2):lower()) or ""
 local Panel = {}
 GuildOS.WinterVeilPanel = Panel
 
+-- The tab strip and the pages behind it. The Event is the mockup; Gallery, Snowballs, Chain of Gifts and Keepsakes are
+-- pages built here, each in a host that fills the space below the strip.
+local TAB_DEFS = {
+    { "event", "The Event", "icon_calendar" }, { "gallery", "Gallery", "icon_trophy" }, { "snow", "Snowballs", "icon_activity" },
+    { "chain", "Chain of Gifts", "icon_members" }, { "keepsakes", "Keepsakes", "icon_circle" },
+}
+function Panel:_BuildTabs(panel, body, ui)
+    local UI = GuildOS.UI
+    local bar = CreateFrame("Frame", nil, panel)
+    bar:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, -20); bar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -10, -20); bar:SetHeight(30)
+    if UI.StyleSubTabBar then UI:StyleSubTabBar(bar) end
+    ui.tabBar, ui.tabs, ui.hosts, ui.view = bar, {}, {}, "event"
+    local Art = GuildOS.Art
+    for _, d in ipairs(TAB_DEFS) do
+        local icon = Art and Art.Active and Art.Active() and Art.Tex and Art.Tex(d[3]) or nil
+        local b = UI:CreateTab(bar, d[2], 120, true, icon)
+        b.iconPad = b.artIcon and 23 or 0
+        b:SetWidth(math.max(100, math.ceil(b.label:GetStringWidth()) + 30 + b.iconPad))
+        b:SetScript("OnClick", function() Panel:GoTab(d[1]) end)
+        b.view = d[1]
+        ui.tabs[d[1]] = b
+        if d[1] ~= "event" then
+            local h = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+            -- the framed pages (Gallery, Snowballs) run to the window's edge; the others keep the hub's margins
+            local bleed = (d[1] == "gallery" or d[1] == "snow")
+            h:SetPoint("TOPLEFT", body, "TOPLEFT", bleed and 0 or OVX, 0); h:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", bleed and 0 or -OVX, bleed and 0 or OVY)
+            h:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" }); h:SetBackdropColor(0.02, 0.03, 0.06, 0.96)
+            h:Hide()
+            ui.hosts[d[1]] = h
+        end
+    end
+    ui.hGallery, ui.hSnow, ui.hChain, ui.hKeep = ui.hosts.gallery, ui.hosts.snow, ui.hosts.chain, ui.hosts.keepsakes
+    function ui.layoutTabs()
+        local x = 0
+        for _, d in ipairs(TAB_DEFS) do
+            local b = ui.tabs[d[1]]
+            local on = true
+            if d[1] == "chain" then on = ui.chainOn and true or false end
+            if d[1] == "keepsakes" then on = GuildOS.Keepsakes ~= nil end
+            b:SetShown(on)
+            if on then b:ClearAllPoints(); b:SetPoint("TOPLEFT", bar, "TOPLEFT", x, 0); x = x + b:GetWidth() + 4 end
+        end
+    end
+    ui.layoutTabs()
+end
+
+function Panel:_ShowView()
+    local ui = self.ui
+    if not ui or not ui.tabs then return end
+    local v = ui.view or "event"
+    if v == "chain" and not ui.chainOn then v = "event"; ui.view = v end
+    ui.body:SetShown(v == "event")
+    for id, h in pairs(ui.hosts) do h:SetShown(id == v) end
+    for id, b in pairs(ui.tabs) do b:SetActive(id == v) end
+    if v == "gallery" then self:_PaintGallery()
+    elseif v == "snow" then self:_PaintSnow()
+    elseif v == "chain" then self:_PaintChain()
+    elseif v == "keepsakes" then self:_PaintKeep() end
+end
+
+-- Chain of Gifts: who gave to whom (after the opening: only opened globes show).
+function Panel:_PaintChain()
+    local ui = self.ui
+    local f = ui.chainCard
+    if not f then
+        f = CreateFrame("Frame", nil, ui.hChain, "BackdropTemplate")
+        f:SetSize(860, 640); f:SetPoint("CENTER")
+        f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+        f:SetBackdropColor(0.04, 0.06, 0.11, 1); f:SetBackdropBorderColor(0.85, 0.66, 0.30, 1)
+        f.title = txt(f, 26, "serifBold", GOLD, "CENTER"); f.title:SetSize(860, 34); f.title:SetPoint("TOP", 0, -16)
+        f.sub = txt(f, 14, "italic", CREAM, "CENTER"); f.sub:SetSize(800, 20); f.sub:SetPoint("TOP", 0, -52)
+        f.title:SetText("The Chain of Gifts")
+        f.rows = {}
+        for i = 1, 20 do
+            local fs = txt(f, 16, "serifBold", CREAM, "LEFT"); fs:SetSize(800, 22); fs:SetPoint("TOPLEFT", 30, -90 - (i - 1) * 26)
+            f.rows[i] = fs
+        end
+        f.pageT = txt(f, 13, "serif", DIM, "CENTER"); f.pageT:SetSize(500, 20); f.pageT:SetPoint("BOTTOM", 0, 14)
+        f:EnableMouseWheel(true)
+        f:SetScript("OnMouseWheel", function(_, d) ui.chainScroll = math.max(0, (ui.chainScroll or 0) - d * 3); Panel:_PaintChain() end)
+        ui.chainCard = f
+    end
+    local lines = {}
+    for _, r in ipairs(WV:Chain()) do
+        local rc = RARITY_COLOR[r.rarity] or CREAM
+        lines[#lines + 1] = string.format("%s  >  %s   |cff%02x%02x%02x%s|r  -  %s", r.from, r.to, rc[1] * 255, rc[2] * 255, rc[3] * 255,
+            WV.RARITY_NAME[r.rarity] or "?", WV.SCENE_NAME[r.scene] or "?")
+    end
+    f.sub:SetText("Who gave a globe to whom, and what it turned out to be. Only opened globes show.")
+    local maxScroll = math.max(0, #lines - #f.rows)
+    ui.chainScroll = math.min(ui.chainScroll or 0, maxScroll)
+    for i, fs in ipairs(f.rows) do
+        local l = lines[i + ui.chainScroll]
+        fs:SetText(l or ""); fs:SetShown(l ~= nil)
+    end
+    if #lines == 0 then f.rows[1]:SetText("|cffa89a80No globes opened yet.|r"); f.rows[1]:Show() end
+    f.pageT:SetText(#lines > #f.rows and (#lines .. " gifts  -  scroll for more") or (#lines .. " gift" .. (#lines == 1 and "" or "s")))
+end
+
+-- Keepsakes: your own shelves, the same view as My Toon's Keepsakes Collection.
+function Panel:_PaintKeep()
+    local ui = self.ui
+    local K = GuildOS.Keepsakes
+    if not K or not K.BuildView then return end
+    if not ui.keepView then
+        local ok, V = pcall(K.BuildView, K, ui.hKeep)
+        if not ok or not V then return end
+        V.root:SetPoint("TOPLEFT", 10, -10); V.root:SetPoint("BOTTOMRIGHT", -10, 10)
+        V.onBack = function() Panel:GoTab("event") end
+        ui.keepView = V
+    end
+    ui.keepView.root:Show()
+    if ui.keepView.paint then ui.keepView.paint() end
+end
+
+function Panel:GoTab(id)
+    local ui = self.ui
+    if not ui or not ui.tabs then return end
+    if not (ui.panel and ui.panel:IsVisible()) then
+        if GuildOS.Festivals then GuildOS.Festivals:Open("winterveil") end
+        ui = self.ui
+        if not ui or not ui.tabs then return end
+    end
+    ui.view = id
+    self:_ShowView()
+end
+
+-- The event page is one fixed picture (1656x810), so in a window wider than that it stands in the middle with a strip
+-- of window either side. The strips are filled with the cabin scene the frames carry at their edges (the left of
+-- gal_l, the right of gal_r), so the page sits in a room rather than on black. At most WING design pixels each.
+local WING = 150
+function Panel:_FitWings(body, c, w, h, sc)
+    local g = (w - W_ * sc) / 2
+    local gd = math.min(g / sc, WING)
+    local wg = body.wings
+    if not wg then
+        wg = {}
+        for _, side in ipairs({ "l", "r" }) do
+            local t = body:CreateTexture(nil, "BACKGROUND")
+            t:SetTexture(MEDIA .. (side == "l" and "gal_l" or "gal_r"))
+            wg[side] = t
+        end
+        body.wings = wg
+    end
+    if gd < 2 then wg.l:Hide(); wg.r:Hide(); return end
+    local wpx, hpx = gd * sc, H_ * sc
+    wg.l:SetSize(wpx, hpx); wg.l:ClearAllPoints(); wg.l:SetPoint("RIGHT", c, "LEFT", 0, 0)
+    wg.l:SetTexCoord(0, gd / 512, 0, H_ / 1024); wg.l:Show()
+    wg.r:SetSize(wpx, hpx); wg.r:ClearAllPoints(); wg.r:SetPoint("LEFT", c, "RIGHT", 0, 0)
+    wg.r:SetTexCoord((414 - gd) / 512, 414 / 512, 0, H_ / 1024); wg.r:Show()
+end
+
 function Panel:Build(panel)
     local ui = { scene = "cabin", side = nil, editing = false }
     self.ui = ui
-    local c = CreateFrame("Frame", nil, panel)
+    ui.panel = panel
+    -- A strip of tabs along the top (The Event, Gallery, Snowballs, Chain of Gifts, Keepsakes); the event page
+    -- below it is the original mockup, the others are pages of their own.
+    local body = CreateFrame("Frame", nil, panel)
+    body:SetPoint("TOPLEFT", panel, "TOPLEFT", -OVX, -STRIP); body:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", OVX, -OVY)
+    ui.body = body
+    local c = CreateFrame("Frame", nil, body)
     c:SetSize(W_, H_)
-    c:SetPoint("CENTER", panel, "CENTER", 0, 0)
+    c:SetPoint("CENTER", body, "CENTER", 0, 0)
     local function fit()
-        local w, h = panel:GetWidth() or 0, panel:GetHeight() or 0
-        if w > 10 and h > 10 then c:SetScale(math.min(w / W_, h / H_)) end
+        local w, h = body:GetWidth() or 0, body:GetHeight() or 0
+        if w > 10 and h > 10 then
+            local sc = math.min(w / W_, h / H_)
+            c:SetScale(sc)
+            Panel:_FitWings(body, c, w, h, sc)
+        end
     end
-    panel:HookScript("OnSizeChanged", fit)
+    body:HookScript("OnSizeChanged", fit)
     fit()
+    self:_BuildTabs(panel, body, ui)
     if c.SetClipsChildren then c:SetClipsChildren(true) end
     ui.c = c
 
@@ -164,6 +329,21 @@ function Panel:Build(panel)
     ui.mainCover = c:CreateTexture(nil, "ARTWORK", nil, 5); ui.mainCover:SetSize(300, 66); at(ui.mainCover, c, 364, 420)
     ui.mainCover:SetColorTexture(0.03, 0.03, 0.05, 1)
     ui.count = txt(c, 21, "serifBold", CREAM, "CENTER"); ui.count:SetSize(440, 28); at(ui.count, c, 292, 496)
+    -- While you wrap: a 3-step checklist where the big button would be (Wrap It lives under the note only).
+    ui.todo = CreateFrame("Frame", nil, c); ui.todo:SetSize(446, 112); at(ui.todo, c, 296, 376)
+    ui.todo:SetFrameLevel(c:GetFrameLevel() + 6)
+    local tbg = ui.todo:CreateTexture(nil, "BACKGROUND"); tbg:SetAllPoints(); tbg:SetColorTexture(0.03, 0.03, 0.05, 1)
+    ui.todo.rows = {}
+    for i, label in ipairs({ "Pick a scene", "Write a note", "Wrap it" }) do
+        local y = 4 + (i - 1) * 36
+        local r = {}
+        r.num = txt(ui.todo, 22, "serifBold", GOLD, "CENTER"); r.num:SetSize(30, 30); at(r.num, ui.todo, 4, y + 3); r.num:SetText(i)
+        r.check = ui.todo:CreateTexture(nil, "ARTWORK"); r.check:SetTexture(MEDIA .. "step_check"); r.check:SetSize(30, 30); at(r.check, ui.todo, 4, y)
+        r.lbl = txt(ui.todo, 21, "serifBold", CREAM); r.lbl:SetSize(200, 30); at(r.lbl, ui.todo, 44, y + 4); r.lbl:SetText(label)
+        r.stat = txt(ui.todo, 17, "italic", GOLD, "RIGHT"); r.stat:SetSize(230, 30); at(r.stat, ui.todo, 206, y + 6)
+        ui.todo.rows[i] = r
+    end
+    ui.todo:Hide()
 
     ------------------------------------------------------------------ the scenes
     ui.tiles = {}
@@ -264,7 +444,7 @@ function Panel:Build(panel)
     local click = CreateFrame("Button", nil, c); click:SetSize(270, 56); at(click, c, 1344, 592)
     click:SetScript("OnClick", function() if ui.noteEditable then ui.note:SetFocus() end end)
     click:SetFrameLevel(ui.note:GetFrameLevel() - 1)
-    ui.hint = txt(c, 17, "serifBold", GREEN, "CENTER"); ui.hint:SetSize(276, 24); at(ui.hint, c, 1341, 654)
+    ui.hint = txt(c, 17, "serifBold", { 0.07, 0.24, 0.04 }, "CENTER"); ui.hint:SetSize(276, 24); at(ui.hint, c, 1341, 654)
     ui.big = CreateFrame("Button", nil, c); ui.big:SetSize(296, 74); at(ui.big, c, 1332, 710)
     ui.bigLbl = txt(ui.big, 36, "serifBold", INK2, "CENTER"); ui.bigLbl:SetPoint("CENTER", 0, -1)
     local bg = ui.big:CreateTexture(nil, "HIGHLIGHT"); bg:SetTexture(MEDIA .. "glow"); bg:SetBlendMode("ADD"); bg:SetAllPoints(); bg:SetAlpha(0.35)
@@ -311,12 +491,13 @@ function Panel:Build(panel)
             Panel:Ceremony()
             return
         elseif act == "collection" then
-            ui.side = "collection"
+            Panel:ShowGallery("gallery")
         end
         Panel:Refresh()
     end)
     WV:Listen(function() if panel:IsVisible() then Panel:Refresh() end end)
-    panel:HookScript("OnShow", function() Panel.ui = ui; Panel:Refresh() end)
+    panel:HookScript("OnShow", function() Panel.ui = ui; Panel:Refresh(); Panel:_ShowView() end)
+    Panel:_Ambience(panel, c, ui)
     local ticker = 0
     c:SetScript("OnUpdate", function(_, e)
         ticker = ticker + e
@@ -357,7 +538,8 @@ function Panel:_Left(ph, ch)
         else say = "Your Outlaw is waiting! Pick a scene and wrap it." end
     elseif ph == "wrapped" then say = ch.full and "Chimney's full and so am I. Cookies. Opening on Dec 25!" or "Wrapping's closed. I'm guarding the presents. Mostly."
     else say = "Merry Winter Veil! Open it, open it, open it!" end
-    ui.say:SetText(say)
+    if ui.sayMain ~= say then ui.sayMain = say; Panel:Speak(say) end
+    ui.sayPhase = ph
     -- the timeline: what is done is checked, what comes next glows
     local done = ({ joining = 1, closed = 1, wrapping = 2, wrapped = 3, open = 4 })[ph] or 1
     for i, s in ipairs(ui.steps) do
@@ -373,6 +555,7 @@ function Panel:_Middle(ph, ch)
     local isIn = WV:IsIn()
     local n = #WV:Entrants()
     local head, desc, main, mainAct, count, showVol
+    ui.todoOn = false; ui.trioOn = false
     if ph == "joining" then
         if isIn then
             head, desc, main, mainAct = "You're in!", "The draw is on Dec 15. Who you drew shows up right here, and only to you.", "Leave", "leave"
@@ -391,7 +574,7 @@ function Panel:_Middle(ph, ch)
             local cls = niceClass(WV:ClassOf(recv))
             if cls ~= "" then head = head .. " |cffd9b46a(" .. cls .. ")|r" end
             if ph == "wrapping" then
-                if WV:MyWrap() then main = "Wrapped" else main, mainAct = "Wrap It", "mirror" end
+                ui.todoOn = true            -- the checklist stands in for the button
                 desc = "Pick a scene, write a note, and wrap it before Dec 22. Only you can see this."
                 count = WV:MyWrap() and "|cff7bd67bYour globe is wrapped|r" or ("Wrapping closes in " .. countdown(WV.WRAP_UNTIL - WV:Now()))
             else
@@ -407,9 +590,10 @@ function Panel:_Middle(ph, ch)
     else
         head = "Merry Winter Veil!"
         if inDraw and WV:ClaimClosed() and not WV:IsOpened() then main = "Closed Jan 1"
-        elseif inDraw then main, mainAct = (WV:IsOpened() and "Collection" or "Open Globe"), "mirror"
+        elseif inDraw and WV:IsOpened() then main, ui.trioOn = nil, true
+        elseif inDraw then main, mainAct = "Open Globe", "mirror"
         else main = "Merry Winter Veil" end
-        desc = inDraw and (WV:IsOpened() and "Your globe is in your Collection for good." or WV:ClaimClosed() and "The opening window closed on Friday, January 1." or "Open your globe on the right. You have until Friday, January 1 to claim it. Opened globes go into your Collection for good.") or "The guild is opening their globes. See who gave whom on the Chain of Gifts."
+        desc = inDraw and (WV:IsOpened() and "Your globe is in your Collection for good. Say thanks, look at your keepsakes or browse the gallery." or WV:ClaimClosed() and "The opening window closed on Friday, January 1." or "Open your globe on the right. You have until Friday, January 1 to claim it. Opened globes go into your Collection for good.") or "The guild is opening their globes. See who gave whom on the Chain of Gifts."
         local opened = 0
         for _ in pairs(WV:Store().opens) do opened = opened + 1 end
         count = string.format("%d of %d globes opened", opened, ch.pairs)
@@ -427,12 +611,14 @@ function Panel:_Middle(ph, ch)
     ui.volTick:SetShown(volOn and true or false)
     ui.mainAct = mainAct
     ui.main:SetShown(main ~= nil); ui.mainCover:SetShown(main == nil)
+    ui.todo:SetShown(ui.todoOn); self:_Todo()
     ui.mainDim:SetShown(main ~= nil and mainAct == nil)
     ui.mainLbl:SetText(main or "")
     for _, sz in ipairs({ 27, 24, 21, 18 }) do
         font(ui.mainLbl, sz, "serifBold"); ui.mainLbl:SetText(main or "")
         if ui.mainLbl:GetStringWidth() <= 190 then break end
     end
+    self:_UpdateExtras()
     -- the scenes: pick while you may wrap; before the draw they preview
     ui.locked = not (ph == "joining" or ph == "closed" or (ph == "wrapping" and inDraw))
     ui.scenesDim:SetShown(ui.locked)
@@ -449,6 +635,8 @@ function Panel:_About(ph, ch)
     local odds = full and WV.ODDS_FULL or WV.ODDS
     for i, fs in ipairs(ui.odds) do fs:SetText("(" .. odds[i] .. "%)"); fs:SetTextColor(full and 1 or CREAM[1], full and 0.85 or CREAM[2], full and 0.35 or CREAM[3]) end
     ui.double:SetText(full and "DOUBLE CHANCES!" or "")
+    ui.chainOn = ph == "open"
+    if ui.layoutTabs then ui.layoutTabs() end
     -- which views there are
     local views = {}
     if ph == "open" then views.chain = true end
@@ -474,7 +662,7 @@ function Panel:_About(ph, ch)
         end
         if #lines == 0 then lines[1] = "|cffa89a80No globes opened yet. Only opened ones show here.|r" end
     elseif ui.side == "collection" then
-        for _, g in ipairs(WV:Collection()) do
+        for _, g in ipairs(Panel:CollectionList()) do
             local rc = RARITY_COLOR[g.rarity] or CREAM
             lines[#lines + 1] = string.format("%d  |cff%02x%02x%02x%s|r %s  ·  from %s%s", g.year or 0, rc[1] * 255, rc[2] * 255, rc[3] * 255,
                 WV.RARITY_NAME[g.rarity] or "?", WV.SCENE_NAME[g.scene] or "?", g.from or "?", g.char and ("  (" .. g.char .. ")") or "")
@@ -543,8 +731,8 @@ function Panel:_Right(ph, ch)
         else
             show, ui.scene, ribbon = "globe", g.scene, g.rarity
             title, noteRead = (g.host and "A letter from " or "From ") .. (g.from or "?") .. ":", g.note ~= "" and g.note or "(no note)"
-            hint = g.caprice and "Caprice note: +1 rarity tier!" or (g.host and "From the workshop itself!" or WV.SCENE_NAME[g.scene])
-            big, bigAct = "Collection", "collection"
+            hint = g.caprice and "Long note: +1 rarity tier!" or (g.host and "From the workshop itself!" or WV.SCENE_NAME[g.scene])
+            big, bigAct = "Gallery", "collection"
         end
     end
     local cer = ui.cer
@@ -583,15 +771,37 @@ function Panel:_Right(ph, ch)
     ui.bigDim:SetShown(big ~= nil and bigAct == nil)
 end
 
+-- The wrapping checklist: each step ticks off as you go.
+function Panel:_Todo()
+    local ui = self.ui
+    if not (ui and ui.todo and ui.todoOn) then return end
+    local wrapped = WV:MyWrap() ~= nil
+    local rows = ui.todo.rows
+    local function set(i, done, stat)
+        rows[i].check:SetShown(done); rows[i].num:SetShown(not done)
+        local c = done and { 0.55, 0.85, 0.50 } or CREAM
+        rows[i].lbl:SetTextColor(c[1], c[2], c[3]); rows[i].stat:SetText(stat or "")
+    end
+    local scene = ui.scene and WV.SCENE_NAME[ui.scene]
+    set(1, wrapped or scene ~= nil, scene or "not picked yet")
+    local raw = ui.note and ui.note:GetText() or ""
+    local ok, clean = WV.CleanNote(raw)
+    local n = WV.Utf8Len(ok and clean or raw)
+    if wrapped then set(2, true, "done")
+    else set(2, ok and n > 0, n == 0 and "40+ characters = +1 rarity" or (n .. " / 80" .. (n >= WV.CAPRICE and "  ·  +1 rarity!" or ""))) end
+    set(3, wrapped, wrapped and "Wrapped!" or "button under your note")
+end
+
 function Panel:RefreshHint()
     local ui = self.ui
+    pcall(self._Todo, self)
     if ui.noteEditable then
         local ok, clean = WV.CleanNote(ui.note:GetText())
         local n = WV.Utf8Len(ok and clean or (ui.note:GetText() or ""))
         if not ok then
             ui.hint:SetText("|cffb03020" .. clean .. "|r")
         elseif n >= WV.CAPRICE then
-            ui.hint:SetText(n .. " / 80  ·  Caprice! +1 rarity tier")
+            ui.hint:SetText(n .. " / 80  ·  Long note! +1 rarity tier")
         else
             ui.hint:SetText(n .. " / 80  ·  40+ chars = +1 rarity tier!")
         end
@@ -620,12 +830,20 @@ end
 --   epic       the column dims, purple light rays turn, the shake builds, a bigger burst, the ribbon bounces in
 --   legendary  a drumroll, the column goes dark, the gift rises and trembles, orange rays, a double flash,
 --              a shower of sparks and the ribbon slams in
+-- build: seconds of shaking before the flash (the legendary one is timed to the 4.2 s drum roll). cues: bells and chimes
+-- that climb as it builds ({ at the share of the build, sound }). glitter: sparkles thrown around the gift while it builds.
+-- revealSfx / confetti / glow / wave: what the opening itself throws out (wave: a second burst this many seconds later).
 local CER = {
-    common    = { build = 1.2, amp = 7,  lift = 0,  dim = 0,    rays = 0,    sparks = 0,  tint = { 1.00, 0.85, 0.60 }, bounce = 0,    reveal = 1.0, sound = 878 },
-    rare      = { build = 1.7, amp = 8,  lift = 8,  dim = 0.25, rays = 0,    sparks = 16, tint = { 0.40, 0.70, 1.00 }, bounce = 0.15, reveal = 1.3, sound = 878 },
-    epic      = { build = 2.3, amp = 10, lift = 16, dim = 0.50, rays = 0.55, sparks = 30, tint = { 0.75, 0.40, 1.00 }, bounce = 0.30, reveal = 1.7, sound = 888 },
-    legendary = { build = 3.3, amp = 13, lift = 26, dim = 0.75, rays = 0.85, sparks = 48, tint = { 1.00, 0.58, 0.12 }, bounce = 0.45, reveal = 2.3, sound = 888,
-                  drum = true, double = true },
+    common    = { build = 2.0, amp = 7,  lift = 0,  dim = 0,    rays = 0,    sparks = 0,  tint = { 1.00, 0.85, 0.60 }, bounce = 0,    reveal = 1.2, sound = 878,
+                  revealSfx = { "wv_sparkle" }, glow = 14, confetti = 0 },
+    rare      = { build = 2.8, amp = 8,  lift = 8,  dim = 0.25, rays = 0,    sparks = 20, tint = { 0.40, 0.70, 1.00 }, bounce = 0.15, reveal = 1.5, sound = 878,
+                  cues = { { 0.70, "wv_chime" } }, revealSfx = { "wv_sparkle", "wv_chime" }, glow = 24, confetti = 30 },
+    epic      = { build = 3.6, amp = 10, lift = 16, dim = 0.50, rays = 0.55, sparks = 36, tint = { 0.75, 0.40, 1.00 }, bounce = 0.30, reveal = 1.9, sound = 888,
+                  cues = { { 0.45, "wv_jingle" }, { 0.80, "wv_chime" } }, glitter = 5, revealSfx = { "wv_fanfare", "wv_sparkle" }, glow = 40, confetti = 60 },
+    legendary = { build = 4.0, amp = 13, lift = 26, dim = 0.75, rays = 0.85, sparks = 56, tint = { 1.00, 0.58, 0.12 }, bounce = 0.45, reveal = 2.6, sound = 888,
+                  drum = true, double = true,
+                  cues = { { 0.30, "wv_jingle" }, { 0.60, "wv_chime" }, { 0.85, "wv_sparkle" } }, glitter = 8,
+                  revealSfx = { "wv_fanfare", "wv_sparkle" }, glow = 60, confetti = 80, wave = 0.7 },
 }
 local GIFT_X, GIFT_Y = 1480, -400
 local DRUMROLL = "Interface\\AddOns\\OutlawOS\\Media\\Sounds\\drumroll.mp3"
@@ -681,6 +899,18 @@ function Panel:_CeremonyStep(e)
         if p.rays > 0 then
             ui.fxRays:SetAlpha(p.rays * x); pcall(ui.fxRays.SetRotation, ui.fxRays, t * 0.6)
         end
+        -- bells and chimes that climb with it, and glitter thrown around the gift for the rarer ones
+        local A = GuildOS.Ambience
+        k.cueI = k.cueI or 1
+        local cue = p.cues and p.cues[k.cueI]
+        if cue and x >= cue[1] then k.cueI = k.cueI + 1; if A then A:Sfx(cue[2]) end end
+        if p.glitter and A then
+            k.gl = (k.gl or 0) - e
+            if k.gl <= 0 then
+                k.gl = 0.6 - 0.35 * x
+                A:Burst(ui.c, GIFT_X + math.random(-90, 90), -GIFT_Y + math.random(-80, 50), "sparkle", p.glitter)
+            end
+        end
         if t >= D then k.phase, k.t = "flash", 0 end
     elseif k.phase == "flash" then
         local a = math.min(1, t / 0.35)
@@ -694,6 +924,13 @@ function Panel:_CeremonyStep(e)
             ui.globe:SetAlpha(0); ui.ribbon:SetAlpha(0); ui.ribbonLbl:SetAlpha(0)
             pcall(PlaySound, p.sound)
             if p.double then pcall(PlaySound, 8959) end
+            local A = GuildOS.Ambience
+            if A then
+                for _, nm in ipairs(p.revealSfx or { "wv_fanfare", "wv_sparkle" }) do A:Sfx(nm) end
+                if (p.confetti or 0) > 0 then A:Burst(ui.c, GIFT_X, -GIFT_Y, "confetti", p.confetti) end
+                A:Burst(ui.c, GIFT_X, -GIFT_Y, "sparkle", p.glow or 16)
+            end
+            k.wave = p.wave
             -- sparks: out from the centre, then falling
             k.sp = {}
             for i = 1, p.sparks do
@@ -708,6 +945,16 @@ function Panel:_CeremonyStep(e)
         end
     elseif k.phase == "reveal" then
         local R = p.reveal
+        -- a legendary throws a second wave
+        if k.wave and t >= k.wave then
+            k.wave = nil
+            local A = GuildOS.Ambience
+            if A then
+                A:Burst(ui.c, GIFT_X, -GIFT_Y, "confetti", p.confetti or 40)
+                A:Burst(ui.c, GIFT_X, -GIFT_Y, "sparkle", p.glow or 30)
+                A:Sfx("wv_chime")
+            end
+        end
         -- the flash fades (a legendary flashes twice), the globe comes up
         local f = math.max(0, 1 - t / 0.9)
         if p.double and t > 0.25 and t < 0.75 then f = math.max(f, 1 - math.abs(t - 0.45) / 0.3) end
@@ -753,3 +1000,887 @@ function Panel:_CeremonyStep(e)
         end
     end
 end
+
+----------------------------------------------------------------------
+-- Music, snow, sounds and Tinsel. The music, the snow and the fire's crackle come from the festival ambience
+-- (UI/FestivalAmbience.lua); this adds Winter Veil's own moments: a shaken globe, a wrapped gift, Tinsel's lines.
+----------------------------------------------------------------------
+-- What Tinsel says between his main line (it depends on the phase), one every 14 seconds.
+Panel.TINSEL = {
+    joining = { "Psst. A note of 40 characters or more bumps your globe's rarity.", "I've checked the list twice. Your name's on it!",
+        "Cozy Cabin is my favourite. Don't tell the snowman.", "Volunteers who give an extra globe get extra cookies. Probably." },
+    closed = { "The hat is shaking. So am I. Too much cocoa.", "Any minute now. I've got the hat. Somewhere." },
+    wrapping = { "Notes of 40 characters or more earn a higher rarity!", "Every wrapped globe lights the Chimney a little more.",
+        "Pick a scene, write a note, press Wrap It. Easy!", "I've wrapped three hundred presents today. Mostly the cat." },
+    wrapped = { "No peeking! ...Okay, one peek.", "December 25 can't come soon enough.", "I'm counting the bows. Again." },
+    open = { "Shake it! Shake it! ...Gently.", "Legendary globes flash twice. Just saying.", "Every globe stays in your Collection for good." },
+}
+
+-- Tinsel's line, typed out letter by letter.
+function Panel:Speak(text)
+    local ui = self.ui
+    if not ui or not ui.say then return end
+    ui.sayFull, ui.sayPos = text or "", 0
+    ui.say:SetText("")
+    ui.hopT = 0.45
+end
+
+-- The big globe shakes, snow puffs out of it and the bells jingle.
+function Panel:ShakeGlobe()
+    local ui = self.ui
+    if not ui or not ui.globe or ui.cer then return end
+    ui.shakeT = 0.65
+    local A = GuildOS.Ambience
+    if A then A:Burst(ui.c, 1352 + 128, 264 + 110, "snow", 30); A:Sfx("wv_jingle") end
+end
+
+function Panel:_Ambience(panel, c, ui)
+    local A = GuildOS.Ambience
+    if A then A:Attach("winterveil", panel, { buttonParent = c, buttonX = 1412, buttonY = -104 }) end
+    -- choosing a scene shakes the globe
+    for _, b in ipairs(ui.tiles or {}) do b:HookScript("OnClick", function() if not ui.locked then Panel:ShakeGlobe() end end) end
+    -- a gift wrapped: confetti over the globe and a chime
+    -- (only a click that actually wrapped: Open Globe and Collection have their own moments)
+    ui.big:SetScript("PreClick", function() ui.wasWrapClick = ui.bigAct == "wrap" end)
+    ui.big:HookScript("OnClick", function()
+        if not ui.wasWrapClick or not WV:MyWrap() then return end
+        ui.wasWrapClick = false
+        if A then A:Burst(c, 1352 + 128, 264 + 120, "confetti", 70); A:Sfx("wv_chime") end
+    end)
+    -- Tinsel himself: cut out of the art and laid back over it, with the card in front of his lower half, so he can
+    -- bob without leaving a gap (he only ever rises from where he is painted).
+    local ELF_X, ELF_Y = 4 + 4, 7 + 470
+    local elf = c:CreateTexture(nil, "ARTWORK", nil, 6)
+    elf:SetTexture(MEDIA .. "tinsel_elf"); elf:SetSize(236, 230); elf:SetTexCoord(0, 236 / 256, 0, 230 / 256)
+    at(elf, c, ELF_X, ELF_Y)
+    local card = c:CreateTexture(nil, "ARTWORK", nil, 7)
+    card:SetTexture(MEDIA .. "tinsel_card"); card:SetSize(238, 144); card:SetTexCoord(0, 238 / 256, 0, 144 / 256)
+    at(card, c, 4 + 28, 7 + 640)
+    ui.elf = elf
+    pcall(Panel._Extras, Panel, panel, c, ui)
+    -- Tinsel's lines, the typing, his bob and the globe's shake, on a clock of their own (the canvas's own
+    -- OnUpdate is set after this, which would drop a hook on it)
+    local talk, bobT = 0, 0
+    local tk = CreateFrame("Frame", nil, c)
+    tk:SetScript("OnUpdate", function(_, e)
+        if e > 0.1 then e = 0.1 end
+        if ui.sayFull and ui.sayPos < #ui.sayFull then
+            ui.sayPos = math.min(#ui.sayFull, ui.sayPos + e * 38)
+            local n = math.floor(ui.sayPos)
+            while n < #ui.sayFull and ui.sayFull:byte(n + 1) and ui.sayFull:byte(n + 1) >= 128 and ui.sayFull:byte(n + 1) < 192 do n = n + 1 end
+            ui.say:SetText(ui.sayFull:sub(1, n))
+        end
+        talk = talk + e
+        if talk > 14 and ui.sayMain then
+            talk = 0
+            ui.sayTurn = (ui.sayTurn or 0) + 1
+            local extra = Panel.TINSEL[ui.sayPhase or ""] or {}
+            if ui.sayTurn % 2 == 1 and #extra > 0 then Panel:Speak(extra[math.random(#extra)]) else Panel:Speak(ui.sayMain) end
+        end
+        -- the bob: a gentle rise and fall, and a little hop each time he starts a new line
+        bobT = bobT + e
+        local hop = 0
+        if ui.hopT and ui.hopT > 0 then ui.hopT = ui.hopT - e; hop = math.sin(math.max(0, ui.hopT) / 0.45 * math.pi) * 5 end
+        local up = 1.5 + 1.5 * math.sin(bobT * 2.4) + hop
+        elf:ClearAllPoints(); elf:SetPoint("TOPLEFT", c, "TOPLEFT", ELF_X, -(ELF_Y - up))
+        if ui.shakeT and ui.shakeT > 0 then
+            ui.shakeT = ui.shakeT - e
+            local k = math.max(0, ui.shakeT) / 0.65
+            local dx = math.sin(ui.shakeT * 42) * 9 * k
+            ui.globe:ClearAllPoints(); ui.globe:SetPoint("TOPLEFT", c, "TOPLEFT", 1352 + dx, -264 - math.abs(dx) * 0.3)
+            pcall(ui.globe.SetRotation, ui.globe, math.sin(ui.shakeT * 38) * 0.05 * k)
+            if ui.shakeT <= 0 then
+                ui.globe:ClearAllPoints(); ui.globe:SetPoint("TOPLEFT", c, "TOPLEFT", 1352, -264)
+                pcall(ui.globe.SetRotation, ui.globe, 0)
+            end
+        end
+    end)
+end
+
+----------------------------------------------------------------------
+-- Winter Veil extras: the Chimney's fire and its milestones, clues about your Santa, the wrap reminder, Tinsel's
+-- quips, the snowdrift, passing sleigh bells, thank-yous, the gallery, Christmas morning, and snowball fights.
+----------------------------------------------------------------------
+local function settings() return GuildOS.db and GuildOS.db.settings end
+local function amb() return GuildOS.Ambience end
+local function myName() return (GuildOS.Compat and GuildOS.Compat.PlayerName and GuildOS.Compat.PlayerName()) or UnitName("player") or "" end
+local function openVeil() if GuildOS.Festivals then GuildOS.Festivals:Open("winterveil") end end
+local VEIL_ICON = "Interface\\AddOns\\OutlawOS\\Media\\navicon_veil"
+local GIFT = MEDIA .. "gift"
+
+Panel.TINSEL_CLICK = {
+    "Hey! That tickles!", "Careful, I'm full of cookies.", "Psst. The snowman's a better listener than me.",
+    "I'm not short, I'm fun-sized.", "Did you wrap yours yet? ...I'm watching.", "Jingle jingle! That's my pocket full of bells.",
+    "Boop. You found my button.", "Greatfather Winter says hi. Probably.", "Shh, I'm guarding the presents. Very seriously.",
+}
+
+-- The Chimney's milestones: 25, 50, 75 and 100 percent wrapped. Each is told once per character.
+local MILESTONE = { "The Chimney is a quarter full! Keep wrapping, Outlaws!", "The Chimney is half full! Look at that fire go!",
+    "Three quarters full! The Chimney is roaring!", "The Chimney is FULL! Everyone's odds for rare globes and up are doubled!" }
+function Panel:CheckMilestone()
+    if WV.demo then return end   -- a preview tells nothing and remembers nothing
+    local ch = WV:Chimney()
+    if not ch.pairs or ch.pairs == 0 then return end
+    local m = math.floor((ch.share or 0) * 4 + 1e-9)
+    local s = settings()
+    if not s then return end
+    s.veilMile = s.veilMile or {}
+    local last = s.veilMile[WV.YEAR] or 0
+    if m <= last then return end
+    s.veilMile[WV.YEAR] = m
+    local text = MILESTONE[m]
+    GuildOS:Print("|cffffd36aWinter Veil:|r " .. text)
+    if self.ui and self.ui.say then self:Speak(text) end
+    local A = amb()
+    if A then A:Sfx(m == 4 and "wv_fanfare" or "wv_chime") end
+end
+
+-- New clues about your Santa, each told once.
+function Panel:CheckClues()
+    if WV.demo then return end   -- a preview tells nothing and remembers nothing
+    local s = settings()
+    if not s then return end
+    s.veilClues = s.veilClues or {}
+    for i, c in ipairs(WV:Clues()) do
+        local id = WV.YEAR .. ":" .. i
+        if c.open and not s.veilClues[id] then
+            s.veilClues[id] = true
+            GuildOS:Print("|cffffd36aWinter Veil clue " .. i .. ":|r " .. c.text)
+            local A = amb()
+            if A then A:Toast("Interface\\AddOns\\OutlawOS\\Media\\gzk_puzzle", "A clue about your Secret Santa!", c.text .. "   (/veil clues)", "wv_chime", openVeil) end
+        end
+    end
+end
+
+-- A thank-you from the Outlaw you gave to, told once.
+function Panel:CheckThanks()
+    if WV.demo then return end   -- a preview tells nothing and remembers nothing
+    local t, recv = WV:MyThanks()
+    if not t then return end
+    local s = settings()
+    if not s then return end
+    s.veilThanksSeen = s.veilThanksSeen or {}
+    local id = WV.YEAR .. ":" .. tostring(recv)
+    if (s.veilThanksSeen[id] or 0) >= (t.at or 0) then return end
+    s.veilThanksSeen[id] = t.at
+    local who = WV:NameOf(recv) or "Your Outlaw"
+    GuildOS:Print("|cffffd36a" .. who .. " thanked you for their globe:|r \"" .. t.t .. "\"")
+    local A = amb()
+    if A then A:Toast(GIFT, who .. " thanked you!", "\"" .. t.t .. "\"", "wv_chime", openVeil) end
+end
+
+-- At login (after the greeting): clues, thank-yous, the wrap reminder, Christmas morning.
+function Panel:LoginNudges()
+    if not WV:Visible() or WV.demo then return end
+    self:CheckClues()
+    self:CheckThanks()
+    local s = settings() or {}
+    local today = date("%Y-%m-%d")
+    local now = WV:Now()
+    -- the wrap reminder: from three days before wrapping closes, once a day, for a giver who hasn't wrapped
+    if WV:Phase() == "wrapping" and WV:MyReceiver() and not WV:MyWrap() and now >= WV.WRAP_UNTIL - 3 * 86400 and s.veilNudge ~= today then
+        s.veilNudge = today
+        local A = amb()
+        if A then A:Toast(GIFT, "Tinsel: your Outlaw is still waiting!", "Wrapping closes Dec 22. Pick a scene and wrap their globe.   (click to open)", "wv_jingle", openVeil) end
+    end
+    -- Christmas morning
+    if now >= WV.OPEN_AT and now < WV.OPEN_AT + 86400 and s.veilXmas ~= WV.YEAR then
+        s.veilXmas = WV.YEAR
+        local A = amb()
+        if A then A:Toast(GIFT, "Greatfather Winter has visited!", "Merry Winter Veil, " .. myName() .. "! Your globe is waiting under the tree.   (click to open)", "wv_fanfare", openVeil) end
+    end
+end
+
+-- The three gold buttons that replace the big one once your globe is open (Thank your Santa, Your Keepsakes,
+-- Gallery), and the two small links under the count (Snowballs, the note's sharing).
+function Panel:_UpdateExtras()
+    local ui = self.ui
+    if not ui or not ui.thankBtn then return end
+    local k = (myName() or ""):match("^([^-]+)") or ""
+    k = k:lower()
+    local g = WV:IsOpened(k) and WV:Received(k) or nil
+    local mine = g and not g.host
+    if mine then
+        ui.thankBtn.setLabel(WV:ThanksFor(k) and "Edit your thanks" or "Thank your Santa")
+        ui.shareBtn.label:SetText(WV:IsPublic(k) and "Note: in gallery" or "Note: private")
+    end
+    ui.shareBtn:SetShown((ui.trioOn and mine) and true or false)
+    local list = {}
+    if ui.trioOn then
+        if mine then list[#list + 1] = ui.thankBtn end
+        if GuildOS.Keepsakes then list[#list + 1] = ui.keepBtn end
+        list[#list + 1] = ui.galleryBtn
+    end
+    for _, b in ipairs({ ui.thankBtn, ui.keepBtn, ui.galleryBtn }) do b:Hide() end
+    local n = #list
+    local gap = 10
+    for i, b in ipairs(list) do
+        local w = math.floor((446 - gap * (n - 1)) / n)
+        b:SetWidth(w); b.fit(w)
+        b:ClearAllPoints(); at(b, ui.canvas, 296 + (i - 1) * (w + gap), 426)
+        b:Show()
+    end
+end
+
+-- Your Collection: every globe you have opened, every year and on every character of this account. In a preview
+-- the opened globe isn't saved, so it is shown from the preview itself.
+function Panel:CollectionList()
+    local out = {}
+    for _, g in ipairs(WV:Collection()) do out[#out + 1] = g end
+    if WV.demo and WV:IsOpened() then
+        local g = WV:Received()
+        if g then table.insert(out, 1, { year = WV.YEAR, scene = g.scene, rarity = g.rarity, from = g.from, note = g.note, char = WV.Me() }) end
+    end
+    return out
+end
+
+-- Pages in a frame (Gallery, Snowballs): the frame art (Media/Veil/<pre>_*.tga) cut into five slices across the canvas.
+-- The canvas is as tall as the event page (810) and as wide as the window gives it: the corners, scenes and crest keep
+-- their size and the two plain slices (_sl, _sr) take up the rest, so the frame always runs to the edges. A slice that
+-- has to grow a lot is laid as an odd number of copies, every second one mirrored, so it is never smeared.
+-- { source px used, texture width }; cc is where the crest's centre sits inside the middle slice.
+local FRAMES = {
+    gal = { L = { 405, 512 }, SL = { 164, 256 }, C = { 355, 512 }, SR = { 102, 128 }, R = { 414, 512 }, cc = 150.6 },
+    snb = { L = { 430, 512 }, SL = { 108, 128 }, C = { 405, 512 }, SR = { 69, 128 }, R = { 428, 512 }, cc = 182.5 },
+}
+local GAL_PER, GAL_COLS = 10, 5
+
+local function frameTile(gc, k, pre, key, g, x, w, flip)
+    gc.tiles = gc.tiles or {}
+    local t = gc.tiles[k]
+    if not t then t = gc:CreateTexture(nil, "BACKGROUND"); gc.tiles[k] = t end
+    local r = g[1] / g[2]
+    t:SetTexture(MEDIA .. pre .. "_" .. key)
+    if flip then t:SetTexCoord(r, 0, 0, H_ / 1024) else t:SetTexCoord(0, r, 0, H_ / 1024) end
+    t:ClearAllPoints(); t:SetPoint("TOPLEFT", gc, "TOPLEFT", x, 0); t:SetSize(w + 1, H_); t:Show()   -- one pixel over, so no hairline shows between slices
+    return k + 1
+end
+
+-- Lay a plain slice across `w`: one stretched copy, or an odd number of copies with every second one mirrored (the
+-- first and last are never mirrored, so they meet the neighbours), whichever keeps each copy nearest its own size.
+local function frameStrip(gc, k, pre, key, g, x, w)
+    local best, bestErr = 1, math.huge
+    for n = 1, 9, 2 do
+        local err = math.abs(math.log(w / (n * g[1])))
+        if err < bestErr then best, bestErr = n, err end
+    end
+    local tw = w / best
+    for i = 1, best do k = frameTile(gc, k, pre, key, g, x + (i - 1) * tw, tw, i % 2 == 0) end
+    return k
+end
+
+-- The canvas follows the window: scaled to its height (or its width, if it is very narrow), then as many design
+-- pixels wide as that leaves. The crest stays at the middle. Returns the canvas width.
+function Panel:_LayoutFrame(gc)
+    local spec, host = gc.spec, gc.host
+    local lw, sl1, c, sr1, rw = spec.L[1], spec.SL[1], spec.C[1], spec.SR[1], spec.R[1]
+    local fixed = lw + c + rw
+    local w, h = host:GetWidth() or 0, host:GetHeight() or 0
+    local Wd = gc.frameW or W_
+    if w > 10 and h > 10 then
+        local sc = math.min(h / H_, w / (fixed + sl1 + sr1))
+        Wd = w / sc
+        gc:SetScale(sc)
+    end
+    gc.frameW = Wd
+    gc:SetSize(Wd, H_)
+    local sl = math.max(sl1 * 0.8, Wd / 2 - lw - spec.cc)   -- puts the crest in the middle
+    local sr = Wd - fixed - sl
+    local pre, k = gc.pre, 1
+    k = frameTile(gc, k, pre, "l", spec.L, 0, lw)
+    k = frameStrip(gc, k, pre, "sl", spec.SL, lw, sl)
+    k = frameTile(gc, k, pre, "c", spec.C, lw + sl, c)
+    k = frameStrip(gc, k, pre, "sr", spec.SR, lw + sl + c, sr)
+    k = frameTile(gc, k, pre, "r", spec.R, Wd - rw, rw)
+    for i = k, #gc.tiles do gc.tiles[i]:Hide() end
+    return Wd
+end
+
+function Panel:_NewFrameCanvas(host, pre, after)
+    local gc = CreateFrame("Frame", nil, host)
+    gc:SetSize(W_, H_); gc:SetPoint("CENTER", host, "CENTER", 0, 0)
+    if gc.SetClipsChildren then gc:SetClipsChildren(true) end
+    gc.spec, gc.host, gc.pre = FRAMES[pre], host, pre
+    local function lay() local Wd = Panel:_LayoutFrame(gc); if after then after(gc, Wd) end end
+    gc.relayout = lay
+    host:HookScript("OnSizeChanged", lay)
+    host:HookScript("OnShow", lay)
+    lay()
+    return gc
+end
+
+-- The Gallery's cards share the panel's width.
+local function layGalleryCards(gc, Wd)
+    if not gc.cards then return end
+    local cw = (Wd - 432 - 64) / GAL_COLS
+    for i, c in ipairs(gc.cards) do
+        c:SetSize(cw, 200)
+        c:ClearAllPoints(); c:SetPoint("TOPLEFT", gc, "TOPLEFT", 216 + ((i - 1) % GAL_COLS) * (cw + 16), -(214 + math.floor((i - 1) / GAL_COLS) * 210))
+        c.rar:SetWidth(cw - 8); c.who:SetWidth(cw - 8); c.note:SetWidth(cw - 16)
+    end
+end
+
+function Panel:_BuildGalleryCanvas()
+    local ui = self.ui
+    local gc = self:_NewFrameCanvas(ui.hGallery, "gal", layGalleryCards)
+    ui.gallery = gc
+    return gc
+end
+
+function Panel:_PaintGallery(mode)
+    local UI = GuildOS.UI
+    local ui = self.ui
+    local f = ui.gallery
+    if mode then self.galleryMode = mode end
+    mode = self.galleryMode or "gallery"
+    if not f then
+        f = self:_BuildGalleryCanvas()
+        -- the frame's openings: the header band (title under the crest), the big panel (a line of words, then the globes),
+        -- and the bar under it (the two lists on the left, the pages on the right)
+        f.title = txt(f, 28, "serifBold", GOLD, "CENTER"); f.title:SetSize(520, 34); f.title:SetPoint("TOP", f, "TOP", 0, -102)
+        f.sub = txt(f, 13, "italic", CREAM, "LEFT"); f.sub:SetSize(500, 18); at(f.sub, f, 262, 180)
+        f.pageT = txt(f, 13, "serif", DIM, "RIGHT"); f.pageT:SetSize(440, 18); f.pageT:SetPoint("TOPRIGHT", f, "TOPRIGHT", -256, -180)
+        f.empty = txt(f, 20, "italic", DIM, "CENTER"); f.empty:SetSize(800, 30); f.empty:SetPoint("TOP", f, "TOP", 0, -380)
+        f.bAll = UI:CreateButton(f, "Everyone's", 108, 28); at(f.bAll, f, 284, 681)
+        f.bAll:SetScript("OnClick", function() Panel:_PaintGallery("gallery") end)
+        f.bMine = UI:CreateButton(f, "Yours", 90, 28); at(f.bMine, f, 400, 681)
+        f.bMine:SetScript("OnClick", function() Panel:_PaintGallery("collection") end)
+        f.prev = UI:CreateButton(f, "Previous", 100, 28); f.prev:SetPoint("TOPRIGHT", f, "TOPRIGHT", -390, -681)
+        f.next = UI:CreateButton(f, "Next", 100, 28); f.next:SetPoint("TOPRIGHT", f, "TOPRIGHT", -280, -681)
+        f.cards = {}
+        for i = 1, GAL_PER do
+            local c = CreateFrame("Frame", nil, f, "BackdropTemplate")
+            c:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+            c:SetBackdropColor(0.02, 0.03, 0.06, 0.78); c:SetBackdropBorderColor(0.72, 0.55, 0.25, 0.5)
+            c.globe = c:CreateTexture(nil, "ARTWORK"); c.globe:SetSize(84, 84); c.globe:SetPoint("TOP", 0, -8)
+            c.rar = txt(c, 15, "capsBold", GOLD, "CENTER"); c.rar:SetHeight(18); c.rar:SetPoint("TOP", 0, -96)
+            c.who = txt(c, 13, "serif", CREAM, "CENTER"); c.who:SetHeight(32); c.who:SetPoint("TOP", 0, -116); c.who:SetWordWrap(true)
+            c.note = txt(c, 12, "italic", DIM, "CENTER"); c.note:SetHeight(46); c.note:SetPoint("TOP", 0, -150); c.note:SetWordWrap(true)
+            if c.note.SetMaxLines then c.note:SetMaxLines(3) end
+            f.cards[i] = c
+        end
+        f.page = 1
+        f.prev:SetScript("OnClick", function() f.page = math.max(1, f.page - 1); Panel:_PaintGallery() end)
+        f.next:SetScript("OnClick", function() f.page = f.page + 1; Panel:_PaintGallery() end)
+        f.relayout()
+    end
+    local col = mode == "collection"
+    if UI.SetSelected then UI:SetSelected(f.bAll, not col); UI:SetSelected(f.bMine, col) end
+    f.title:SetText(col and "Your Collection" or "The Globe Gallery")
+    f.sub:SetText(col and "Every globe you've opened, kept for good, on all your characters." or "Every globe opened this Winter Veil, and any note its receiver shared.")
+    local list = col and self:CollectionList() or WV:Gallery()
+    local pages = math.max(1, math.ceil(#list / GAL_PER))
+    f.page = math.min(f.page or 1, pages)
+    for i, c in ipairs(f.cards) do
+        local e = list[(f.page - 1) * GAL_PER + i]
+        if e then
+            c.globe:SetTexture(MEDIA .. "globe_" .. (e.scene or "cabin"))
+            local rc = RARITY_COLOR[e.rarity] or CREAM
+            c.rar:SetText(WV.RARITY_NAME[e.rarity] or e.rarity); c.rar:SetTextColor(rc[1], rc[2], rc[3])
+            if col then
+                c.who:SetText((e.year or "") .. "  ·  " .. (WV.SCENE_NAME[e.scene] or "") .. "\nfrom " .. tostring(e.from) .. (e.char and (" to " .. e.char) or ""))
+                c.note:SetText(e.note and e.note ~= "" and ("\"" .. e.note .. "\"") or "")
+            else
+                c.who:SetText((WV.SCENE_NAME[e.scene] or "") .. "\nfrom " .. tostring(e.from) .. " to " .. tostring(e.to))
+                c.note:SetText(e.note and ("\"" .. e.note .. "\"") or "(note kept private)")
+            end
+            c:Show()
+        else c:Hide() end
+    end
+    f.empty:SetText(col and "No globes in your Collection yet. Open your globe first." or "No globes opened yet.")
+    f.empty:SetShown(#list == 0)
+    f.pageT:SetText(#list == 0 and "" or ("Page " .. f.page .. " of " .. pages .. "  -  " .. #list .. " globe" .. (#list == 1 and "" or "s")))
+    f.prev:SetShown(f.page > 1); f.next:SetShown(f.page < pages)
+    f:Show()
+end
+
+function Panel:ShowGallery(mode)
+    if mode then self.galleryMode = mode end
+    self:GoTab("gallery")
+end
+
+-- Built with the tab (called from _Ambience): the fire, Tinsel's button, the drift, the banner buttons, the clock.
+function Panel:_Extras(panel, c, ui)
+    local UI = GuildOS.UI
+    -- the Chimney's fire: a glow over the fireplace that grows with the share wrapped, and flickers
+    local fire = c:CreateTexture(nil, "ARTWORK", nil, 5)
+    fire:SetTexture(MEDIA .. "glow"); fire:SetBlendMode("ADD"); fire:SetVertexColor(1, 0.55, 0.22)
+    fire:SetPoint("CENTER", c, "TOPLEFT", 196, -505)
+    ui.fireGlow = fire
+    -- Tinsel answers a click
+    local tb = CreateFrame("Button", nil, c)
+    tb:SetPoint("TOPLEFT", c, "TOPLEFT", 8, -478); tb:SetSize(236, 168)
+    tb:SetFrameLevel(c:GetFrameLevel() + 5)
+    tb:SetScript("OnClick", function()
+        Panel:Speak(Panel.TINSEL_CLICK[math.random(#Panel.TINSEL_CLICK)])
+        local A = amb(); if A then A:Sfx("wv_sparkle") end
+    end)
+    -- the snowdrift along the bottom, deeper the longer the tab stays open
+    -- (tiles of Media\Veil\snow_drift, 1024x64 shown at 512x32, never stretched. It rises as if pushed up from
+    -- below the frame: the tile's top part shows, so the lumpy crest appears first and the flat base never does
+    -- until the pile is full. Showing the bottom slice first made a flat white bar.)
+    local DRIFT_W, DRIFT_H = 512, 32
+    local drift = { tiles = {} }
+    function drift:Set(h)
+        local w = c:GetWidth() or 0
+        local n = (h >= 1 and w > 0) and math.ceil(w / DRIFT_W) or 0
+        for i = 1, math.max(n, #self.tiles) do
+            local t = self.tiles[i]
+            if i <= n then
+                if not t then t = c:CreateTexture(nil, "OVERLAY", nil, 1); t:SetTexture(MEDIA .. "snow_drift"); self.tiles[i] = t end
+                local tw = math.min(DRIFT_W, w - (i - 1) * DRIFT_W)
+                t:ClearAllPoints(); t:SetPoint("BOTTOMLEFT", c, "BOTTOMLEFT", (i - 1) * DRIFT_W, 0)
+                t:SetSize(tw, h); t:SetTexCoord(0, tw / DRIFT_W, 0, h / DRIFT_H); t:Show()
+            elseif t then t:Hide() end
+        end
+    end
+    function drift:Hide() self:Set(0) end
+    ui.drift = drift
+    -- Your globe's buttons, in the card on the left: gold plates cut from the mockup's own gold button.
+    ui.canvas = c
+    local function goldBtn(label, onClick)
+        local bt = CreateFrame("Button", nil, c); bt:SetSize(140, 50)
+        local H, cap = 50, 23
+        local L = bt:CreateTexture(nil, "BACKGROUND"); L:SetTexture(MEDIA .. "join"); L:SetTexCoord(84 / 512, 114 / 512, 165 / 512, 229 / 512); L:SetSize(cap, H); L:SetPoint("LEFT")
+        local R = bt:CreateTexture(nil, "BACKGROUND"); R:SetTexture(MEDIA .. "join"); R:SetTexCoord(354 / 512, 384 / 512, 165 / 512, 229 / 512); R:SetSize(cap, H); R:SetPoint("RIGHT")
+        local M = bt:CreateTexture(nil, "BACKGROUND"); M:SetTexture(MEDIA .. "join"); M:SetTexCoord(130 / 512, 338 / 512, 165 / 512, 229 / 512)
+        M:SetPoint("TOPLEFT", L, "TOPRIGHT"); M:SetPoint("BOTTOMRIGHT", R, "BOTTOMLEFT")
+        local gl = bt:CreateTexture(nil, "HIGHLIGHT"); gl:SetTexture(MEDIA .. "glow"); gl:SetBlendMode("ADD"); gl:SetAllPoints(); gl:SetAlpha(0.35)
+        bt.lbl = txt(bt, 20, "serifBold", INK2, "CENTER"); bt.lbl:SetPoint("CENTER", 0, -1)
+        function bt.setLabel(t) bt.text = t; bt.lbl:SetText(t) end
+        function bt.fit(w)
+            for _, sz in ipairs({ 20, 18, 16, 14 }) do
+                font(bt.lbl, sz, "serifBold"); bt.lbl:SetText(bt.text or "")
+                if bt.lbl:GetStringWidth() <= w - 2 * cap - 6 then break end
+            end
+        end
+        bt.setLabel(label)
+        bt:SetScript("OnClick", onClick)
+        bt:SetFrameLevel(c:GetFrameLevel() + 50)
+        bt:Hide()
+        return bt
+    end
+    -- a plain gold link (no plate)
+    local function linkBtn(label, w, onClick)
+        local bt = CreateFrame("Button", nil, c); bt:SetSize(w, 22)
+        bt.label = txt(bt, 16, "serifBold", GOLD, "LEFT"); bt.label:SetPoint("LEFT"); bt.label:SetText(label)
+        bt:SetScript("OnEnter", function() bt.label:SetTextColor(1, 0.95, 0.7) end)
+        bt:SetScript("OnLeave", function() bt.label:SetTextColor(GOLD[1], GOLD[2], GOLD[3]) end)
+        bt:SetScript("OnClick", onClick)
+        bt:SetFrameLevel(c:GetFrameLevel() + 50)
+        return bt
+    end
+    ui.galleryBtn = goldBtn("Gallery", function() Panel:ShowGallery("gallery") end)
+    ui.keepBtn = goldBtn("Your Keepsakes", function() Panel:GoTab("keepsakes") end)
+    ui.thankBtn = goldBtn("Thank your Santa", function()
+        local k = ((myName() or ""):match("^([^-]+)") or ""):lower()
+        local cur = WV:ThanksFor(k)
+        local function send(text)
+            local ok, why = WV:Thank(text)
+            GuildOS:Print(ok and "Your thank-you is on its way to your Santa." or tostring(why))
+            Panel:_UpdateExtras()
+        end
+        if GuildOS.EKO and GuildOS.EKO.TextPopup then
+            GuildOS.EKO:TextPopup("Thank your Santa", "A short thank-you, up to 80 characters. Your Santa sees it with your name.", cur and cur.t or "", send)
+        end
+    end)
+    ui.shareBtn = linkBtn("Note: private", 140, function()
+        local k = ((myName() or ""):match("^([^-]+)") or ""):lower()
+        WV:SetPublic(not WV:IsPublic(k)); Panel:_UpdateExtras()
+        GuildOS:Print(WV:IsPublic(k) and "Your globe's note now shows in the gallery." or "Your globe's note is private again.")
+    end); at(ui.shareBtn, c, 300, 522)
+    self:_UpdateExtras()
+    WV:Listen(function() pcall(Panel._UpdateExtras, Panel); pcall(Panel.CheckMilestone, Panel); pcall(Panel.CheckThanks, Panel) end)
+
+    -- the extras' clock
+    local t, slow, sleighIn, driftT = 0, 0, 40 + math.random() * 40, 0
+    panel:HookScript("OnShow", function() driftT = 0 end)
+    local ck = CreateFrame("Frame", nil, c)
+    ck:SetScript("OnUpdate", function(_, e)
+        if e > 0.1 then e = 0.1 end
+        t = t + e
+        local A = amb()
+        local fxOn = not A or A:FxOn()
+        -- the fire
+        local share = (WV:Chimney().share) or 0
+        local size = 110 + 150 * share
+        local flick = 0.85 + 0.15 * math.sin(t * 7.3) * math.sin(t * 3.1 + 1)
+        fire:SetSize(size * (0.97 + 0.03 * math.sin(t * 5)), size * 1.25)
+        fire:SetAlpha((0.12 + 0.48 * share) * flick)
+        -- the drift: up to 30 points deep over three minutes
+        if fxOn then
+            driftT = driftT + e
+            local h = math.floor(math.min(32, driftT / 180 * 32))
+            if h ~= drift.h then drift.h = h; drift:Set(h) end
+        elseif drift.h ~= 0 then drift.h = 0; drift:Hide() end
+        -- sleigh bells now and then
+        sleighIn = sleighIn - e
+        if sleighIn <= 0 then sleighIn = 100 + math.random() * 120; if A then A:Sfx("wv_sleigh") end end
+        -- every few seconds: buttons, milestones, clues, Christmas morning
+        slow = slow + e
+        if slow >= 3 then
+            slow = 0
+            pcall(Panel._UpdateExtras, Panel)
+            pcall(Panel.CheckMilestone, Panel)
+            pcall(Panel.CheckClues, Panel)
+            local now = WV:Now()
+            if now >= WV.OPEN_AT and now < WV.OPEN_AT + 86400 and not ui.xmasLayer and A then
+                -- Christmas morning: fireworks and heavier snow over the tab, all day
+                ui.xmasLayer = A:NewLayer(panel, { fx = { { kind = "fireworks" }, { kind = "snow", n = 120 }, { kind = "glitter", n = 40 } } })
+                ui.xmasLayer:SetShown(fxOn)
+            end
+            if ui.xmasLayer then ui.xmasLayer:SetShown(fxOn) end
+        end
+    end)
+end
+
+-- Tinsel's extra lines also carry the clues already open, and the snowball count.
+local baseExtra = Panel.TINSEL
+Panel.TINSEL = setmetatable({}, { __index = function(_, phase)
+    local list = {}
+    for _, l in ipairs(baseExtra[phase] or {}) do list[#list + 1] = l end
+    if phase == "wrapping" or phase == "wrapped" or phase == "closed" then
+        for i, c in ipairs(WV:Clues()) do if c.open then list[#list + 1] = "Psst! Clue " .. i .. ": " .. c.text end end
+    end
+    local n = WV:Store().snow or 0
+    if n > 0 then list[#list + 1] = "The guild has thrown " .. n .. " snowball" .. (n == 1 and "" or "s") .. " this Winter Veil! /snowball someone!" end
+    return list
+end })
+
+----------------------------------------------------------------------
+-- Snowball fights: /snowball <name>. Everyone counts the throws; the one it hits gets a splat and a crunch.
+----------------------------------------------------------------------
+local lastThrow = 0
+local SNOW_COOLDOWN, THROWBACK_COOLDOWN = 5, 3   -- seconds between throws; a throwback needs only 3
+local MISS_CHANCE = 0.15                          -- the thrower's client rolls it, so everyone agrees on a miss
+
+-- No splat over the screen in a dungeon, raid, battleground or arena, or while in combat: only the chat line.
+local function splatAllowed()
+    if InCombatLockdown and InCombatLockdown() then return false end
+    if UnitAffectingCombat and UnitAffectingCombat("player") then return false end
+    if IsInInstance then
+        local inside = IsInInstance()
+        if inside then return false end
+    end
+    return true
+end
+local function sameName(a, b)
+    a, b = tostring(a or ""):match("^([^-]+)") or "", tostring(b or ""):match("^([^-]+)") or ""
+    a, b = a:lower(), b:lower()
+    if a == b then return true end
+    if not a:find(" ") and b:match("^(%S+)") == a then return true end
+    if not b:find(" ") and a:match("^(%S+)") == b then return true end
+    return false
+end
+local function splat(from, preview)
+    local A = amb()
+    if not splatAllowed() then
+        GuildOS:Print(preview and "Snowball hits don't show in dungeons, raids or combat. Try the preview outside."
+            or ("|cffaaddff" .. from .. " hit you with a snowball!|r Type |cffffffff/throwback|r to throw one back."))
+        return
+    end
+    if A and not A:SplatsOn() then
+        GuildOS:Print(preview and "This is what a snowball hit looks like, but snowball splats are off in your settings (or quiet mode is on), so you only get this line."
+            or ("|cffaaddff" .. from .. " hit you with a snowball!|r"))
+        return
+    end
+    local f = CreateFrame("Frame", nil, UIParent)
+    f:SetFrameStrata("FULLSCREEN_DIALOG"); f:SetAllPoints(UIParent); f:EnableMouse(false)
+    local n = 1 + math.random(2)
+    local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+    local tex = {}
+    for i = 1, n do
+        local s = f:CreateTexture(nil, "OVERLAY")
+        s:SetTexture(MEDIA .. "snow_splat")
+        local sz = 220 + math.random() * 160
+        s:SetSize(sz, sz); s:SetPoint("CENTER", UIParent, "BOTTOMLEFT", w * (0.25 + math.random() * 0.5), h * (0.3 + math.random() * 0.45))
+        if s.SetRotation then s:SetRotation(math.random() * 6.28) end
+        tex[i] = s
+    end
+    local age = 0
+    f:SetScript("OnUpdate", function(self, e)
+        age = age + e
+        local a = age < 0.08 and age / 0.08 or math.max(0, 1 - (age - 1.6) / 1.4)
+        for _, s in ipairs(tex) do s:SetAlpha(a) end
+        if age > 3.1 then self:Hide(); self:SetScript("OnUpdate", nil) end
+    end)
+    if A then A:Sfx("wv_snowhit") end
+    if preview then
+        GuildOS:Print("|cffaaddffThat's a preview of a snowball hit.|r Nobody threw anything.")
+    else
+        GuildOS:Print("|cffaaddff" .. from .. " hit you with a snowball!|r Type |cffffffff/throwback|r to throw one back!")
+    end
+end
+
+-- Who throws and who gets hit. Everyone keeps their own two numbers (thrown, been hit) and shares them whenever they
+-- change; each client keeps the latest it heard from each player. A count never goes down, so a late or repeated
+-- message can't undo one.
+local function short(n) return tostring(n or ""):match("^([^-]+)") or "" end
+local function statsTable() local s = WV:Store(); s.snowers = s.snowers or {}; return s.snowers end
+local function myStats()
+    local st, nm = statsTable(), short(myName())
+    local k = nm:lower()
+    local m = st[k]
+    if not m then m = { name = nm, t = 0, h = 0 }; st[k] = m end
+    return m
+end
+local function hear(name, t, h)
+    local nm = short(name)
+    if nm == "" then return end
+    local st, k = statsTable(), nm:lower()
+    local e = st[k]
+    if not e then e = { name = nm, t = 0, h = 0 }; st[k] = e end
+    t, h = tonumber(t), tonumber(h)
+    if t or h then e.fresh = true end   -- this player's own client reports its numbers, so stop counting for them
+    if t and t > e.t then e.t = math.min(t, 99999) end
+    if h and h > e.h then e.h = math.min(h, 99999) end
+end
+-- The name a throw was aimed at, as the guild roster spells it (what was typed can be a first name or lower case).
+local function rosterName(typed)
+    typed = short(typed)
+    if typed == "" then return nil end
+    local low, hit = typed:lower(), nil
+    local names = GuildOS.WholeRoster and GuildOS:WholeRoster()
+    if names then
+        local firstMatch, n = nil, 0
+        for _, full in ipairs(names) do
+            local sh = short(full)
+            if sh:lower() == low then return sh end
+            if not low:find(" ") and sh:lower():match("^(%S+)") == low then firstMatch = firstMatch or sh; n = n + 1 end
+        end
+        if n == 1 then hit = firstMatch end
+    end
+    return hit or typed
+end
+-- Counts a hit on its target from the throw itself, so they show under Most hit even when their own client says
+-- nothing (it is off, still loading, or on an older build). Their own number replaces this once it arrives.
+local function countHitOn(typed)
+    local nm = rosterName(typed)
+    if not nm or sameName(nm, myName()) then return end
+    local st, k = statsTable(), nm:lower()
+    local e = st[k]
+    if not e then e = { name = nm, t = 0, h = 0 }; st[k] = e end
+    if not e.fresh then e.h = math.min(e.h + 1, 99999) end
+end
+local lastShare, sharePending = 0, false
+local function shareStats()
+    local m = myStats()
+    if m.t + m.h <= 0 or not GuildOS.SyncService then return end
+    local now = GetTime and GetTime() or 0
+    if now - lastShare < 5 then
+        if not sharePending and C_Timer and C_Timer.After then
+            sharePending = true
+            C_Timer.After(6, function() sharePending = false; shareStats() end)
+        end
+        return
+    end
+    lastShare = now
+    GuildOS.SyncService:Publish("wvsnow", "stat", { t = m.t, h = m.h }, { priority = "NORMAL" })
+end
+
+local function onSnow(env, sender)
+    local d = env and env.data
+    if type(d) ~= "table" or not WV:Visible() then return end
+    if sameName(sender, myName()) then return end
+    hear(sender, d.t, d.h)
+    if env.act == "miss" and type(d.to) == "string" then
+        local s = WV:Store()
+        s.snow = (s.snow or 0) + 1
+        if sameName(d.to, myName()) then
+            WV._lastHit = { from = short(sender), to = d.to, me = true }
+            GuildOS:Print("|cffaaddff" .. short(sender) .. " threw a snowball at you and missed!|r Type |cffffffff/throwback|r to show them how it's done.")
+        end
+        return
+    end
+    if env.act ~= "hit" or type(d.to) ~= "string" then return end
+    if d.t == nil then
+        -- 1.53.00 doesn't send its counts: count this thrower's throws here until their own numbers arrive
+        local e = statsTable()[short(sender):lower()]
+        if e and not e.fresh then e.t = math.min(e.t + 1, 99999) end
+    end
+    local s = WV:Store()
+    s.snow = (s.snow or 0) + 1
+    local hitMe = sameName(d.to, myName())
+    -- Only remember the most recent snowball that actually hit this player. Other guild members'
+    -- throws are visible to everyone, but must not replace this client's throwback target.
+    if hitMe then WV._lastHit = { from = short(sender), to = d.to, me = true } end
+    if not hitMe then countHitOn(d.to) end
+    if hitMe then
+        local m = myStats(); m.h = m.h + 1
+        splat(short(sender))
+        shareStats()
+    end
+end
+
+-- Who /snowball aims at with no name typed: the current target, when it is another player.
+local function targetName()
+    if not (UnitExists and UnitExists("target") and UnitIsPlayer and UnitIsPlayer("target")) then return nil end
+    if UnitIsUnit and UnitIsUnit("target", "player") then return nil end
+    local n = UnitName("target")
+    return n and short(n) or nil
+end
+
+local function throwSnowballAt(name, isThrowback)
+    name = strtrim(name or "")
+    if name == "" then
+        GuildOS:Print("/snow <name> (or /snow with a guildmate targeted) throws a snowball. /throwback throws one at the last person who threw at you.")
+        return
+    end
+    if sameName(name, myName()) then
+        if not (GuildOS.Aux and GuildOS.Aux.Fx and GuildOS.Aux:Fx()) then GuildOS:Print("You can't hit yourself.") end
+        return
+    end
+    local t = GetTime and GetTime() or 0
+    local wait = (isThrowback and THROWBACK_COOLDOWN or SNOW_COOLDOWN) - (t - lastThrow)
+    if wait > 0 then
+        GuildOS:Print(string.format("Making another snowball... ready in %d second%s.", math.ceil(wait), math.ceil(wait) == 1 and "" or "s"))
+        return
+    end
+    lastThrow = t
+    name = rosterName(name) or name
+    local missed = math.random() < MISS_CHANCE
+    local m = myStats(); m.t = m.t + 1
+    lastShare = t
+    if GuildOS.SyncService then
+        -- Sent straight away, past the sync queue: one small message, at most one every few seconds.
+        GuildOS.SyncService:Publish("wvsnow", missed and "miss" or "hit", { to = name, t = m.t, h = m.h }, { priority = "ALERT", now = true })
+    end
+    local s = WV:Store()
+    s.snow = (s.snow or 0) + 1
+    if GuildOS.Aux then pcall(GuildOS.Aux.Ox, GuildOS.Aux, "throw") end
+    if missed then
+        GuildOS:Print("|cffaaddffYour snowball sailed past " .. name .. ". Missed!|r (the guild has thrown " .. s.snow .. ")")
+        return
+    end
+    countHitOn(name)
+    GuildOS:Print("|cffaaddffYou hit " .. name .. " with a snowball!|r (the guild has thrown " .. s.snow .. ")")
+    local A = amb(); if A and splatAllowed() then A:Sfx("wv_snowhit") end
+end
+
+SLASH_OUTLAWOSSNOWBALL1 = "/snowball"
+SLASH_OUTLAWOSSNOWBALL2 = "/snow"
+SlashCmdList.OUTLAWOSSNOWBALL = function(msg)
+    local name = strtrim(msg or "")
+    if not WV:Visible() then GuildOS:Print("Snowballs are for Winter Veil.") return end
+    local low = name:lower()
+    if low == "top" or low == "stats" or low == "scores" then Panel:ShowSnow() return end
+    if low == "preview" then splat("Tinsel", true) return end
+    if low == "debug" then
+        -- What this client has heard about snowballs, to find out why a throw did not land.
+        local SS = GuildOS.SyncService
+        local d = SS and SS.stats and SS.stats.byDomain and SS.stats.byDomain.wvsnow
+        local A = amb()
+        GuildOS:Print(string.format("Snowballs: Winter Veil showing %s, listening %s, heard %d (dropped %d, sent %d), last from %s. You are %s. Effects %s.",
+            tostring(WV:Visible() and true or false), tostring(SS and SS.handlers and SS.handlers.wvsnow ~= nil),
+            d and d.recv or 0, d and d.dropped or 0, d and d.sent or 0, tostring(d and d.lastFrom or "nobody"),
+            tostring(short(myName())), (A and A.FxOn and not A:FxOn()) and "OFF" or "on"))
+        local h = WV._lastHit
+        if h then GuildOS:Print(string.format("Last throw seen: %s at %s (%s).", tostring(h.from), tostring(h.to), h.me and "at you" or "not at you")) end
+        return
+    end
+    if name == "" then name = targetName() or "" end
+    if name == "" then
+        local n = WV:Store().snow or 0
+        GuildOS:Print("/snow <name> throws a snowball at a guildmate, or /snow on its own throws at your target. The guild has thrown " .. n .. " this Winter Veil. /snow top shows who throws and who gets hit, /snow preview shows a hit.")
+        return
+    end
+    throwSnowballAt(name)
+end
+
+SLASH_OUTLAWOSTHROWBACK1 = "/throwback"
+SLASH_OUTLAWOSTHROWBACK2 = "/throback"
+SlashCmdList.OUTLAWOSTHROWBACK = function()
+    if not WV:Visible() then GuildOS:Print("Snowballs are for Winter Veil.") return end
+    local hit = WV._lastHit
+    if not hit or not hit.from or hit.from == "" then
+        GuildOS:Print("Nobody has snowballed you yet. There's no one to throw back at!")
+        return
+    end
+    throwSnowballAt(hit.from, true)
+end
+
+
+-- The Snowball Fight window: top throwers, most hit, and a button to see what a hit looks like.
+local function rankRows(key)
+    local list = {}
+    for _, e in pairs(statsTable()) do if (e[key] or 0) > 0 then list[#list + 1] = e end end
+    table.sort(list, function(a, b)
+        if a[key] ~= b[key] then return a[key] > b[key] end
+        return (a.name or ""):lower() < (b.name or ""):lower()
+    end)
+    return list
+end
+
+function Panel:_PaintSnow()
+    local UI = GuildOS.UI
+    local ui = self.ui
+    local f = ui.snowWin
+    if not f then
+        -- In the Snowballs frame (snb_*): the title under the crest, a line of words top left, the two lists side by
+        -- side in the big panel (anchored to the middle, so they stay centred whatever the window's width), and your
+        -- own count, the hint and the preview button on the bar below.
+        f = self:_NewFrameCanvas(ui.hSnow, "snb")
+        ui.snowWin = f
+        f.title = txt(f, 28, "serifBold", GOLD, "CENTER"); f.title:SetSize(520, 34); f.title:SetPoint("TOP", f, "TOP", 0, -100)
+        f.sub = txt(f, 13, "italic", CREAM, "LEFT"); f.sub:SetSize(470, 18); at(f.sub, f, 262, 172)
+        f.cols = {}
+        for ci, def in ipairs({ { "t", "Top throwers" }, { "h", "Most hit" } }) do
+            local col = { key = def[1], rows = {} }
+            local ox = (ci == 1) and -560 or 40
+            col.head = txt(f, 19, "capsBold", GOLD, "LEFT"); col.head:SetSize(400, 24); col.head:SetPoint("TOPLEFT", f, "TOP", ox, -214)
+            col.head:SetText(def[2])
+            for i = 1, 10 do
+                local y = -252 - (i - 1) * 32
+                local r = {}
+                r.rank = txt(f, 16, "serif", DIM, "RIGHT"); r.rank:SetSize(34, 22); r.rank:SetPoint("TOPLEFT", f, "TOP", ox, y)
+                r.name = txt(f, 16, "serif", CREAM, "LEFT"); r.name:SetSize(330, 22); r.name:SetPoint("TOPLEFT", f, "TOP", ox + 44, y)
+                r.n = txt(f, 16, "serifBold", GOLD, "RIGHT"); r.n:SetSize(90, 22); r.n:SetPoint("TOPLEFT", f, "TOP", ox + 384, y)
+                col.rows[i] = r
+            end
+            f.cols[ci] = col
+        end
+        f.empty = txt(f, 18, "italic", DIM, "CENTER"); f.empty:SetSize(900, 60); f.empty:SetPoint("TOP", f, "TOP", 0, -380); f.empty:SetWordWrap(true)
+        f.prev = UI:CreateButton(f, "Preview a hit", 150, 28); at(f.prev, f, 284, 691)
+        f.prev:SetScript("OnClick", function() splat("Tinsel", true) end)
+        f.me = txt(f, 15, "serif", CREAM, "LEFT"); f.me:SetSize(260, 22); at(f.me, f, 460, 695)
+        f.how = txt(f, 12, "italic", DIM, "RIGHT"); f.how:SetSize(620, 34); f.how:SetPoint("TOPRIGHT", f, "TOPRIGHT", -278, -690); f.how:SetWordWrap(true)
+        f.how:SetText("Throw one with /snow <name>, or /snow with a guildmate targeted. Counts fill in as people throw and get hit, so it builds up over the event.")
+        f.relayout()
+    end
+    local mine = short(myName()):lower()
+    f.title:SetText("Snowball Fight")
+    local total = WV:Store().snow or 0
+    f.sub:SetText("The guild has thrown " .. total .. " snowball" .. (total == 1 and "" or "s") .. " this Winter Veil.")
+    local any = false
+    for _, col in ipairs(f.cols) do
+        local list = rankRows(col.key)
+        if #list > 0 then any = true end
+        for i, r in ipairs(col.rows) do
+            local e = list[i]
+            if e then
+                local me = (e.name or ""):lower() == mine
+                r.rank:SetText(i .. "."); r.name:SetText(e.name or "?"); r.n:SetText(e[col.key])
+                local c = me and GOLD or CREAM
+                r.name:SetTextColor(c[1], c[2], c[3])
+            else r.rank:SetText(""); r.name:SetText(""); r.n:SetText("") end
+        end
+    end
+    f.empty:SetText(any and "" or "Nobody has thrown a snowball yet. Be the first: /snowball <name>.")
+    local m = statsTable()[mine]
+    f.me:SetText("You: " .. (m and m.t or 0) .. " thrown, " .. (m and m.h or 0) .. " hit")
+    f:Show()
+end
+
+function Panel:ShowSnow() self:GoTab("snow") end
+
+local snowEv = CreateFrame("Frame")
+snowEv:RegisterEvent("PLAYER_LOGIN")
+snowEv:SetScript("OnEvent", function()
+    if GuildOS.SyncService then
+        GuildOS.SyncService.GUILD_ONLY_DOMAINS.wvsnow = true
+        GuildOS.SyncService:On("wvsnow", onSnow)
+    end
+    local A = amb()
+    if A and A.AfterGreet then A:AfterGreet(function() Panel:LoginNudges() end) end
+    if C_Timer and C_Timer.After then C_Timer.After(45, function() pcall(shareStats) end) end
+end)

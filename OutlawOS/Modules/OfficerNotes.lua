@@ -150,7 +150,7 @@ function OfficerNotes:HandleAllIncoming(data)
 
     for incomingKey, playerData in pairs(incoming) do
         local playerKey = GuildOS:LocalMemberKey(incomingKey)   -- the sender's key, as this client's (#97)
-        if type(playerData) == "table" then
+        if type(playerData) == "table" and not (GuildOS.WasClearedDeparted and GuildOS:WasClearedDeparted(playerKey)) then
             if not GuildOS.db.officerNotes[playerKey] then
                 GuildOS.db.officerNotes[playerKey] = { notes = {}, tags = {} }
             end

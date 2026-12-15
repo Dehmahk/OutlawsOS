@@ -1196,6 +1196,30 @@ local function LoadStringToTable(str, t, start, stop, offset)
   return t
 end
 
+-- OutlawOS: hash chains and the byte table are reused from one compression to the next instead of being
+-- rebuilt each time. Compression made about 55 bytes of garbage for every byte it was given (a lot of tiny
+-- tables), and the output is the same bytes as before.
+local _chain_pool, _chain_pool_n = {}, 0
+local _CHAIN_POOL_MAX = 4096
+local function _NewChain()
+  if _chain_pool_n > 0 then
+    local t = _chain_pool[_chain_pool_n]
+    _chain_pool[_chain_pool_n] = nil
+    _chain_pool_n = _chain_pool_n - 1
+    return t
+  end
+  return {}
+end
+local function _FreeChain(t)
+  if _chain_pool_n < _CHAIN_POOL_MAX then
+    for i = #t, 1, -1 do t[i] = nil end
+    _chain_pool_n = _chain_pool_n + 1
+    _chain_pool[_chain_pool_n] = t
+  end
+end
+local _shared_string_table, _shared_hi = nil, 0
+
+
 -- Do LZ77 process. This function uses the majority of the CPU time.
 -- @see zlib/deflate.c:deflate_fast(), zlib/deflate.c:deflate_slow()
 -- @see https://github.com/madler/zlib/blob/master/doc/algorithm.txt
@@ -1267,7 +1291,7 @@ local function GetBlockLZ77Result(level, string_table, hash_tables, block_start,
                dict_string_table[dict_string_len] * 256 + string_table[1]
       local t = hash_tables[hash]
       if not t then
-        t = {};
+        t = _NewChain()
         hash_tables[hash] = t
       end
       t[#t + 1] = -1
@@ -1278,7 +1302,7 @@ local function GetBlockLZ77Result(level, string_table, hash_tables, block_start,
           string_table[2]
       local t = hash_tables[hash]
       if not t then
-        t = {};
+        t = _NewChain()
         hash_tables[hash] = t
       end
       t[#t + 1] = 0
@@ -1330,7 +1354,7 @@ local function GetBlockLZ77Result(level, string_table, hash_tables, block_start,
     local chain_old_size
     if not hash_chain then
       chain_old_size = 0
-      hash_chain = {}
+      hash_chain = _NewChain()
       hash_tables[hash] = hash_chain
       if dict_hash_tables then
         cur_chain = dict_hash_tables[hash]
@@ -1454,7 +1478,7 @@ local function GetBlockLZ77Result(level, string_table, hash_tables, block_start,
         if prev_len <= config_max_insert_length then
           hash_chain = hash_tables[hash]
           if not hash_chain then
-            hash_chain = {}
+            hash_chain = _NewChain()
             hash_tables[hash] = hash_chain
           end
           hash_chain[#hash_chain + 1] = i
@@ -1762,7 +1786,13 @@ end
 -- calculating the block size of each block type and chooses the smallest one.
 local function Deflate(configs, WriteBits, WriteString, FlushWriter, str,
                        dictionary)
-  local string_table = {}
+  local string_table = _shared_string_table
+  if string_table then
+    for i = -300, _shared_hi do string_table[i] = nil end
+  else
+    string_table = {}
+  end
+  _shared_string_table = nil   -- not shared again until this compression ends well
   local hash_tables = {}
   local is_last_block = nil
   local block_start
@@ -1926,6 +1956,7 @@ local function Deflate(configs, WriteBits, WriteString, FlushWriter, str,
         if tSize > 0 and block_end + 1 - t[1] > 32768 then
           if tSize == 1 then
             hash_tables[k] = nil
+            _FreeChain(t)
           else
             local new = {}
             local newSize = 0
@@ -1937,10 +1968,17 @@ local function Deflate(configs, WriteBits, WriteString, FlushWriter, str,
               end
             end
             hash_tables[k] = new
+            _FreeChain(t)
           end
         end
       end
     end
+  end
+  -- OutlawOS: hand the chains and the byte table back for the next compression.
+  for _, t in pairs(hash_tables) do _FreeChain(t) end
+  if strlen <= 20000 then
+    _shared_string_table = string_table
+    _shared_hi = strlen + 8
   end
 end
 
@@ -2274,9 +2312,24 @@ end
 -- @param dictionary The preset dictionary. nil if not provided.
 --		This dictionary should be produced by LibDeflate:CreateDictionary(str)
 -- @return The decomrpess state.
+-- OutlawOS: one output buffer is kept and reused between decompressions without a dictionary. A fresh
+-- buffer per call held one slot per output byte (16 to 32 bytes each) and was thrown away straight after,
+-- which made decompressing guild sync the addon's biggest source of garbage. Entries past buffer_size
+-- are never read, so what a previous call left there does no harm. A buffer that grew past 32768 slots
+-- (one very large message) is let go rather than kept.
+local shared_buffer = {}
+local SHARED_BUFFER_KEEP = 32768
+
 local function CreateDecompressState(str, dictionary)
   local ReadBits, ReadBytes, Decode, ReaderBitlenLeft, SkipToByteBoundary =
     CreateReader(str)
+  local buffer
+  if dictionary then
+    buffer = {}
+  else
+    buffer = shared_buffer
+    shared_buffer = {}   -- taken: a call made while this one runs gets its own
+  end
   local state = {
     ReadBits = ReadBits,
     ReadBytes = ReadBytes,
@@ -2284,11 +2337,18 @@ local function CreateDecompressState(str, dictionary)
     ReaderBitlenLeft = ReaderBitlenLeft,
     SkipToByteBoundary = SkipToByteBoundary,
     buffer_size = 0,
-    buffer = {},
+    buffer = buffer,
     result_buffer = {},
-    dictionary = dictionary
+    dictionary = dictionary,
+    shared = not dictionary,
   }
   return state
+end
+
+local function ReleaseDecompressState(state)
+  if state.shared and (state.buffer_size or 0) <= SHARED_BUFFER_KEEP and not state.out_bytes then
+    shared_buffer = state.buffer
+  end
 end
 
 -- Get the stuffs needed to decode huffman codes
@@ -2653,7 +2713,9 @@ end
 local function DecompressDeflateInternal(str, dictionary, max_out)
   local state = CreateDecompressState(str, dictionary)
   state.max_out = max_out
-  local result, status = Inflate(state)
+  local ok, result, status = pcall(Inflate, state)
+  ReleaseDecompressState(state)
+  if not ok then error(result, 0) end
   if not result then return nil, status end
 
   local bitlen_left = state.ReaderBitlenLeft()

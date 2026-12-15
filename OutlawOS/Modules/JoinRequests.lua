@@ -954,9 +954,15 @@ function JR:Approve(id)
     local name = Import and Import.PlainName(r.character) or r.character
     if GuildOS.Compat.AddonMayInvite() and self:CanInvite(id) then return self:Invite(id) end
     pending[id] = now() + 50
-    if ChatFrame_OpenChat then ChatFrame_OpenChat("/ginvite " .. name) end
+    -- Not typed into the chat box for them: the game counts text the addon put there as the addon's, and blocks the
+    -- invite when they press Enter ("OutlawOS has been blocked from an action only available to the Blizzard UI").
+    -- The line to copy instead; pasted and sent by the officer, it is theirs and goes through.
+    if GuildOS.ShowExportPopup then
+        GuildOS:ShowExportPopup("Invite " .. name .. ": copy, paste in chat, press Enter", "/ginvite " .. name, 110)
+    end
+    GuildOS:Print("To invite " .. name .. ": copy the line (Ctrl+C), paste it in chat (Ctrl+V) and press Enter. Or hover Approve first and click: that invites straight away.")
     if now() - (r.seen or 0) >= self.ONLINE_SECONDS and r.source ~= "site" then
-        GuildOS:Print(name .. " looks offline. Press Enter to try; if they're not on, the request stays open.")
+        GuildOS:Print(name .. " looks offline. If they're not on, the request stays open.")
     end
     return true
 end

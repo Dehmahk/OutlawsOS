@@ -408,8 +408,25 @@ local INVALID = RESULT and RESULT.InvalidChatType
 local PROBE = { SAY = true, YELL = true }
 local StartDirectory -- defined with the directory below
 
+local function RecordSend(prefix, payload, dist, result)
+    -- Bounded diagnostics: identify which mesh prefix/distribution is active without
+    -- retaining payloads, player names, or growing an unbounded table.
+    local s = M.stats
+    s.sendByDist = s.sendByDist or {}
+    s.sendByPrefix = s.sendByPrefix or {}
+    s.sendByDist[dist] = (s.sendByDist[dist] or 0) + 1
+    local key = tostring(prefix or "?") .. "/" .. tostring(dist or "?")
+    s.sendByPrefix[key] = (s.sendByPrefix[key] or 0) + 1
+    s.sendTrace = s.sendTrace or {}
+    local now = (GetTime and GetTime()) or 0
+    local trace = s.sendTrace
+    trace[#trace + 1] = { at = now, prefix = tostring(prefix or "?"), dist = tostring(dist or "?"),
+        bytes = type(payload) == "string" and #payload or 0, result = tostring(result or "?") }
+    while #trace > 24 do table.remove(trace, 1) end
+end
+
 local function Send(prefix, payload, dist, target)
-    if M.dead[dist] then M.stats.refused = M.stats.refused + 1; return false end
+    if M.dead[dist] then M.stats.refused = M.stats.refused + 1; RecordSend(prefix, payload, dist, "dead"); return false end
     if not AceComm then M.stats.fail = M.stats.fail + 1; return false end
     Ensure(prefix)
     -- The first SAY/YELL of a session goes raw, to read the game's answer. For a payload of 255 bytes or less
@@ -426,12 +443,14 @@ local function Send(prefix, payload, dist, target)
         if done and (r == nil or r == true or r == 0) then
             M.probed[dist] = true
             M.stats.ok = M.stats.ok + 1
+            RecordSend(prefix, payload, dist, "raw-ok")
             return true
         end
         -- a throttle, a lockdown, anything else is no verdict: AceComm queues it as before
     end
-    local ok = pcall(AceComm.SendCommMessage, COMM, prefix, payload, dist, target, "NORMAL")
+    local ok, result = pcall(AceComm.SendCommMessage, COMM, prefix, payload, dist, target, "NORMAL")
     if ok then M.stats.ok = M.stats.ok + 1 else M.stats.fail = M.stats.fail + 1 end
+    RecordSend(prefix, payload, dist, ok and "queued" or "error")
     return ok
 end
 M.SendAddon = Send -- back-compat alias

@@ -619,24 +619,17 @@ function Art.DecorateTab(tab, icon, sub)
     tab.artRest = tab:CreateTexture(nil, "BACKGROUND", nil, 1)
     tab.artRest:SetTexture(WHITE)
     tab.artRest:SetVertexColor(0.30, 0.34, 0.42, 0.55)
+    -- A sub-tab is cut like a main tab: a flat segment of its strip, parted by a thin brass divider (shorter, as it is),
+    -- with a faint warm wash on hover. The open one takes the gold plate below.
+    tab.artRest:SetWidth(1)
+    tab.artRest:SetPoint("TOPRIGHT", tab, "TOPRIGHT", 0, sub and -6 or -9)
+    tab.artRest:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 0, sub and 6 or 9)
     if sub then
-        -- A sub-tab is a button: a dark plate with a brass edge, as the tray the main tabs sit in, so it
-        -- reads as one even at rest. The open one takes the gold plate below.
-        tab.artRest:SetVertexColor(0.016, 0.040, 0.075, 0.92)
-        tab.artRest:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, 0)
-        tab.artRest:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 0, 0)
-        tab.artRestEdge = {}
-        for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", "H" }, { "BOTTOMLEFT", "BOTTOMRIGHT", "H" }, { "TOPLEFT", "BOTTOMLEFT", "V" }, { "TOPRIGHT", "BOTTOMRIGHT", "V" } }) do
-            local l = tab:CreateTexture(nil, "BACKGROUND", nil, 2)
-            l:SetTexture(WHITE); l:SetVertexColor(0.78, 0.60, 0.33, 0.55)
-            l:SetPoint(side[1]); l:SetPoint(side[2])
-            if side[3] == "H" then l:SetHeight(1) else l:SetWidth(1) end
-            tab.artRestEdge[#tab.artRestEdge + 1] = l
-        end
-    else
-        tab.artRest:SetWidth(1)
-        tab.artRest:SetPoint("TOPRIGHT", tab, "TOPRIGHT", 0, -9)
-        tab.artRest:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 0, 9)
+        tab.artRest:SetVertexColor(0.78, 0.60, 0.33, 0.45)
+        tab.artHover = tab:CreateTexture(nil, "BACKGROUND", nil, 1)
+        tab.artHover:SetTexture(WHITE); tab.artHover:SetVertexColor(0.90, 0.70, 0.38, 0.12)
+        tab.artHover:SetPoint("TOPLEFT", tab, "TOPLEFT", 1, -2); tab.artHover:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -1, 2)
+        tab.artHover:Hide()
     end
     tab.artActive = tab:CreateTexture(nil, "BACKGROUND", nil, 2)
     -- The reference's open tab: a warm brown-to-gold plate with a bronze edge and a notch at its foot.
@@ -668,12 +661,12 @@ function Art.DecorateTab(tab, icon, sub)
         -- One gold line-art set, as the reference's nav: the icons in the same warm gold.
         if ic.SetDesaturated then ic:SetDesaturated(true) end
         ic:SetVertexColor(0.95, 0.78, 0.46)
-        ic:SetSize(sub and 16 or 20, sub and 16 or 20)
+        ic:SetSize(sub and 18 or 20, sub and 18 or 20)
         -- 1.51.30: tighter, so seventeen tabs fit the bar.
-        ic:SetPoint("LEFT", tab, "LEFT", sub and 8 or 9, 0)
+        ic:SetPoint("LEFT", tab, "LEFT", sub and 9 or 9, 0)
         tab.artIcon = ic
         tab.label:ClearAllPoints()
-        tab.label:SetPoint("LEFT", tab, "LEFT", sub and 28 or 33, 0)
+        tab.label:SetPoint("LEFT", tab, "LEFT", sub and 31 or 33, 0)
         tab.label:SetPoint("RIGHT", tab, "RIGHT", sub and -8 or -5, 0)
         tab.label:SetJustifyH("LEFT")
     end
@@ -706,8 +699,8 @@ function Art.DecorateTab(tab, icon, sub)
     local function edge(self, a)
         if self.artRestEdge then for _, l in ipairs(self.artRestEdge) do l:SetVertexColor(0.90, 0.70, 0.38, a) end end
     end
-    tab:HookScript("OnEnter", function(self) paintLabel(self, self.isActive); edge(self, 1) end)
-    tab:HookScript("OnLeave", function(self) paintLabel(self, self.isActive); edge(self, 0.55) end)
+    tab:HookScript("OnEnter", function(self) paintLabel(self, self.isActive); edge(self, 1); if self.artHover then self.artHover:SetShown(Art.Active() and not self.isActive) end end)
+    tab:HookScript("OnLeave", function(self) paintLabel(self, self.isActive); edge(self, 0.55); if self.artHover then self.artHover:Hide() end end)
     tab:SetActive(tab.isActive and true or false)
 end
 

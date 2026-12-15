@@ -1137,6 +1137,23 @@ function Recruitment:ShowWelcomePopup()
         if self.artWelcome then self.artWelcome:Hide() end
         return
     end
+    -- In a raid group, a dungeon or any instance the popup stays out of the way. The welcomes keep
+    -- waiting, and the popup comes back when the player is out again.
+    if (IsInRaid and IsInRaid()) or (IsInInstance and IsInInstance()) then
+        if self.welcomePopup then self.welcomePopup:Hide() end
+        if self.artWelcome then self.artWelcome:Hide() end
+        if not self._welcomeRaidWatch then
+            local w = CreateFrame("Frame")
+            w:RegisterEvent("GROUP_ROSTER_UPDATE")
+            w:RegisterEvent("PLAYER_ENTERING_WORLD")
+            w:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+            w:SetScript("OnEvent", function()
+                if self._pendingWelcomes and #self._pendingWelcomes > 0 then self:ShowWelcomePopup() end
+            end)
+            self._welcomeRaidWatch = w
+        end
+        return
+    end
     local Art = GuildOS.Art
     if Art and Art.Active and Art.Active() and Art.SetSerif and Art.Tex and Art.Panel then
         if pcall(self._ArtWelcomePopup, self, list) then
@@ -1864,7 +1881,7 @@ function Recruitment:PostToGeneral()
     msg = GuildOS:SanitizeUserText(self:ExpandFields(msg), self.MSG_MAX)
     msg = self:_StripRaidIcons(msg)   -- General shows icon codes as text
     if msg == "" then return end
-    local id = self:_GeneralChannel()
+    local id, cname = self:_GeneralChannel()
     if not id then
         GuildOS:Print("|cffFF4444You are not in the General channel here. Join it first.|r")
         return
@@ -1876,6 +1893,29 @@ function Recruitment:PostToGeneral()
     if self._LogPost then self:_LogPost({ "General" }) end
     if GuildOS.RecruitEngagement then GuildOS.RecruitEngagement:RecordPost() end
     GuildOS:Print(L["Recruitment message sent!"])
+    self:_WatchEcho(id, cname)
+end
+
+-- The game shows your own channel message back to you a moment after it goes out. If it doesn't, the server
+-- dropped it (a channel still moving to the new zone, chat throttle, a muted channel): say so instead of leaving
+-- "sent" standing, and name the channel that was used.
+function Recruitment:_WatchEcho(id, cname)
+    if not (C_Timer and C_Timer.After and CreateFrame) then return end
+    local me = (UnitName and UnitName("player") or ""):lower()
+    local got = false
+    local f = CreateFrame("Frame")
+    f:RegisterEvent("CHAT_MSG_CHANNEL")
+    f:SetScript("OnEvent", function(_, _, _, author, _, _, _, _, _, chanNum)
+        local who = tostring(author or ""):match("^([^-]+)") or ""
+        if who:lower() == me and (chanNum == nil or tonumber(chanNum) == id) then got = true end
+    end)
+    C_Timer.After(4, function()
+        f:UnregisterAllEvents(); f:SetScript("OnEvent", nil)
+        if not got then
+            GuildOS:Print("|cffFFAA33I didn't see your message appear in " .. tostring(cname or "General") .. " (channel " .. tostring(id)
+                .. "). The server may have dropped it. Wait a moment and try again, or check that the channel is on in your chat window settings.|r")
+        end
+    end)
 end
 
 function Recruitment:ShowZonePrompt(zone)

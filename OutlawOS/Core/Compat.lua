@@ -1974,6 +1974,7 @@ end
 local send
 
 local function onResult(msg, didSend, result)
+    if OutlawOSSendDiag then pcall(OutlawOSSendDiag.Result, msg.prefix, msg.channel, result, didSend) end
     if didSend or result == SUCCESS then
         -- What has to follow the message, once it is really out (the loot council's /roll, issue #185).
         if msg.onSent then pcall(msg.onSent) end

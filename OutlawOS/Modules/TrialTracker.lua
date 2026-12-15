@@ -762,43 +762,51 @@ function TrialTracker:ScanRoster()
     local n = GetNumGuildMembers() or 0
     if n == 0 then return end
     local maxRank = GuildOS:GetSetting("officerMaxRank") or 1
-    local rows = {}
+    local perf = GuildOS.Perf
+    local pt = perf and perf:Start()
+    local base, present, newcomers, newcomerOfficers, shared = db.trialBaseline, {}, {}, {}, false
+    -- Build the current set and newcomer list in one pass. Avoid a temporary `rows` array
+    -- plus one short-lived row table per guild member on every roster refresh.
     for i = 1, n do
         local full, _, rankIndex = GetGuildRosterInfo(i)
         if not full then return end
-        rows[i] = { key = GuildOS:KeyOfRosterName(full), officer = rankIndex ~= nil and rankIndex <= maxRank }
-    end
-    local base, present, newcomers, shared = db.trialBaseline, {}, {}, false
-    for _, r in ipairs(rows) do
-        present[r.key] = true
+        local key = GuildOS:RosterKey(full)
+        present[key] = true
         if type(base) == "table" then
-            if base[r.key] then shared = true else newcomers[#newcomers + 1] = r end
+            if base[key] then
+                shared = true
+            else
+                newcomers[#newcomers + 1] = key
+                newcomerOfficers[key] = rankIndex ~= nil and rankIndex <= maxRank
+            end
         end
     end
+    if perf then perf:Stop("roster scan loop", pt); pt = perf:Start() end
     asOfficer[me] = true
     -- The first look, the first since this character was not an officer, or the first since the switch
     -- went on where only a non-officer heard it (ResetBaseline's pending mark): only the roster is taken.
     if type(base) ~= "table" or not wasOfficer or db.trialBaselinePending then
         db.trialBaselinePending = nil
         if type(base) == "table" then
-            for _, r in ipairs(newcomers) do base[r.key] = true end
+            for _, key in ipairs(newcomers) do base[key] = true end
         else
             db.trialBaseline = present
         end
         if markLeft(self, present, GetServerTime()) then self:BroadcastTrials() end
         return
     end
-    for _, r in ipairs(newcomers) do base[r.key] = true end
+    for _, key in ipairs(newcomers) do base[key] = true end
     -- A roster that shares nobody with the one seen is no guild of newcomers: the keys changed under it.
     if not shared then return end
     local changed = markLeft(self, present, GetServerTime())
-    for _, nc in ipairs(newcomers) do
-        if self:MayAutoTrial(nc.key, nc.officer) then
-            newTrial(self, nc.key, self:InviterOf(nc.key) or self.AUTO_SPONSOR)
+    for _, key in ipairs(newcomers) do
+        if self:MayAutoTrial(key, newcomerOfficers[key]) then
+            newTrial(self, key, self:InviterOf(key) or self.AUTO_SPONSOR)
             changed = true
         end
     end
     if self:ResolveSponsors(true) > 0 then changed = true end
+    if perf then perf:Stop("roster scan rest", pt) end
     if changed then self:BroadcastTrials() end
 end
 
@@ -879,18 +887,36 @@ function TrialTracker:GetProgress(playerKey)
 end
 
 -- Auto-snapshot the trials nobody has decided yet (call periodically, e.g. on data sync)
-function TrialTracker:UpdateSnapshots()
-    if not GuildOS:IsOfficer() then return end
-    local now = GetServerTime()
-    for key, trial in pairs(GuildOS.db.trials) do
-        if self:IsUnresolved(trial) then
-            if not trial.snapshots then trial.snapshots = {} end
-            local lastSnap = trial.snapshots[#trial.snapshots]
-            -- Take at most one snapshot per day (86400s)
-            if not lastSnap or (now - lastSnap.timestamp) > 86400 then
-                self:TakeSnapshot(key)
-            end
+-- A member-data broadcast can arrive many times per minute. Only that member's trial can
+-- have changed, so do not walk the entire trial table for every received broadcast.
+local function updateOneSnapshot(self, key, trial, now)
+    if self:IsUnresolved(trial) then
+        if not trial.snapshots then trial.snapshots = {} end
+        local lastSnap = trial.snapshots[#trial.snapshots]
+        -- Take at most one snapshot per day (86400s)
+        if not lastSnap or (now - lastSnap.timestamp) > 86400 then
+            self:TakeSnapshot(key)
         end
+    end
+end
+
+function TrialTracker:UpdateSnapshots(playerKey)
+    if not GuildOS:IsOfficer() then return end
+    local trials = GuildOS.db and GuildOS.db.trials
+    if type(trials) ~= "table" then return end
+    -- StoreReceivedData supplies the member whose data just arrived. Most broadcasts are
+    -- from non-trial members, so return before even reading the clock in that common case.
+    if type(playerKey) == "string" then
+        local trial = trials[playerKey]
+        if not self:IsUnresolved(trial) then return end
+        updateOneSnapshot(self, playerKey, trial, GetServerTime())
+        return
+    end
+
+    -- Keep the no-argument full scan for compatibility with any other caller or maintenance path.
+    local now = GetServerTime()
+    for key, trial in pairs(trials) do
+        updateOneSnapshot(self, key, trial, now)
     end
 end
 
@@ -901,16 +927,67 @@ end
 -- every change. Without it the whole open set (about 90 KB) went to the guild every few minutes from every officer.
 -- What a trial says about itself, in one short string: when it matches what was last sent (or received), a
 -- change elsewhere has nothing new to tell the guild about this trial, so it stays out of the batch.
+-- Reused signature parts: sigOf is called for every trial in every incoming TR batch.
+-- Reusing this small array avoids allocating one temporary table per trial.
+local sigParts = {}
 local function sigOf(t)
-    local n = type(t.notes) == "table" and #t.notes or 0
-    local last = n > 0 and t.notes[n]
+    local notes = type(t.notes) == "table" and t.notes or nil
+    local n = notes and #notes or 0
+    local last = n > 0 and notes[n]
     local d = type(t.discord) == "table" and t.discord or nil
-    return table.concat({ tostring(t.status), tostring(t.resolvedDate), tostring(t.resolvedBy), tostring(t.sponsor),
-        tostring(t.extraDays), tostring(t.revertedAt), tostring(t.leftAt), tostring(t.startDate),
-        d and (tostring(d.on) .. tostring(d.at)) or "", n, type(last) == "table" and tostring(last.timestamp) or "",
-        type(t.snapshots) == "table" and #t.snapshots or 0 }, "|")
+    sigParts[1] = tostring(t.status)
+    sigParts[2] = tostring(t.resolvedDate)
+    sigParts[3] = tostring(t.resolvedBy)
+    sigParts[4] = tostring(t.sponsor)
+    sigParts[5] = tostring(t.extraDays)
+    sigParts[6] = tostring(t.revertedAt)
+    sigParts[7] = tostring(t.leftAt)
+    sigParts[8] = tostring(t.startDate)
+    sigParts[9] = d and (tostring(d.on) .. tostring(d.at)) or ""
+    sigParts[10] = tostring(n)
+    sigParts[11] = type(last) == "table" and tostring(last.timestamp) or ""
+    sigParts[12] = tostring(type(t.snapshots) == "table" and #t.snapshots or 0)
+    return table.concat(sigParts, "|", 1, 12)
 end
 TrialTracker.SigOf = sigOf
+
+-- Compare the fields used by sigOf without building a second concatenated signature.
+-- Keep tostring semantics so numeric/string representations remain equivalent exactly
+-- as they were in the original signature comparison.
+local function sameSig(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then return false end
+    if tostring(a.status) ~= tostring(b.status)
+        or tostring(a.resolvedDate) ~= tostring(b.resolvedDate)
+        or tostring(a.resolvedBy) ~= tostring(b.resolvedBy)
+        or tostring(a.sponsor) ~= tostring(b.sponsor)
+        or tostring(a.extraDays) ~= tostring(b.extraDays)
+        or tostring(a.revertedAt) ~= tostring(b.revertedAt)
+        or tostring(a.leftAt) ~= tostring(b.leftAt)
+        or tostring(a.startDate) ~= tostring(b.startDate) then
+        return false
+    end
+
+    local ad, bd = type(a.discord) == "table" and a.discord or nil,
+                   type(b.discord) == "table" and b.discord or nil
+    local ads = ad and (tostring(ad.on) .. tostring(ad.at)) or ""
+    local bds = bd and (tostring(bd.on) .. tostring(bd.at)) or ""
+    if ads ~= bds then return false end
+
+    local an = type(a.notes) == "table" and #a.notes or 0
+    local bn = type(b.notes) == "table" and #b.notes or 0
+    if an ~= bn then return false end
+    local al = an > 0 and a.notes[an] or nil
+    local bl = bn > 0 and b.notes[bn] or nil
+    if (type(al) == "table" and tostring(al.timestamp) or "")
+        ~= (type(bl) == "table" and tostring(bl.timestamp) or "") then
+        return false
+    end
+
+    local as = type(a.snapshots) == "table" and #a.snapshots or 0
+    local bs = type(b.snapshots) == "table" and #b.snapshots or 0
+    return as == bs
+end
+
 local sentSig = {}
 
 function TrialTracker:BroadcastTrials(windowSecs, everything)
@@ -939,11 +1016,23 @@ function TrialTracker:BroadcastTrialsNow(windowSecs, everything)
     local trials = GuildOS.db.trials
     if not trials or not next(trials) then return end
 
-    -- Only trials that can still change hands: the ones nobody has decided whose member is still here, and any
-    -- touched in the last 30 days. Sending all of them (over a thousand, most closed for months) cost several MB of garbage on
-    -- every change, and the receiving side merges key by key, so a smaller set is safe.
-    local cutoff = GetServerTime() - 30 * DAY
-    local recent = {}
+    -- Only trials that can still change hands: unresolved trials whose member is still here,
+    -- and anything touched in the last 30 days.
+    local now = GetServerTime()
+    local cutoff = now - 30 * DAY
+
+    -- Build the outgoing batches directly. The previous implementation first built `recent`,
+    -- then `sigs`, then copied those entries into `batches`. Keeping only the batches avoids
+    -- two full temporary maps on every sync pass.
+    -- Diagnostics distinguish the periodic two-day repair pass from full/change-triggered passes.
+    local perfLabel = windowSecs and "windowed" or "full"
+    local perf = GuildOS.Perf
+    local scanLabel = "trial sync " .. perfLabel .. " scan"
+    local recordsLabel = "trial sync " .. perfLabel .. " records"
+    local batchesLabel = "trial sync " .. perfLabel .. " batches"
+    local perfStart = perf and perf:Start()
+    local LibSerialize = LibStub("GuildOS-LibSerialize")
+    local batches, cur, n = {}, {}, 0
     for key, t in pairs(trials) do
         if type(t) == "table" then
             local at = tonumber(t.startDate) or 0
@@ -951,34 +1040,45 @@ function TrialTracker:BroadcastTrialsNow(windowSecs, everything)
             if type(last) == "table" and (tonumber(last.timestamp) or 0) > at then at = tonumber(last.timestamp) end
             if (tonumber(t.resolvedDate) or 0) > at then at = tonumber(t.resolvedDate) end
             if (tonumber(t.revertedAt) or 0) > at then at = tonumber(t.revertedAt) end
+
+            local eligible
             if windowSecs then
-                if at >= GetServerTime() - windowSecs then recent[key] = t end
-            elseif (self:IsUnresolved(t) and not self:HasLeft(t)) or at >= cutoff then recent[key] = t end
+                eligible = at >= now - windowSecs
+            else
+                eligible = (self:IsUnresolved(t) and not self:HasLeft(t)) or at >= cutoff
+            end
+
+            if eligible then
+                local sg = sigOf(t)
+                if windowSecs or everything or sentSig[key] ~= sg then
+                    sentSig[key] = sg
+                    if perf then perf:Count(recordsLabel) end
+                    cur[key] = t
+                    n = n + 1
+                    if n >= 20 then
+                        batches[#batches + 1] = cur
+                        cur, n = {}, 0
+                    end
+                end
+            end
         end
     end
-    -- A change broadcast sends only the trials that differ from what this client last sent or received. Without
-    -- this every Discord mark or roster tick resent all of them (about 450 trials, 25 messages, 30 KB).
-    local sigs = {}
-    for key, t in pairs(recent) do
-        local sg = sigOf(t)
-        if not windowSecs and not everything and sentSig[key] == sg then recent[key] = nil else sigs[key] = sg end
-    end
-    for key, sg in pairs(sigs) do sentSig[key] = sg end
-    if not next(recent) then return end
-
-    -- Serializing the whole set in one go froze the game for a quarter of a second. Send it in batches of 20 trials,
-    -- one a few frames apart; the receiver merges key by key, so batches arrive the same as one big send.
-    local LibSerialize = LibStub("GuildOS-LibSerialize")
-    local batches, cur, n = {}, {}, 0
-    for key, t in pairs(recent) do
-        cur[key] = t; n = n + 1
-        if n >= 20 then batches[#batches + 1] = cur; cur, n = {}, 0 end
-    end
     if n > 0 then batches[#batches + 1] = cur end
+    if perf then
+        perf:Stop(scanLabel, perfStart)
+        for _ = 1, #batches do perf:Count(batchesLabel) end
+    end
+    if #batches == 0 then return end
+
+    -- Serialize small batches a few frames apart to avoid one long freeze.
     for i, batch in ipairs(batches) do
         C_Timer.After((i - 1) * 0.25, function()
             if not IsInGuild() then return end
-            GuildOS.CommSystem:SendMessage("TR", LibSerialize:Serialize(batch))
+            local perf = GuildOS.Perf
+            local serializeStart = perf and perf:Start()
+            local serialized = LibSerialize:Serialize(batch)
+            if perf then perf:Stop("trial sync out serialize", serializeStart, #serialized) end
+            GuildOS.CommSystem:SendMessage("TR", serialized)
         end)
     end
 end
@@ -989,21 +1089,34 @@ function TrialTracker:HandleIncoming(data)
     if not GuildOS:IsOfficer() then return end
 
     local LibSerialize = LibStub("GuildOS-LibSerialize")
+    local perf = GuildOS.Perf
+    local deserializeStart = perf and perf:Start(true)
     local ok, incomingTrials = LibSerialize:Deserialize(data)
+    if perf then perf:Stop("trial sync in deserialize", deserializeStart, #data, true) end
     if not ok or type(incomingTrials) ~= "table" then return end
 
     if not GuildOS.db.trials then GuildOS.db.trials = {} end
 
+    local mergeStart = perf and perf:Start(true)
     for incomingKey, incoming in pairs(incomingTrials) do
-        local playerKey = GuildOS:LocalMemberKey(incomingKey)   -- the sender's key, as this client's (#97)
+      local playerKey = GuildOS:LocalMemberKey(incomingKey)   -- the sender's key, as this client's (#97)
+      if not (GuildOS.WasClearedDeparted and GuildOS:WasClearedDeparted(playerKey)) then   -- cleared here, still gone
         local existing = GuildOS.db.trials[playerKey]
-        local sigIn = type(incoming) == "table" and sigOf(incoming) or nil
-        GuildOS.db.trials[playerKey] = existing and self:Merge(existing, incoming) or incoming
-        self:PruneSnapshots(GuildOS.db.trials[playerKey])
-        -- What the sender sent is not sent back; a merge that holds more than they do still goes out next time.
-        local mine = GuildOS.db.trials[playerKey]
-        if sigIn and type(mine) == "table" and sigOf(mine) == sigIn then sentSig[playerKey] = sigIn end
+        if sameSig(existing, incoming) then
+            -- Identical copy: avoid constructing signatures for both tables and skip the merge.
+            -- One signature is still retained to suppress echoing this sender's batch.
+            sentSig[playerKey] = sigOf(incoming)
+        else
+            local sigIn = type(incoming) == "table" and sigOf(incoming) or nil
+            GuildOS.db.trials[playerKey] = existing and self:Merge(existing, incoming) or incoming
+            self:PruneSnapshots(GuildOS.db.trials[playerKey])
+            -- What the sender sent is not sent back; a merge that holds more than they do still goes out next time.
+            local mine = GuildOS.db.trials[playerKey]
+            if sigIn and type(mine) == "table" and sigOf(mine) == sigIn then sentSig[playerKey] = sigIn end
+        end
+      end
     end
+    if perf then perf:Stop("trial sync in merge", mergeStart, nil, true) end
 
     -- Refresh UI if open. A sync arrives as many batches; the redraws wait half a second and happen once
     -- (each one read every trial, 500 ms on a big guild, per batch).
@@ -1069,28 +1182,53 @@ function TrialTracker:Merge(existing, incoming)
     return existing
 end
 
+-- Reused scratch set: MergeNotes is synchronous and never yields, so one module-local
+-- table can safely serve every merge without allocating a new set for each incoming trial.
+local mergeNoteSeen = {}
+local function noteSortTime(n)
+    return type(n) == "table" and tonumber(n.timestamp) or 0
+end
+
 -- Merge notes from incoming into existing, avoiding duplicates
 function TrialTracker:MergeNotes(existing, incoming)
-    if type(incoming.notes) ~= "table" or #incoming.notes == 0 then return end
+    local incomingNotes = type(incoming.notes) == "table" and incoming.notes or nil
+    if not incomingNotes or #incomingNotes == 0 then return end
     if type(existing.notes) ~= "table" then existing.notes = {} end
 
-    -- Build a set of existing note signatures (author+timestamp)
-    local seen = {}
+    wipe(mergeNoteSeen)
     for _, note in ipairs(existing.notes) do
-        if type(note) == "table" then seen[(note.author or "") .. ":" .. (note.timestamp or 0)] = true end
-    end
-
-    for _, note in ipairs(incoming.notes) do
-        local sig = type(note) == "table" and ((note.author or "") .. ":" .. (note.timestamp or 0))
-        if sig and not seen[sig] then
-            table.insert(existing.notes, note)
-            seen[sig] = true
+        if type(note) == "table" then
+            mergeNoteSeen[(note.author or "") .. ":" .. (note.timestamp or 0)] = true
         end
     end
 
-    -- Re-sort notes by timestamp (anything that is not a note sorts first, as time 0)
-    local function at(n) return type(n) == "table" and tonumber(n.timestamp) or 0 end
-    table.sort(existing.notes, function(a, b) return at(a) < at(b) end)
+    local existingNotes = existing.notes
+    for _, note in ipairs(incomingNotes) do
+        if type(note) == "table" then
+            local sig = (note.author or "") .. ":" .. (note.timestamp or 0)
+            if not mergeNoteSeen[sig] then
+                existingNotes[#existingNotes + 1] = note
+                mergeNoteSeen[sig] = true
+            end
+        end
+    end
+
+    -- Most synchronized copies already have notes in chronological order. Avoid the
+    -- O(n log n) sort in that common case; keep the original sort for equal or
+    -- out-of-order timestamps so ordering behavior is unchanged.
+    local ordered = true
+    local previous = noteSortTime(existingNotes[1])
+    for i = 2, #existingNotes do
+        local current = noteSortTime(existingNotes[i])
+        if previous >= current then
+            ordered = false
+            break
+        end
+        previous = current
+    end
+    if not ordered then
+        table.sort(existingNotes, function(a, b) return noteSortTime(a) < noteSortTime(b) end)
+    end
 end
 
 ----------------------------------------------------------------------

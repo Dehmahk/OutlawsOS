@@ -1281,6 +1281,14 @@ function Helpers:StyleSubTabBar(bar)
     bg:SetAllPoints()
     bg:SetVertexColor(C.panel.r, C.panel.g, C.panel.b, 1)
     bar.bg = bg
+    -- The Outlaw look: the strip sits in the same dark tray as the main tabs, with a brass rule under it.
+    if GuildOS.Art and GuildOS.Art.Active and GuildOS.Art.Active() then
+        bg:SetVertexColor(0.016, 0.040, 0.075, 0.92)
+        local rule = bar:CreateTexture(nil, "BORDER")
+        rule:SetTexture(WHITE); rule:SetVertexColor(0.78, 0.60, 0.33, 0.6); rule:SetHeight(1)
+        rule:SetPoint("BOTTOMLEFT"); rule:SetPoint("BOTTOMRIGHT")
+        bar.artRule = rule
+    end
     return bar
 end
 

@@ -3674,7 +3674,7 @@ function GuildOS:CreateGuildHub(parent, _mainFrame)
     -- A tab is as wide as its label: five at a fixed 120px ran off a narrow window (issue #108).
     for _, t in ipairs(HUB_SUBTABS) do
         local btn = UI:CreateTab(bar, t.label, TAB_MIN_W, true, HUB_ICON[t.key] and GuildOS.Art and GuildOS.Art.Active() and (GuildOS.Art.Tex(HUB_ICON[t.key])) or nil)
-        btn.iconPad = btn.artIcon and 20 or 0
+        btn.iconPad = btn.artIcon and 23 or 0
         btn:SetWidth(math.max(TAB_MIN_W, math.ceil(btn.label:GetStringWidth()) + TAB_PAD + btn.iconPad))
         btn:SetScript("OnClick", function() selectSub(t.key) end)
         subTabBtns[t.key] = btn

@@ -419,7 +419,14 @@ end
 local MATRIARCH_LINE = "The Matriarch has arrived."
 -- TESTING switch: true keeps the Guild Master's login from being sent to the guild, so nobody sees the banner while
 -- the addon is being tested. Her own client still shows it. Ship false (the login goes out to the guild).
-EKO.QUIET_MATRIARCH = false   -- on again at the Guild Master's request (Dec 11): her login announcement, banner and fanfare
+EKO.QUIET_MATRIARCH = false   -- back on at the Guild Master's request (Dec 12; it was off Dec 11). /eko matriarch off holds it back on her client
+EKO.MATRIARCH_COOLDOWN = 3600 -- seconds: nobody is sent, or shown, her login again within this long (a disconnect must not spam the guild)
+-- Is her login announcement held back? /eko matriarch (saved on this client) wins over the switch above.
+function EKO:MatriarchQuiet()
+    local db = self:DB()
+    if db and db.matriarchPing ~= nil then return not db.matriarchPing end
+    return self.QUIET_MATRIARCH and true or false
+end
 -- The Guild Master's client picks one of these at random and sends it with the news, so everybody sees the same line.
 EKO.MATRIARCH_LINES = {
     "The Matriarch has arrived.",
@@ -504,11 +511,18 @@ bannerEv:SetScript("OnEvent", function(_, _, isLogin)
                 local pool = EKO.MATRIARCH_LINES
                 line = pool[math.random(#pool)]
             end
-            if isMatriarch and GuildOS.SyncService and not EKO.QUIET_MATRIARCH then
+            local quiet = isMatriarch and EKO:MatriarchQuiet()
+            -- Sent at most once an hour, so a disconnect and relog does not announce her twice.
+            if isMatriarch and db and not quiet then
+                local t = GetServerTime()
+                if db.matriarchSentAt and t - db.matriarchSentAt < EKO.MATRIARCH_COOLDOWN then quiet = true
+                else db.matriarchSentAt = t end
+            end
+            if isMatriarch and GuildOS.SyncService and not quiet then
                 GuildOS.SyncService:Publish("matriarch", "arrived", { by = UnitName("player"), line = line }, { priority = "NORMAL" })
             end
             if not EKO.themeOn or (db and db.noBanner) or inDungeonOrRaid() then return end
-            if isMatriarch and EKO.QUIET_MATRIARCH then return end   -- her own banner and fanfare too
+            if isMatriarch and quiet then return end   -- her own banner and fanfare too
             EKO:ShowBanner(isMatriarch and line or nil)
             if isMatriarch then EKO:Entrance(false) end
         end)
@@ -536,6 +550,10 @@ if GuildOS.SyncService then
             local gname = GetGuildInfo("player")
             if gname ~= "Eastern Kingdoms Outlaws" then return end
             if not isMatriarchOnRoster(sender) then return end
+            -- Once an hour at most: a second login inside the hour (a disconnect) shows nothing.
+            local t = GetServerTime()
+            if db and db.matriarchSeenAt and t - db.matriarchSeenAt < EKO.MATRIARCH_COOLDOWN then return end
+            if db then db.matriarchSeenAt = t end
             -- The line comes from the Guild Master's client; a client from before the lines sends none.
             local d = type(env) == "table" and env.data
             local line = type(d) == "table" and type(d.line) == "string" and d.line ~= "" and d.line:sub(1, 90) or MATRIARCH_LINE
@@ -1583,8 +1601,14 @@ local function trialOf(name)
     return trialByShort[((name:match("^([^%-]+)") or name)):lower()]
 end
 
--- When this member joined (server time), from the trial record or the join log.
-local function ownJoinedAt(name)
+-- The join dates officers shared (RosterLog "joindates"), by the lowercased short name.
+local function sharedJoin(name)
+    local sj = GuildOS.db and GuildOS.db.sharedJoins
+    return sj and type(name) == "string" and tonumber(sj[(name:match("^([^%-]+)") or name):lower()]) or nil
+end
+
+-- When this member joined (server time), from the trial record or the join log, as this client holds them.
+local function ownJoinedAtLocal(name)
     local best
     local t = trialOf(name)
     if t and t.startDate then best = t.startDate end
@@ -1599,12 +1623,22 @@ local function ownJoinedAt(name)
     return best
 end
 
+-- Local records, then the dates officers shared: the earliest of them.
+local function ownJoinedAt(name)
+    local best = ownJoinedAtLocal(name)
+    local sh = sharedJoin(name)
+    if sh and (not best or sh < best) then best = sh end
+    return best
+end
+
 EKO.OwnJoinedAt = ownJoinedAt   -- this character alone, no alts
+EKO.OwnJoinedAtLocal = ownJoinedAtLocal   -- what an officer shares: never what was itself shared
 
 -- When this character joined, counting the whole alt family: the earliest join among the main and every
 -- alt linked to it. Switching a main and an alt therefore leaves both with the older date, so tracking
 -- (the member card, the roster, days-in-guild for a promotion) follows the person, not the character.
 local joinKeep, joinKeepAt = {}, 0
+function EKO:ForgetJoined() joinKeep, joinKeepAt = {}, 0 end
 function EKO:JoinedAt(name)
     if type(name) ~= "string" then return nil end
     local nowT = GetTime and GetTime() or 0
@@ -3677,6 +3711,8 @@ local BOUNTY_LEVELS = {
     [nameKey("Razorfen Kraul")] = "29-38", [nameKey("Scarlet Monastery")] = "34-45",
     [nameKey("Drowned City")] = "35-40", [nameKey("Uldaman")] = "35-45",
     [nameKey("Krol'dok Stronghold")] = "40-45",
+    [nameKey("Maraudon")] = "46-55", [nameKey("Maraudon Any Wing")] = "46-55",
+    [nameKey("Blackmaw Hold")] = "55-60",
     [nameKey("Zul'Farrak")] = "44-54", [nameKey("Sunken Temple")] = "50-60",
 }
 
@@ -3688,6 +3724,11 @@ local BOUNTY_BOSS = {
     [nameKey("Deadmines")] = "VanCleef", [nameKey("Shadowfang Keep")] = "Arugal",
     [nameKey("Blackfathom Deeps")] = "Aku'mai", [nameKey("Excavation Site")] = "Relic Guardian",
     [nameKey("The Stockade")] = "Bazil Thredd", [nameKey("Dalaran")] = "Shade of the Archmage",
+    [nameKey("City of Dalaran")] = "Shade of the Archmage",
+    [nameKey("Gnomeregan")] = "Mekgineer Thermaplugg",
+    [nameKey("Razorfen Downs")] = "Amnennar the Coldbringer",
+    [nameKey("Blackmaw Hold")] = "Varrox Bleakhoof",
+    [nameKey("Maraudon Any Wing")] = "Complete any one wing",
     [nameKey("Razorfen Kraul")] = "Charlga Razorflank", [nameKey("Scarlet Monastery")] = "All 4 wings: Thalnos, Doan, Herod and Whitemane",
     [nameKey("Drowned City")] = "Min'loth", [nameKey("Uldaman")] = "Archaedas",
     [nameKey("Krol'dok Stronghold")] = "Overlord Mugg", [nameKey("Zul'Farrak")] = "Chief Ukorz Sandscalp",
@@ -4351,7 +4392,12 @@ local function typingIn(panel)
     end
     return false
 end
-local function refreshAll()
+local refreshAll
+-- From the guild's traffic: officers re-send every shared record at login and in answer to each member's ask, so
+-- dozens can arrive in a few seconds. One repaint covers a burst (at most every 3 seconds) instead of one per
+-- record, each of which rebuilt the Now tab and every open desk (1.53.00: the biggest source of garbage).
+local function refreshSoon() GuildOS:Coalesce("eko shared refresh", 3, function() refreshAll() end) end
+refreshAll = function()
     for _, fn in pairs(refreshers) do GuildOS:SafeCall(fn) end
     -- The Bounty Board on the Desk and the home page read the same shared data: repaint them too.
     if EKO.journalRefresh then GuildOS:SafeCall(EKO.journalRefresh) end
@@ -4472,6 +4518,8 @@ if GuildOS.SyncService then
         local d = env and env.data
         if type(d) ~= "table" or type(d.kind) ~= "string" or type(d.rev) ~= "number" then return end
         if not GuildOS:IsOfficerByName(sender) then return end
+        EKO._heardMisc = EKO._heardMisc or {}
+        EKO._heardMisc[d.kind] = { rev = d.rev, at = now() }   -- another officer has just sent this record
         if OFFICER_ONLY[d.kind] and not GuildOS:IsOfficer() then return end
         local db = EKO:DB()
         if not db then return end
@@ -4481,13 +4529,15 @@ if GuildOS.SyncService then
         -- a record that merges also takes a copy of the very same revision: two officers can save in the same second
         if cur and (cur.rev or 0) > d.rev then return end
         if cur and (cur.rev or 0) == d.rev and not merge then return end
+        -- the very same record again (an officer re-sending what everyone has): nothing to merge or repaint
+        if cur and (cur.rev or 0) == d.rev and cur.by == (d.by or sender) then return end
         local data = d.data
         if merge and cur and type(cur.data) == "table" and type(data) == "table" then
             local ok, m = pcall(merge, cur.data, data, d.by or sender)
             if ok and type(m) == "table" then data = m end
         end
         db.shared[d.kind] = { rev = d.rev, by = d.by or sender, data = data }
-        refreshAll()
+        refreshSoon()
     end)
 end
 
@@ -7036,7 +7086,8 @@ function EKO:BuildWantedSub(panel)
                 orn:SetPoint("TOP", lv, "BOTTOM", 0, -V(6))
                 -- What counts as the clear, and who could come along right now. The reward is said once, in the week strip.
                 local boss = EKO:BountyBoss(bnt.name)
-                local b1 = T(card, "Final boss:", Z(16), "serif", INK, "CENTER"); b1:SetPoint("TOP", orn, "BOTTOM", 0, -V(6))
+                local anyWing = nameKey(bnt.name) == nameKey("Maraudon Any Wing")
+                local b1 = T(card, anyWing and "Clear requirement:" or "Final boss:", Z(16), "serif", INK, "CENTER"); b1:SetPoint("TOP", orn, "BOTTOM", 0, -V(6))
                 local b2 = T(card, boss or "the last boss", Z(18), "serifBold", INK, "CENTER"); b2:SetPoint("TOP", b1, "BOTTOM", 0, -V(1))
                 b2:SetWidth(pw - S(20)); b2:SetWordWrap(true)
                 local inR = EKO:OnlineInRange(bnt.name)
@@ -9355,6 +9406,8 @@ end
 -- Where each role takes applications. A role with no link is closed: its Apply button is greyed out.
 EKO.APPLY_URL = {
     ["Event Organizer"] = "https://discord.com/channels/321704035709353985/1570607498585571338/1578892595545903166",
+    ["Raid Leader"] = "https://docs.google.com/forms/d/e/1FAIpQLScTF6eu-e-SIvD-_pEkROSQV_NpoUIvF2surtUo3J8V8uN2nw/viewform",
+    ["Officer"] = "https://docs.google.com/forms/d/e/1FAIpQLScC1HaSXbnOcSgD9KztVoUSTPpP-rSw5ovtssYQOwMdE0NeJw/viewform",
 }
 
 -- The Apply pop-up in the Outlaw look (the Apply mockup): the navy frame, emblem and close of the other Outlaw boxes,
@@ -9508,8 +9561,8 @@ end
 
 EKO.LEADERSHIP_ROLES = {
     { role = "Guild Master",    title = "Guild Master",     icon = "rank_gm",    text = "Keeps the Ledger and the Gilded Feather." },
-    { role = "Officer",         title = "Officers",         icon = "rank_officer",   text = "Run the guild and make decisions." },
-    { role = "Raid Leader",     title = "Raid Leaders",     icon = "rank_raidmarshal",   text = "Lead our raids and progression." },
+    { role = "Officer",         title = "Officers",         icon = "rank_officer",   text = "Run the guild and make decisions.", apply = true },
+    { role = "Raid Leader",     title = "Raid Leaders",     icon = "rank_raidmarshal",   text = "Lead our raids and progression.", apply = true },
     { role = "Recruiter",       title = "Recruiters",       icon = "rank_recruiter",     text = "Find new Outlaws for the guild.", apply = true },
     { role = "Event Organizer", title = "Event Organizers", icon = "rank_eventorganizer", text = "Plan and run guild events.", apply = true },
     { role = "Mentor",          title = "Mentors",          icon = "rank_mentor",    text = "Help new members learn and grow.", apply = true, none = "No Mentors have been assigned." },
@@ -9635,11 +9688,17 @@ function EKO:BuildLeadershipSub(panel)
                 about:SetPoint("TOPRIGHT", -16, def.apply and -42 or -16)
                 if def.apply then
                     local url = EKO.APPLY_URL[def.role]
-                    local b = btn(card, url and "Apply" or "Applications closed", url and 90 or 140, function()
-                        EKO:ShowApplyPopup(def.role, url)
+                    local inGame = def.role == "Mentor" and GuildOS.Mentorship ~= nil
+                    local open = url or inGame
+                    local b = btn(card, open and "Apply" or "Applications closed", open and 90 or 140, function()
+                        if inGame then
+                            if GuildOS.UI and GuildOS.UI.OpenWindow then GuildOS.UI:OpenWindow("mentorship") end
+                        else
+                            EKO:ShowApplyPopup(def.role, url)
+                        end
                     end)
                     b:SetPoint("TOPRIGHT", -16, -16)
-                    if not url then b:Disable(); b:SetAlpha(0.5) end
+                    if not open then b:Disable(); b:SetAlpha(0.5) end
                 end
                 local line = card:CreateTexture(nil, "ARTWORK")
                 line:SetColorTexture(0.72, 0.55, 0.25, 0.35)
@@ -9680,7 +9739,10 @@ function EKO:BuildLeadershipSub(panel)
         local jt = txt(jc, "JOIN THE TEAM", 20, 14, nil, 20, { r = 0.96, g = 0.88, b = 0.7 })
         face(jt, 20)
         txt(jc, "Want to help run the guild? These roles take applications. Press What this role does on a card to see what each one involves.", 20, 42, width - 60, 12, C.textSoft)
-        local jw = math.floor((width - 16 - 40 - gap * 2) / 3)
+        local nApply = 0
+        for _, d in ipairs(EKO.LEADERSHIP_ROLES) do if d.apply then nApply = nApply + 1 end end
+        nApply = math.max(1, nApply)
+        local jw = math.floor((width - 16 - 40 - gap * (nApply - 1)) / nApply)
         local n = 0
         for _, def in ipairs(EKO.LEADERSHIP_ROLES) do
             if def.apply then
@@ -11281,10 +11343,38 @@ EKO.extraSlash = function(cmd, rest)
         end
         return true
     end
+    if cmd == "px" then
+        if GuildOS.Aux then GuildOS.Aux:Px(strtrim(rest or "")) end
+        return true
+    end
+    if cmd == "ksnew" then
+        -- /eko ksnew [keepsake id, or a rarity]: preview the keepsake unlock pop-up
+        local arg = strtrim(rest or ""):lower()
+        local K, KU = GuildOS.Keepsakes, GuildOS.KeepsakeUnlock
+        if not (K and KU) then return true end
+        local pick
+        if K.BY_ID[arg] then pick = arg
+        else
+            for _, c in ipairs(K.CATALOG) do if c.rarity == arg then pick = c.id; break end end
+        end
+        KU:Show(pick or "ticket")
+        return true
+    end
     if cmd == "afkscreen" then
         local arg = strtrim(rest or ""):lower()
         if arg == "test" or arg == "test night" then
             if GuildOS.AFKScreen then GuildOS.AFKScreen:Show(true, { night = arg == "test night" }) end
+            return true
+        end
+        local wmin = arg:match("^test winter%s*(%d*)$")
+        if wmin then
+            -- /eko afkscreen test winter [minutes]: the winter look with the snow already piled as if you had been away that long
+            if GuildOS.AFKScreen then GuildOS.AFKScreen:Show(true, { winter = true, awayMin = tonumber(wmin) or 0 }) end
+            return true
+        end
+        local xw = arg:match("^test%s+(%w+)$")
+        if xw then
+            if GuildOS.AFKScreen then GuildOS.AFKScreen:Show(true, { winter = true, x = xw }) end
             return true
         end
         if arg == "dim" then
@@ -11326,6 +11416,14 @@ EKO.extraSlash = function(cmd, rest)
         if (rest or ""):lower():match("test") then EKO:ShowBanner() return true end
         db.noBanner = not db.noBanner
         GuildOS:Print("EKO: login banner " .. (db.noBanner and "off" or "on") .. ". /eko banner test shows it now.")
+        return true
+    end
+    if cmd == "matriarch" then
+        local db = EKO:DB()
+        local a = (rest or ""):lower():match("%S+")
+        if a == "on" then db.matriarchPing = true elseif a == "off" then db.matriarchPing = false
+        else db.matriarchPing = EKO:MatriarchQuiet() end
+        GuildOS:Print("EKO: Matriarch login announcement " .. (EKO:MatriarchQuiet() and "OFF" or "ON") .. " on this client. /eko matriarch on or off. It goes out at most once an hour.")
         return true
     end
     if cmd == "who" then
@@ -11720,12 +11818,48 @@ function EKO:PadMode()
     return nil
 end
 
+-- Release notes are kept once per version in db.patchNotes[v], not on every member's check-in: 544 copies of
+-- the same 1,500 characters were 640 KB of the saved file. Only the newest few versions are kept.
+EKO.NOTES_KEEP = 6
+local function keepNotes(db, v, notes)
+    if type(v) ~= "string" or type(notes) ~= "string" or notes == "" then return end
+    db.patchNotes = db.patchNotes or {}
+    local cur = db.patchNotes[v]
+    if cur and cur.t == notes then cur.at = now() return end
+    db.patchNotes[v] = { t = notes:sub(1, EKO.NOTES_MAX), at = now() }
+    local list = {}
+    for ver, r in pairs(db.patchNotes) do list[#list + 1] = { ver, r.at or 0 } end
+    if #list > EKO.NOTES_KEEP then
+        table.sort(list, function(a, b) return a[2] > b[2] end)
+        for i = EKO.NOTES_KEEP + 1, #list do db.patchNotes[list[i][1]] = nil end
+    end
+end
+-- The notes a version came with: from the shared store, or an old check-in that still carries its own.
+function EKO:NotesFor(v, rec)
+    local db = self:DB()
+    local r = db and db.patchNotes and db.patchNotes[v]
+    return (r and r.t) or (rec and rec.n) or nil
+end
+-- Once per session: moves notes still stored on each check-in into the shared store.
+function EKO:CompactPatchNotes()
+    local db = self:DB()
+    if not db or self._notesCompacted then return end
+    self._notesCompacted = true
+    for _, rec in pairs(db.patchUsers or {}) do
+        if type(rec) == "table" and rec.n then
+            if not (db.patchNotes and db.patchNotes[rec.v]) then keepNotes(db, rec.v, rec.n) end
+            rec.n = nil
+        end
+    end
+end
+
 local function rememberPatch(name, v, notes, pad)
     local db = EKO:DB()
     if not db or not name then return end
     db.patchUsers = db.patchUsers or {}
+    EKO:CompactPatchNotes()
     local rec = { v = v or "?", at = now() }
-    if type(notes) == "string" and notes ~= "" then rec.n = notes:sub(1, EKO.NOTES_MAX) end
+    if type(notes) == "string" and notes ~= "" then keepNotes(db, rec.v, notes) end
     if pad == "cp" or pad == "pad" then rec.pad = pad end
     db.patchUsers[short(name)] = rec
     -- who has been seen on a controller, kept apart so a check-in relayed without it never clears it
@@ -11741,6 +11875,7 @@ function EKO:SayHello(act)
     -- /eko quiet: testing a new build, so this client does not tell the guild its version (no update pop-ups for them).
     local db = self:DB()
     if db and db.quietHello then return end
+    if GuildOS.QUIET_CHECKIN then return end
     if GuildOS.TEST_BUILD then return end   -- a build being tested (Core/Config.lua): the guild hears nothing
     if GuildOS.SyncService then
         GuildOS.SyncService:Publish("ekowho", act or "hello", { v = self.PATCH_VERSION, n = self.RELEASE_NOTES_TEXT, pad = pad }, { priority = "BULK" })
@@ -11778,7 +11913,7 @@ function EKO:ShareList()
     table.sort(items)
     -- 1.51.47: a test build (or /eko quiet) does not hand on the versions it has heard, so nobody's client can read a
     -- newer version out of this one and show "Your OutlawOS version might be outdated".
-    if GuildOS.TEST_BUILD or (db and db.quietHello) then return end
+    if GuildOS.QUIET_CHECKIN or GuildOS.TEST_BUILD or (db and db.quietHello) then return end
     local i = 1
     while i <= #items and i <= 300 do
         local chunk = {}
@@ -11821,6 +11956,7 @@ if GuildOS.SyncService then
     GuildOS.SyncService:On("ekolist", function(env, sender)
         local d = env and env.data
         if type(d) ~= "table" or type(d.u) ~= "string" then return end
+        EKO._heardListAt = now()   -- someone has just handed the list on: answering a request can be left to them
         local db = EKO:DB()
         if not db then return end
         db.patchUsers = db.patchUsers or {}
@@ -11832,7 +11968,7 @@ if GuildOS.SyncService then
                 local at = now() - hrs * 3600
                 local rec = db.patchUsers[short(name)]
                 if at >= recent and (not rec or (rec.at or 0) < at) then
-                    db.patchUsers[short(name)] = { v = (ver ~= "" and ver) or (rec and rec.v) or "?", at = at, n = rec and rec.n }
+                    db.patchUsers[short(name)] = { v = (ver ~= "" and ver) or (rec and rec.v) or "?", at = at, pad = rec and rec.pad }
                 end
             end
         end
@@ -12134,13 +12270,20 @@ function EKO:AnswerRequest()
     C_Timer.After(5 + math.random() * 15, function()
         GuildOS:SafeCall(function()
             EKO:SayHello("hello")
-            EKO:ShareList()
+            -- Every client used to answer each login with its whole list, about a hundred copies of the same
+            -- thing. The answers wait a random 5 to 20 seconds, so the first to go covers it and the rest,
+            -- having heard it, stay quiet.
+            if not (EKO._heardListAt and now() - EKO._heardListAt < 90) then EKO:ShareList() end
             if not GuildOS.SyncService then return end
             local db = EKO:DB()
             if GuildOS:IsOfficer() then
                 if GuildOS.WebExtras and GuildOS.WebExtras.PublishCfg then GuildOS.WebExtras.PublishCfg() end   -- what goes on the site
                 for kind, rec in pairs(db and db.shared or {}) do
-                    GuildOS.SyncService:Publish("ekomisc", "set", { kind = kind, rev = rec.rev, by = rec.by, data = rec.data }, { priority = "BULK" })
+                    -- skipped when another officer sent the same or a newer copy in the last 90 seconds
+                    local h = EKO._heardMisc and EKO._heardMisc[kind]
+                    if not (h and now() - h.at < 90 and (tonumber(rec.rev) or 0) <= h.rev) then
+                        GuildOS.SyncService:Publish("ekomisc", "set", { kind = kind, rev = rec.rev, by = rec.by, data = rec.data }, { priority = "BULK" })
+                    end
                 end
                 local b = EKO:Bounties()
                 if b then sendBounty(b) end
@@ -12188,7 +12331,7 @@ function EKO:PatchUsers()
     local out = {}
     for name, rec in pairs(db and db.patchUsers or {}) do
         local m = roster[name]
-        out[#out + 1] = { name = name, v = rec.v, at = rec.at, n = rec.n, online = m and m.online, rank = m and m.rank, m = m }
+        out[#out + 1] = { name = name, v = rec.v, at = rec.at, n = self:NotesFor(rec.v, rec), online = m and m.online, rank = m and m.rank, m = m }
     end
     table.sort(out, function(a, b)
         if (a.online and 1 or 0) ~= (b.online and 1 or 0) then return a.online end
@@ -12213,21 +12356,23 @@ local function parseVersion(v)
     if not a then return nil end
     return tonumber(a) * 1000000 + tonumber(b) * 1000 + tonumber(c)
 end
+EKO.ParseVersion = parseVersion
 
 -- The newest OutlawOS version a guildmate has checked in with, when it is newer than this one: that
 -- version and its notes. nil when this one is current or no newer check-in is on record.
 function EKO:NewerRelease()
     local mine = parseVersion(self.PATCH_VERSION)
     if not mine then return nil end
-    local best
-    for _, rec in ipairs(self:PatchUsers()) do
-        local theirs = parseVersion(rec.v)
-        if theirs and theirs > mine and (not best or theirs > best.num) then
-            best = { num = theirs, v = rec.v, n = rec.n }
-        end
+    -- Read straight from the check-ins: this runs on every check-in heard, and building the sorted,
+    -- roster-joined PatchUsers list each time (500+ small tables) was most of a check-in's garbage.
+    local db = self:DB()
+    local bestNum, bestV, bestRec
+    for _, rec in pairs(db and db.patchUsers or {}) do
+        local theirs = type(rec) == "table" and parseVersion(rec.v)
+        if theirs and theirs > mine and (not bestNum or theirs > bestNum) then bestNum, bestV, bestRec = theirs, rec.v, rec end
     end
-    if not best then return nil end
-    return best.v, best.n or ""
+    if not bestNum then return nil end
+    return bestV, self:NotesFor(bestV, bestRec) or ""
 end
 
 -- The popup for a newer OutlawOS: one answer, Okay. Shown from CheckOutdated.
@@ -12262,8 +12407,9 @@ function EKO:CheckOutdated()
     outdatedShownFor = v
     if db then db.outdatedShownFor = v end
     local who
-    for _, rec in ipairs(self:PatchUsers()) do
-        if rec.v == v then who = rec.name; break end
+    local edb = self:DB()
+    for name, rec in pairs(edb and edb.patchUsers or {}) do
+        if type(rec) == "table" and rec.v == v then who = name; break end
     end
     GuildOS:ShowDialog("EKO_OUTDATED", who or "A guildmate", v)
 end

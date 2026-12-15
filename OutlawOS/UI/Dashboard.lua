@@ -252,6 +252,11 @@ function GuildOS:CreateDashboardPanel(panel)
     local cSetup = GuildOS.Activation and makeCard(L["SET UP GUILD OS FOR YOUR GUILD"]) or nil
     if cSetup then cSetup:Hide() end   -- frames are born shown: only Layout decides it is due
     local grid = { cUpdate, cNext, cReady, cPulse, cEvents, cRecruit, cLoot, cChat }
+    -- the festival dress (UI/NowFestive.lua): garland and bows on every card, a wreath round the update's crest
+    if GuildOS.NowFestive then
+        for _, c in ipairs({ cNext, cReady, cPulse, cEvents, cRecruit, cLoot, cChat }) do GuildOS.NowFestive:Register(c, "card") end
+        GuildOS.NowFestive:Register(cUpdate, "update")
+    end
     -- A full-width banner above the grid: the cores, where the player stands, one button to the sign-up window.
     local cSign = makeCard("SIGN UP FOR RAIDS", nil, nil, nil, "icon_raid")
     cSign:Hide() -- The sign-up action is presented inside Raids Open; no full-width banner in the approved layout.
@@ -361,8 +366,10 @@ function GuildOS:CreateDashboardPanel(panel)
     -- Online guild members who have not answered this event (what a reminder reaches).
     local function unansweredOnline(e)
         local n = 0
-        for i = 1, GetNumGuildMembers() or 0 do
-            local name, _, _, _, _, _, _, _, isOnline = GetGuildRosterInfo(i)
+        local snap = GuildOS:RosterSnapshot()
+        for i = 1, snap.n do
+            local row = snap.rows[i]
+            local name, isOnline = row.name, row.online
             if isOnline and name then
                 local key = GuildOS:GetPlayerKey(shortName(name), GetRealmName())
                 if not (e.rsvps and e.rsvps[key]) then n = n + 1 end
@@ -1418,8 +1425,9 @@ function GuildOS:CreateDashboardPanel(panel)
         end
         -- EKO patch: a leveling guild's pulse. GuildOS users instead of item level, the level spread under it.
         local gosUsers, band = 0, { 0, 0, 0, 0 }
-        for i = 1, GetNumGuildMembers() or 0 do
-            local n, _, _, lv = GetGuildRosterInfo(i)
+        local snap = GuildOS:RosterSnapshot()
+        for i = 1, snap.n do
+            local n, lv = snap.rows[i].name, snap.rows[i].level
             local s = n and (n:match("^([^-]+)") or n)
             local rec = s and GuildOS.EKO and GuildOS.EKO:MemberRecord(s, n)
             if rec and rec.addonVersion then gosUsers = gosUsers + 1 end
@@ -1542,8 +1550,9 @@ function GuildOS:CreateDashboardPanel(panel)
         end
         -- Keep the existing guild counts and level buckets; only their presentation changes.
         local gosUsers, band = 0, { 0, 0, 0, 0 }
-        for i = 1, GetNumGuildMembers() or 0 do
-            local n, _, _, lv = GetGuildRosterInfo(i)
+        local snap = GuildOS:RosterSnapshot()
+        for i = 1, snap.n do
+            local n, lv = snap.rows[i].name, snap.rows[i].level
             local short = n and (n:match("^([^-]+)") or n)
             local rec = short and GuildOS.EKO and GuildOS.EKO:MemberRecord(short, n)
             if rec and rec.addonVersion then gosUsers = gosUsers + 1 end
@@ -2181,6 +2190,7 @@ function GuildOS:CreateDashboardPanel(panel)
             tagFrame:SetPoint("TOPLEFT", tag, "TOPLEFT", -2, 2)
             tagFrame:SetPoint("BOTTOMRIGHT", tag, "BOTTOMRIGHT", 2, -2)
             tagFrame:EnableMouse(true)
+            tagFrame:SetScript("OnMouseUp", function() if GuildOS.Aux then GuildOS.Aux:Vx() end end)
             tagFrame:SetScript("OnEnter", function(self)
                 if not GameTooltip then return end
                 GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -2637,7 +2647,14 @@ function GuildOS:CreateDashboardPanel(panel)
     -- Refresh whenever the tab becomes visible.
     panel:HookScript("OnShow", function() GuildOS:SafeCall(f.Refresh) end)
     -- Shared data that arrives while the page is open (the Bounty Board) repaints it.
-    GuildOS.DashboardRefresh = function() if panel:IsVisible() then f.Refresh() end end
+    -- (asked for by every shared record, chat line and sync that lands: one repaint every 2 seconds at most)
+    GuildOS.DashboardRefresh = function()
+        if not panel:IsVisible() then return end
+        GuildOS:Coalesce("dashboard refresh", 2, function()
+            if not panel:IsVisible() then return end
+            local t = GuildOS.Perf:Start(); f.Refresh(); GuildOS.Perf:Stop("now tab cards", t)
+        end)
+    end
 
     -- ...and when Agora resizes the grid, because the fills size their text to the cards. A fill
     -- runs a readiness scan, far too heavy for the once-per-frame rate a grip drag produces, so

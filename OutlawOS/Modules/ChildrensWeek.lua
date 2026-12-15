@@ -1,12 +1,12 @@
 ----------------------------------------------------------------------
 -- OutlawOS - Outlaws' Children's Week (May 3 to May 10, 2027), on FestKit (Modules/FestKit.lua)
 --
---   Wish List         eight wishes, one a day: take your orphan to the spot (an officer records it with /cw spot N).
+--   Wish List         eight wishes, one a day: take your orphan to the spot (an officer records it with /cweek spot N).
 --   Toy Drive         give up to 5 toys to guildmates (one each). Every toy fills the Guild Toy Chest (50, 100, 150).
 --   Mentor a Recruit  log a run with a Recruit (up to 3, a different Recruit each time).
 --   Storytime         "The Little Outlaw", one chapter a day, and the guild steers it: each chapter ends with a
 --                     choice, the guild votes, and the next chapter follows the winner. Each chapter also drops one
---                     of Pip's lost pages somewhere in the world (an officer records them with /cw page N).
+--                     of Pip's lost pages somewhere in the world (an officer records them with /cweek page N).
 --                     The Story Contest: Outlaws write a short story for the orphans (until May 7), the guild votes
 --                     (May 8 to Story Night), and the winner is read aloud at Story Night (Sun May 9, 9 PM Eastern),
 --                     with the last chapter. Officers hand out the Bedtime Storybook to everyone who comes.
@@ -18,7 +18,7 @@ local K = GuildOS.FestKit
 local CW
 
 CW = K.New({
-    id = "childrensweek", domain = "childweek", dbKey = "childweek", cmd = "cw", cmd2 = "childrensweek",
+    id = "childrensweek", domain = "childweek", dbKey = "childweek", cmd = "cweek", cmd2 = "childrensweek",
     label = "Outlaws' Children's Week", dates = "May 3 to May 10", YEAR = 2027,
     -- On the server's clock (Central summer time, 5 hours behind UTC).
     SHOW_FROM  = 1809320400,   -- Mon May 3 2027 00:00 server
@@ -99,7 +99,7 @@ CW.STORY = {
       b = { title = "The Little Outlaw", text = "Pip became the most famous bounty hunter in the Eastern Kingdoms, and her name went up on the board more times than anyone could count. But every time she came home, her first stop was the orphanage. One night a new orphan arrived, shy and scared and far from home. That night she found a small lantern glowing in her window, and a note in careful handwriting: \"Every lantern deserves to burn. Welcome home. Love, Pip.\" And that's how the Outlaws keep their promise, one little light at a time. The End." } },
 }
 
--- Pip's lost pages: each chapter drops one. An officer stands on each spot and records it with /cw page N.
+-- Pip's lost pages: each chapter drops one. An officer stands on each spot and records it with /cweek page N.
 CW.PAGES = {
     { where = "Stormwind City",     clue = "under Pip's old window at the Stormwind Orphanage, in the Cathedral District" },
     { where = "Elwynn Forest",      clue = "by the fireplace at the inn in Goldshire, where tavern folk swap stories" },
@@ -369,9 +369,9 @@ function CW:Hero(k)   -- the legendary: every wish, 3 toys and 3 mentor runs
 end
 function CW:loginHint()
     local d = self:Day()
-    if d and not self:Found()[d] then return "|cffffd200Outlaws' Children's Week:|r Day " .. d .. "'s wish is waiting! /cw" end
-    if d and self:ChoiceOpen(d) and not self:MyChoice(d) then return "|cffffd200Outlaws' Children's Week:|r Pip needs you! Vote on today's story choice. /cw" end
-    if self:VoteOpen() and not self:MyVote() then return "|cffffd200Outlaws' Children's Week:|r The Story Contest vote is open! /cw" end
+    if d and not self:Found()[d] then return "|cffffd200Outlaws' Children's Week:|r Day " .. d .. "'s wish is waiting! /cweek" end
+    if d and self:ChoiceOpen(d) and not self:MyChoice(d) then return "|cffffd200Outlaws' Children's Week:|r Pip needs you! Vote on today's story choice. /cweek" end
+    if self:VoteOpen() and not self:MyVote() then return "|cffffd200Outlaws' Children's Week:|r The Story Contest vote is open! /cweek" end
 end
 CW.previewOrder = { "start", "mid", "vote", "night", "last", "closed" }
 CW.previews = { start = CW.SHOW_FROM + 3600 * 14, mid = CW.SHOW_FROM + 86400 * 3 + 3600 * 15,

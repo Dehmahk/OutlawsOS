@@ -16,7 +16,9 @@ function RosterLog:Initialize()
     GuildOS.db.rosterLog.events = GuildOS.db.rosterLog.events or {}
     if GuildOS.SyncService then
         GuildOS.SyncService:On("audit", function(env) RosterLog:OnSync(env) end)
+        GuildOS.SyncService:On("joindates", function(env, sender) RosterLog:OnJoinDates(env, sender) end)
     end
+    self:_StartJoinShare()
     self:_MigrateManagementLog()
     self:_SetupDetection()
     self:Prune()
@@ -205,6 +207,144 @@ function RosterLog:OnSync(env)
     if env.act == "add" and env.data and env.data.evt then
         if self:_Insert(env.data.evt) then self:Refresh() end
     end
+end
+
+----------------------------------------------------------------------
+-- Join dates, shared (1.53.01). A member's client learns join events only from the last 25 an officer re-sends, so
+-- someone who installed the addon after joining read as new and missed the Seal, Medal and Year Banner (the day-30
+-- Seal never came at day 33). An officer's client shares the join dates it knows; every client keeps the earliest it
+-- hears, and EKO:JoinedAt reads them. A member whose own date is missing asks once, and an officer answers.
+----------------------------------------------------------------------
+local SHARE_EVERY = 6 * 3600      -- one officer's share covers the guild for this long
+local SHARE_CHUNK = 60            -- names per message
+local SHARE_CAP   = 3000          -- names kept
+local ASK_EVERY   = 6 * 3600
+local MIN_JOIN    = 1100000000    -- anything older is not a date
+
+local function joinKey(name)
+    if type(name) ~= "string" then return nil end
+    local s = (name:match("^([^-]+)") or name):lower()
+    if s == "" or #s > 24 then return nil end
+    return s
+end
+
+-- Fold a list of { name, joinedAt } into the store, keeping the earliest date per name. Returns how many names changed.
+function RosterLog:_MergeJoins(list, store, now)
+    if type(list) ~= "table" or type(store) ~= "table" then return 0 end
+    now = now or (GetServerTime and GetServerTime() or time())
+    local n, size = 0, 0
+    for _ in pairs(store) do size = size + 1 end
+    for i = 1, math.min(#list, 200) do
+        local e = list[i]
+        local k = type(e) == "table" and joinKey(e[1]) or nil
+        local t = type(e) == "table" and tonumber(e[2]) or nil
+        if k and t and t >= MIN_JOIN and t <= now + 3600 then
+            local old = store[k]
+            if old == nil and size < SHARE_CAP then
+                store[k] = t; n = n + 1; size = size + 1
+            elseif old and t < old then
+                store[k] = t; n = n + 1
+            end
+        end
+    end
+    return n
+end
+
+local function shareState()
+    local db = GuildOS.db
+    if not db then return nil end
+    db.joinShare = db.joinShare or {}
+    db.sharedJoins = db.sharedJoins or {}
+    return db.joinShare, db.sharedJoins
+end
+
+function RosterLog:OnJoinDates(env, sender)
+    local st, store = shareState()
+    if not st or type(env) ~= "table" or type(env.data) ~= "table" then return end
+    local now = GetServerTime and GetServerTime() or time()
+    if env.act == "set" then
+        st.heardAt = now
+        self._answered = self._answered or {}
+        for _, e in ipairs(env.data.j or {}) do
+            local k = type(e) == "table" and joinKey(e[1]) or nil
+            if k then self._answered[k] = GetTime and GetTime() or 0 end
+        end
+        if self:_MergeJoins(env.data.j, store, now) > 0 and GuildOS.EKO and GuildOS.EKO.ForgetJoined then
+            GuildOS.EKO:ForgetJoined()
+        end
+    elseif env.act == "ask" then
+        -- A member asks for their own date: answered by an officer who knows it, unless someone answers first.
+        if not GuildOS:IsOfficer() then return end
+        local k = joinKey(sender)
+        local E = GuildOS.EKO
+        if not k or not (E and E.OwnJoinedAtLocal) then return end
+        local t = E.OwnJoinedAtLocal(sender:match("^([^-]+)") or sender)
+        if not t or t < MIN_JOIN then return end
+        self._answered = self._answered or {}
+        local nowT = GetTime and GetTime() or 0
+        if self._answered[k] and nowT - self._answered[k] < 600 then return end
+        self._answered[k] = nowT
+        local short = sender:match("^([^-]+)") or sender
+        GuildOS.Compat.After(2 + math.random() * 6, function()
+            if (self._answered[k] or 0) > nowT then return end   -- someone else got there first
+            GuildOS.SyncService:Publish("joindates", "set", { j = { { short, t } } }, { priority = "BULK" })
+        end)
+    end
+end
+
+-- Officers: send every join date this client holds for the roster, a few names at a time. Skipped when an officer
+-- shared within the last six hours (heardAt counts a share heard as well as one sent).
+function RosterLog:ShareJoinDates()
+    local st = shareState()
+    if not st or not GuildOS.SyncService or not IsInGuild() or not GuildOS:IsOfficer() then return false end
+    local E = GuildOS.EKO
+    if not (E and E.OwnJoinedAtLocal) then return false end
+    local now = GetServerTime and GetServerTime() or time()
+    if now - (st.heardAt or 0) < SHARE_EVERY then return false end
+    local roster = GuildOS:WholeRoster()
+    if not roster then return false end
+    local chunks, cur = {}, {}
+    for _, full in ipairs(roster) do
+        local short = full:match("^([^-]+)") or full
+        local t = E.OwnJoinedAtLocal(short)
+        if t and t >= MIN_JOIN and t <= now then
+            cur[#cur + 1] = { short, t }
+            if #cur >= SHARE_CHUNK then chunks[#chunks + 1] = cur; cur = {} end
+        end
+    end
+    if #cur > 0 then chunks[#chunks + 1] = cur end
+    if #chunks == 0 then return false end
+    st.heardAt = now
+    for i, list in ipairs(chunks) do
+        GuildOS.Compat.After((i - 1) * 3, function()
+            GuildOS.SyncService:Publish("joindates", "set", { j = list }, { priority = "BULK" })
+        end)
+    end
+    return true
+end
+
+-- A member without their own date asks for it once every six hours.
+function RosterLog:AskJoinDate()
+    local st, store = shareState()
+    if not st or not GuildOS.SyncService or not IsInGuild() then return false end
+    local me = GuildOS.Compat and GuildOS.Compat.PlayerName and GuildOS.Compat.PlayerName()
+    local k = joinKey(me)
+    if not k or store[k] then return false end
+    local now = GetServerTime and GetServerTime() or time()
+    if now - (st.askedAt or 0) < ASK_EVERY then return false end
+    st.askedAt = now
+    GuildOS.SyncService:Publish("joindates", "ask", { n = me }, { priority = "BULK" })
+    return true
+end
+
+function RosterLog:_StartJoinShare()
+    if not (GuildOS.Compat and GuildOS.Compat.After) then return end
+    local function tick()
+        pcall(self.ShareJoinDates, self)
+        GuildOS.Compat.After(3600 + math.random() * 600, tick)
+    end
+    GuildOS.Compat.After(120 + math.random() * 120, tick)
+    GuildOS.Compat.After(60 + math.random() * 60, function() pcall(self.AskJoinDate, self) end)
 end
 
 ----------------------------------------------------------------------
@@ -502,6 +642,14 @@ function RosterLog:_RegisterTests()
         if not RosterLog:_NameMatches("Ansian Nightbreeze", "ansian nightbreeze") then return false, "case" end
         if RosterLog:_NameMatches("Ans", "Ansian Nightbreeze") then return false, "partial word" end
         if RosterLog:_NameMatches("Bob", "Ansian Nightbreeze") then return false, "other" end
+        return true
+    end)
+    S:Register("rosterlog.joinshare", function()
+        local store = {}
+        local n = RosterLog:_MergeJoins({ { "Toius", 1700000000 }, { "bad", "x" }, { "Toius-Realm", 1690000000 } }, store, 1800000000)
+        if n ~= 2 or store.toius ~= 1690000000 then return false, "merge" end
+        if RosterLog:_MergeJoins({ { "Toius", 1710000000 } }, store, 1800000000) ~= 0 then return false, "keeps earliest" end
+        if RosterLog:_MergeJoins({ { "Future", 1900000000 } }, store, 1800000000) ~= 0 then return false, "future" end
         return true
     end)
     S:Register("rosterlog.dedup", function()

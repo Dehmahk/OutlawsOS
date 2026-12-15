@@ -46,6 +46,67 @@ function F:Count() return #self:Active() end
 -- Shared: more than one running.
 function F:Shared() return self:Count() >= 2 end
 
+-- The officers' event health view (/outlawos event): each running festival's progress, and which OutlawOS
+-- versions the guild is on, since a festival fix only helps the players who have it.
+local function sizeOf(t) local n = 0; for _ in pairs(type(t) == "table" and t or {}) do n = n + 1 end; return n end
+function F:HealthLines()
+    local L = {}
+    local active = self:Active()
+    if #active == 0 then L[#L + 1] = "No festival is running right now." end
+    for _, d in ipairs(active) do
+        L[#L + 1] = "== " .. d.label .. " =="
+        local m = d.mod()
+        local ok, lines = false, nil
+        if m and m.Health then ok, lines = pcall(m.Health, m) end
+        if ok and type(lines) == "table" then
+            for _, l in ipairs(lines) do L[#L + 1] = l end
+        elseif m and m.Store then
+            -- no view of its own: how much of each kind this client holds
+            local okS, s = pcall(m.Store, m)
+            local parts = {}
+            if okS and type(s) == "table" then
+                for k, v in pairs(s) do if type(v) == "table" and k:sub(1, 1) ~= "_" then parts[#parts + 1] = k .. " " .. sizeOf(v) end end
+            end
+            table.sort(parts)
+            L[#L + 1] = #parts > 0 and ("Held here: " .. table.concat(parts, ", ")) or "Nothing held yet."
+        end
+        L[#L + 1] = ""
+    end
+    -- versions, from the check-ins of the last two weeks
+    local EKO = GuildOS.EKO
+    local db = EKO and EKO.DB and EKO:DB()
+    local parse = EKO and EKO.ParseVersion
+    if db and parse then
+        local recent = ((GetServerTime and GetServerTime()) or time()) - (EKO.PATCH_RECENT_DAYS or 14) * 86400
+        local byV, newest, newestNum, total = {}, nil, -1, 0
+        for name, rec in pairs(db.patchUsers or {}) do
+            if type(rec) == "table" and (rec.at or 0) >= recent then
+                total = total + 1
+                local v = tostring(rec.v or "?")
+                byV[v] = byV[v] or {}
+                table.insert(byV[v], name)
+                local n = parse(v)
+                if n and n > newestNum then newestNum, newest = n, v end
+            end
+        end
+        L[#L + 1] = "== OutlawOS versions (checked in within 2 weeks: " .. total .. ") =="
+        local vs = {}
+        for v in pairs(byV) do vs[#vs + 1] = v end
+        table.sort(vs, function(a, b) return (parse(a) or 0) > (parse(b) or 0) end)
+        for _, v in ipairs(vs) do L[#L + 1] = string.format("%s: %d", v, #byV[v]) end
+        if newest then
+            local behind = {}
+            for _, v in ipairs(vs) do if v ~= newest then for _, n in ipairs(byV[v]) do behind[#behind + 1] = n end end end
+            table.sort(behind)
+            if #behind > 0 then
+                L[#L + 1] = string.format("Not on %s (%d): %s", newest, #behind, table.concat(behind, ", ", 1, math.min(#behind, 60)) .. (#behind > 60 and ", ..." or ""))
+            end
+        end
+        L[#L + 1] = "Your own client: " .. tostring(GuildOS.VERSION)
+    end
+    return L
+end
+
 -- Open a festival's screen, in its own tab or under Festivals.
 function F:Open(id)
     local UI = GuildOS.UI
@@ -159,7 +220,7 @@ function F.AttachNameSuggest(box, opts)
     opts = opts or {}
     local ROWS, ROW_H = 6, 24
     local pop = CreateFrame("Frame", nil, box, "BackdropTemplate")
-    pop:SetFrameStrata("DIALOG")
+    pop:SetFrameStrata(opts.strata or "DIALOG")
     pop:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -2); pop:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -2)
     pop:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
     pop:SetBackdropColor(0.04, 0.05, 0.08, 0.97); pop:SetBackdropBorderColor(0.85, 0.66, 0.31, 0.9)
@@ -203,7 +264,7 @@ function F.AttachNameSuggest(box, opts)
         local starts, words = {}, {}
         for _, e in ipairs(names()) do
             local n = e.name:lower()
-            if n ~= mine and n ~= text then
+            if (opts.includeMe or n ~= mine) and n ~= text then
                 if n:sub(1, #text) == text then starts[#starts + 1] = e
                 elseif n:find("%s" .. text:gsub("%p", "%%%0"), 1) then words[#words + 1] = e end
             end

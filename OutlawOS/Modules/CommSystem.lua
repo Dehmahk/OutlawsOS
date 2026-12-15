@@ -9,6 +9,10 @@ local L = GuildOS.L
 local LibSerialize = LibStub("GuildOS-LibSerialize")
 local LibDeflate = LibStub("LibDeflate")
 
+-- Trial batches are small, frequent guild messages. A lower compression level avoids the
+-- expensive high-level search LibDeflate selects for short payloads; the wire format is unchanged.
+local TR_COMPRESSION = { level = 3 }
+
 -- Message types
 CommSystem.MSG_TYPES = {
     BROADCAST = "BC",    -- Full data broadcast
@@ -202,21 +206,27 @@ CommSystem.DROP_REASON_TEXT = {
 -- Send a message to guild (with chunking for large payloads)
 ----------------------------------------------------------------------
 -- `kind`, optional, names it in /outlawos perf (SyncService passes its domain); else the type does.
-function CommSystem:SendMessage(msgType, data, target, priority, kind)
+function CommSystem:SendMessage(msgType, data, target, priority, kind, now)
     local payload = msgType .. ":" .. (data or "")
 
-    -- Compress
-    local t = GuildOS.Perf:Start()
-    local compressed = LibDeflate:CompressDeflate(payload)
+    -- Keep the existing whole-send allocation measurement. For TR, add nested
+    -- time-only measurements to separate compression from addon-channel encoding.
+    local perf = GuildOS.Perf
+    local t = perf:Start()
+    local compressStart = msgType == "TR" and perf:Start(true)
+    local compressed = LibDeflate:CompressDeflate(payload, msgType == "TR" and TR_COMPRESSION or nil)
+    if compressStart then perf:Stop("trial sync out compress", compressStart, #payload, true) end
+    local encodeStart = msgType == "TR" and perf:Start(true)
     local encoded = LibDeflate:EncodeForWoWAddonChannel(compressed)
-    GuildOS.Perf:Stop("guild sync out " .. (kind or msgType), t, #encoded)
+    perf:Stop("guild sync out " .. (kind or msgType), t, #encoded)
+    if encodeStart then perf:Stop("trial sync out encode", encodeStart, #encoded, true) end
 
     local len = #encoded
     if len <= 250 then
         -- Single message, no chunking needed (prefix with "S:").
         -- Cap at 250 so "S:" + payload stays safely under the 255-byte addon-message limit.
         local msg = "S:" .. encoded
-        self:SendRaw(msg, target, priority)
+        self:SendRaw(msg, target, priority, now)
     else
         -- Multi-chunk: prefix each with "M:msgId:chunkIndex:totalChunks:"
         local msgId = string.format("%X", math.random(0, 0xFFFF))
@@ -233,12 +243,34 @@ function CommSystem:SendMessage(msgType, data, target, priority, kind)
     end
 end
 
-function CommSystem:SendRaw(msg, target, priority)
+-- The fast lane: a small, one-part message a player just made (a snowball, a valentine, a keepsake gift) goes out
+-- at once instead of waiting behind the big syncs in ChatThrottleLib's queue. It has its own budget, FAST_BURST
+-- messages with one more every FAST_REFILL seconds; past it, the message takes the ALERT queue as before, so a
+-- burst can never add to the game's throttle.
+CommSystem.FAST_BURST, CommSystem.FAST_REFILL = 4, 2.5
+function CommSystem:_FastToken()
+    local t = GetTime and GetTime() or 0
+    local b = self._fast
+    if not b then b = { tokens = self.FAST_BURST, at = t }; self._fast = b end
+    b.tokens = math.min(self.FAST_BURST, b.tokens + (t - b.at) / self.FAST_REFILL)
+    b.at = t
+    if b.tokens >= 1 then
+        b.tokens = b.tokens - 1
+        self.fastSent = (self.fastSent or 0) + 1
+        return true
+    end
+    self.fastQueued = (self.fastQueued or 0) + 1
+    return false
+end
+
+function CommSystem:SendRaw(msg, target, priority, now)
     if target then
         GuildOS:NoteWhisper(target) -- a guildmate gone since they asked answers "No player named" (issue #326)
         GuildOS.Compat.SendAddonMessage(GuildOS.PREFIX, msg, "WHISPER", target, "NORMAL")
+    elseif now and GuildOS.Compat.SendAddonMessageNow and self:_FastToken() then
+        GuildOS.Compat.SendAddonMessageNow(GuildOS.PREFIX, msg, "GUILD", nil)
     else
-        GuildOS.Compat.SendAddonMessage(GuildOS.PREFIX, msg, "GUILD", nil, priority or "BULK")
+        GuildOS.Compat.SendAddonMessage(GuildOS.PREFIX, msg, "GUILD", nil, now and "ALERT" or priority or "BULK")
     end
 end
 
@@ -255,6 +287,19 @@ CommSystem.MAX_OPEN_WHISPER  = 4           -- ... and over a whisper
 CommSystem.MAX_INFLATE       = 16 * 1024 * 1024  -- bytes a GUILD message may expand to
 CommSystem.MAX_INFLATE_WHISPER = 2 * 1024 * 1024 -- ... and a whisper
 CommSystem.openBySender      = CommSystem.openBySender or {}
+
+CommSystem.REPEAT_WINDOW, CommSystem.REPEAT_MAX = 300, 512
+function CommSystem:_SeenRecently(sender, encoded)
+    local seen = self._rxSeenRaw
+    if not seen or (self._rxSeenRawN or 0) >= self.REPEAT_MAX then seen = {}; self._rxSeenRaw = seen; self._rxSeenRawN = 0 end
+    local sum = sender .. ":" .. #encoded .. ":" .. LibDeflate:Adler32(encoded)
+    local t = GetTime and GetTime() or 0
+    local at = seen[sum]
+    if at and t - at <= self.REPEAT_WINDOW then return true end
+    if not at then self._rxSeenRawN = (self._rxSeenRawN or 0) + 1 end
+    seen[sum] = t
+    return false
+end
 
 function CommSystem:_MaxInflate(channel)
     return (channel == "GUILD") and self.MAX_INFLATE or self.MAX_INFLATE_WHISPER
@@ -345,18 +390,33 @@ function CommSystem:OnMessageReceived(msg, channel, sender)
         encoded = table.concat(parts)
         self.pendingMessages[key] = nil
         self:_ReleaseOpen(pending.slot)
+        -- The same large message from the same guildmate again within five minutes (a sync answered twice, a
+        -- broadcast repeated unchanged) is dropped here, before it is decoded, inflated and unpacked: the
+        -- first copy was already taken. Only multi-part GUILD messages: small ones (pings, requests) must
+        -- each be answered, and a whisper is an answer to this client.
+        if guild and self:_SeenRecently(sender, encoded) then
+            self.repeatsSkipped = (self.repeatsSkipped or 0) + 1   -- not a drop: the first copy was taken
+            if GuildOS.Perf and GuildOS.Perf.Count then GuildOS.Perf:Count("guild sync repeat skipped before inflate") end
+            return
+        end
     else
         -- Legacy (untagged) message — treat as single
         encoded = msg
     end
 
-    -- Decode and decompress
+    -- Decode and decompress. The outer per-message timer retains total allocation
+    -- accounting; these nested timers split the CPU time without double-counting garbage.
     -- A message that fails here is lost with its type unknown: counted (issue #312).
+    local perf = GuildOS.Perf
+    local decodeStart = perf and perf:Start(true)
     local decoded = LibDeflate:DecodeForWoWAddonChannel(encoded)
+    if perf then perf:Stop("guild sync decode", decodeStart, #encoded, true) end
     if not decoded then self:_CountPayload(sender, "dropped", "decode"); return end
 
     -- A packet that expands past the limit is not read: 255 bytes can inflate to many megabytes.
+    local decompressStart = perf and perf:Start(true)
     local decompressed = LibDeflate:DecompressDeflate(decoded, self:_MaxInflate(channel))
+    if perf then perf:Stop("guild sync decompress", decompressStart, #decoded, true) end
     if not decompressed then self:_CountPayload(sender, "dropped", "decompress"); return end
 
     -- Parse message type
@@ -396,7 +456,19 @@ function CommSystem:OnMessageReceived(msg, channel, sender)
         end
     elseif msgType == "TR" then
         if GuildOS.TrialTracker and GuildOS:IsOfficer() and channel == "GUILD" and GuildOS:IsOfficerByName(sender) then
-            GuildOS.TrialTracker:HandleIncoming(data)
+            -- 1.53.12: a batch this client already merged in the last ten minutes (an officer re-sending the same
+            -- open trials) is not unpacked and merged again: unpacking one made about 35 KB of garbage.
+            local seen, n = self._trSeen, self._trSeenN or 0
+            if not seen or n >= 256 then seen, n = {}, 0; self._trSeen = seen end
+            local now = GetTime()
+            local sum = #data .. ":" .. LibDeflate:Adler32(data)   -- its length and checksum stand for it
+            local at = seen[sum]
+            if not at or now - at > 600 then
+                if not at then n = n + 1 end
+                seen[sum] = now
+                self._trSeenN = n
+                GuildOS.TrialTracker:HandleIncoming(data)
+            end
         end
     elseif msgType == "RR" then
         -- Raider roster: everyone stores it (members view); HandleIncoming
@@ -608,18 +680,36 @@ end
 -- everything, and answers NOW as it answers ALL.
 CommSystem.ANSWER_GAP = 120
 CommSystem.NOW_GAP = 15
+CommSystem.TRIAL_FULL_GAP = 1800   -- seconds before the same officer's request brings every trial again
 
 local function answer(self)
     local st = GuildOS.State.comm
     st.answeredAt, st.answerDue = GetTime(), nil
     GuildOS.Perf:Count("guild sync request answered")
-    self:_Answer()
+    local officerAsked, trialFull = st.officerAsked, st.trialFull
+    st.officerAsked, st.trialFull = nil, nil
+    self:_Answer(officerAsked, trialFull)
 end
 
 function CommSystem:HandleRequest(_sender, data)
     local st = GuildOS.State.comm
-    GuildOS.Perf:Count("guild sync request")
+    -- Trials and raid attendance are kept by officers only, so they go out only when an officer asked.
+    -- Every member's login used to bring both from every officer, and the whole guild unpacked them
+    -- only to drop them: the largest share of OutlawOS's garbage.
     local now = GetTime()
+    if _sender and GuildOS:IsOfficerByName(_sender) then
+        st.officerAsked = true
+        -- A full trial re-send goes out only for an officer not served in the last TRIAL_FULL_GAP;
+        -- an officer already served gets just the trials that changed since this client last sent them.
+        local served = st.trialServed
+        if not served then served = {}; st.trialServed = served end
+        local at = served[_sender]
+        if not at or now - at >= self.TRIAL_FULL_GAP then
+            served[_sender] = now
+            st.trialFull = true
+        end
+    end
+    GuildOS.Perf:Count("guild sync request")
     local gap = data == "NOW" and self.NOW_GAP or self.ANSWER_GAP
     if not st.answeredAt or now - st.answeredAt >= gap then return answer(self) end
     GuildOS.Perf:Count("guild sync request held")
@@ -631,7 +721,7 @@ function CommSystem:HandleRequest(_sender, data)
     end)
 end
 
-function CommSystem:_Answer()
+function CommSystem:_Answer(officerAsked, trialFull)
     -- Respond with a broadcast to the GUILD channel instead of a direct
     -- WHISPER to the sender.  Using WHISPER caused "No player named X"
     -- spam whenever the requester logged off between their REQUEST and our
@@ -664,14 +754,15 @@ function CommSystem:_Answer()
         end
 
         -- Officers also send trial data
-        if GuildOS:IsOfficer() and GuildOS.TrialTracker then
+        if officerAsked and GuildOS:IsOfficer() and GuildOS.TrialTracker then
+            if not trialFull then GuildOS.Perf:Count("trial sync full skipped") end
             C_Timer.After(1, function()
-                GuildOS.TrialTracker:BroadcastTrials(nil, true)
+                GuildOS.TrialTracker:BroadcastTrials(nil, trialFull and true or nil)
             end)
         end
 
         -- Officers also send raid attendance data
-        if GuildOS:IsOfficer() and GuildOS.RaidTracker then
+        if officerAsked and GuildOS:IsOfficer() and GuildOS.RaidTracker then
             C_Timer.After(2, function()
                 GuildOS.RaidTracker:BroadcastRaidData()
             end)

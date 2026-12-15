@@ -1047,14 +1047,14 @@ end
 --]]---------------------------------------------------------------------------
 
 local LibSerializeInt = {}
+local LibSerializeIntMT = { __index = LibSerializeInt }
 
 local function CreateSerializer(opts, ...)
     local ser = {}
 
-    -- Copy the state from LibSerializeInt.
-    for k, v in pairs(LibSerializeInt) do
-        ser[k] = v
-    end
+    -- The methods come from LibSerializeInt through a metatable (OutlawOS: copying them into every
+    -- serializer made a table of garbage per call).
+    setmetatable(ser, LibSerializeIntMT)
 
     -- Initialize string/table reference storage.
     ser._stringRefs = {}
@@ -1119,10 +1119,7 @@ end
 local function CreateDeserializer(input, opts)
     local deser = {}
 
-    -- Copy the state from LibSerializeInt.
-    for k, v in pairs(LibSerializeInt) do
-        deser[k] = v
-    end
+    setmetatable(deser, LibSerializeIntMT)
 
     -- Initialize string/table reference storage.
     deser._stringRefs = {}

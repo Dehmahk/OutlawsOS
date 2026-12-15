@@ -96,15 +96,21 @@ function ChatTweaks.TimedRefresh()
 end
 
 function ChatTweaks:_RefreshCache()
-    local cache = {}
-    local roles = {}
+    -- 1.53.12: each member's record is updated in place (and the ones who left dropped), instead of a new table
+    -- per member on every pass: a 600-member roster made about 0.8 MB of garbage per pass.
+    local cache = self._cache or {}
+    local pass = (self._pass or 0) + 1
+    self._pass = pass
+    local roles = self._leaderRoles or {}
+    wipe(roles)
     for _, l in ipairs((GuildOS.EKO and GuildOS.EKO.LEADERS) or {}) do roles[l.name] = l.role end
+    self._leaderRoles = roles
     local n = GetNumGuildMembers() or 0
     for i = 1, n do
         local name, rankName, _, level, _, _, _, _, _, _, classFile = GetGuildRosterInfo(i)
         if name then
-            local short = name:match("^([^-]+)") or name
-            local realm = name:match("-(.+)$") or GetRealmName()
+            -- Split the roster name once; most entries already carry a realm suffix.
+            local short, fullKey = GuildOS:RosterChatParts(name)
             local role = roles[short]
             -- A role the officers gave from the roster menu (Assign Event Organizer / Assign Recruiter) counts too.
             local assigned = GuildOS.AssignedRole and GuildOS:AssignedRole(short)
@@ -114,12 +120,20 @@ function ChatTweaks:_RefreshCache()
                 if assigned == "Mentor" or not role then role = GuildOS:ShownRank(short, rankName) end
             end
             -- A Mentor (the Guild Master approved them) wears the book badge whatever their rank or other role.
-            local mentor = GuildOS.AssignedRole and GuildOS:AssignedRole(short) == "Mentor" or false
+            -- Reuse the role lookup above; AssignedRole resolves the EKO DB path each time.
+            local mentor = assigned == "Mentor"
             -- 1.51.56: a Mentor wears their Mentor rank's own symbol (lantern to guiding star), not the one book.
             local mentorTex = (mentor or role == "Mentor") and GuildOS.Mentorship and GuildOS.Mentorship.RankTexture
                 and GuildOS.Mentorship:RankTexture(short) or nil
-            cache[short] = { classFile = classFile, level = level, rankName = rankName, role = role, mentor = mentor, mentorTex = mentorTex, fullKey = GuildOS:GetPlayerKey(short, realm) }
+            local e = cache[short]
+            if not e then e = {}; cache[short] = e end
+            e.classFile, e.level, e.rankName, e.role, e.mentor, e.mentorTex = classFile, level, rankName, role, mentor, mentorTex
+            e.fullKey = fullKey
+            e.pass = pass
         end
+    end
+    for k, e in pairs(cache) do
+        if e.pass ~= pass then cache[k] = nil end
     end
     self._cache = cache
 end

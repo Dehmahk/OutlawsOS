@@ -1921,10 +1921,10 @@ function MySpecs.BuildArtPage(panel, x)
   local howBtn = btn(hero, 168, 32, "ld_btn_dark", "How it works", 17)
   howBtn:SetScript("OnClick", function() open("notoriety") end)
   tip(howBtn, "Notoriety", "How every point is earned, the ladder of levels, and the guild's top ten.")
-  -- Event Collection: swaps the four cards below for the keepsake shelves (UI/KeepsakesPanel.lua)
-  local colBtn = btn(hero, 220, 30, "ld_btn_gold", "Event Collection", 16)
+  -- Keepsakes Collection: swaps the four cards below for the keepsake shelves (UI/KeepsakesPanel.lua)
+  local colBtn = btn(hero, 220, 30, "ld_btn_gold", "Keepsakes Collection", 16)
   colBtn:SetPoint("LEFT", rank, "RIGHT", 28, 0)   -- beside the rank line: the bounties line under Notoriety needs its room
-  tip(colBtn, "Event Collection", "Keepsakes you earned at guild events. Shift-click one to show it off in chat.")
+  tip(colBtn, "Keepsakes Collection", "Keepsakes you earned at guild events. Shift-click one to show it off in chat.")
 
   ---------------- Readiness and Standing ----------------
   local ready = card("Readiness", "Interface\\Icons\\INV_Helmet_03")
@@ -2104,7 +2104,7 @@ function MySpecs.BuildArtPage(panel, x)
       L2.colWired = true
       L2.colBtn:SetScript("OnClick", function() GuildOS:SafeCall(function() GuildOS.Keepsakes:ToggleInMyToon(panel, L2) end) end)
       local okC, nC = pcall(GuildOS.Keepsakes.Count, GuildOS.Keepsakes)
-      if okC and nC then L2.colBtn.label:SetText("Event Collection (" .. nC .. ")") end
+      if okC and nC then L2.colBtn.label:SetText("Keepsakes Collection (" .. nC .. ")") end
     end
 
     -- rows
@@ -2731,6 +2731,145 @@ function MySpecs.BuildArtPage(panel, x)
     elseif not ok3 then
       GuildOS:Print("My Toon (3) could not be set up: " .. tostring(ext))
     end
+  end
+  ---------------- Keepsakes strip (under the banner) ----------------
+  do
+    local okK, errK = pcall(function()
+      local K = GuildOS.Keepsakes
+      if not K then return end
+      local MEDIA = "Interface\\AddOns\\OutlawOS\\Media\\"
+      local keep = card(nil)
+      keep:SetHeight(92)
+      L2.keep = keep
+      MySpecs.keepStrip = { frame = keep, slots = nil, L2 = L2 }
+      local kic = keep:CreateTexture(nil, "ARTWORK"); kic:SetTexture(MEDIA .. "mt_icon_keepsakes"); kic:SetSize(32, 32); kic:SetPoint("TOPLEFT", 18, -12)
+      local ktitle = T(keep, 24, CREAM, "serifBold"); ktitle:SetPoint("LEFT", kic, "RIGHT", 8, 0); ktitle:SetText("Keepsakes")
+      -- collected counter: a thin bar with the count on top
+      local kbar = CreateFrame("Frame", nil, keep); kbar:SetSize(260, 18); kbar:SetPoint("TOPLEFT", 20, -54)
+      local kfill = kbar:CreateTexture(nil, "ARTWORK"); kfill:SetTexture(MEDIA .. "mt_prog_fill"); kfill:SetPoint("TOPLEFT", 3, -2); kfill:SetHeight(14)
+      local kframe = kbar:CreateTexture(nil, "OVERLAY"); kframe:SetTexture(MEDIA .. "mt_prog_frame"); kframe:SetAllPoints()
+      local kcount = T(kbar, 13, CREAM, nil, "CENTER"); kcount:SetPoint("CENTER", 0, 0)
+      -- the showcase: three pinned slots and a locked one for the secrets
+      local slots = {}
+      for i = 1, 4 do
+        local b = CreateFrame("Button", nil, keep); b:SetSize(66, 66)
+        b.glow = b:CreateTexture(nil, "BACKGROUND"); b.glow:SetTexture(MEDIA .. "mt_slot_glow"); b.glow:SetPoint("TOPLEFT", -14, 14); b.glow:SetPoint("BOTTOMRIGHT", 14, -14); b.glow:SetAlpha(0)
+        b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(38, 38); b.icon:SetPoint("CENTER")
+        b.frame = b:CreateTexture(nil, "OVERLAY"); b.frame:SetAllPoints()
+        b:SetScript("OnEnter", function(self)
+          GameTooltip:SetOwner(self, "ANCHOR_TOP")
+          if self.id and self.rec then
+            K:FillTooltip(GameTooltip, self.id, self.rec)
+            GameTooltip:AddLine("Pinned to your Showcase", 0.25, 1, 0.25)
+          elseif self.secret then
+            GameTooltip:SetText("Secret keepsakes", 1, 0.82, 0.2)
+            GameTooltip:AddLine("Hidden around OutlawOS. Keep looking.", 1, 1, 1, true)
+          else
+            GameTooltip:SetText("Showcase", 1, 0.82, 0.2)
+            GameTooltip:AddLine("Open the collection and right-click a keepsake to pin it here (up to three).", 1, 1, 1, true)
+          end
+          GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b:SetScript("OnClick", function() if L2.colBtn then L2.colBtn:Click() end end)
+        slots[i] = b
+      end
+      MySpecs.keepStrip.slots = slots
+      local llabel = T(keep, 14, SOFT); llabel:SetText("Latest unlocked")
+      local lname = T(keep, 21, CREAM, "serifBold")
+      local ldate = T(keep, 14, SOFT)
+
+      local function keepPaint()
+        if not keep:IsShown() then return end
+        local owned = K:Owned()
+        local n, total, newest, newestAt = 0, 0, nil, -1
+        for _, c in ipairs(K.CATALOG) do
+          local rec = owned[c.id]
+          if rec then n = n + 1 end
+          if rec or not c.egg then total = total + 1 end
+          if rec then
+            local at = tonumber(type(rec) == "table" and rec.at) or 0
+            if at > newestAt then newest, newestAt = c.id, at end
+          end
+        end
+        kbar:SetWidth(260)
+        kfill:SetWidth(math.max(1, (260 - 6) * math.min(1, n / math.max(1, total))))
+        kfill:SetTexCoord(0, math.min(1, n / math.max(1, total)), 0, 1)
+        kcount:SetText(n .. " of " .. total .. " collected")
+        if L2.colBtn and L2.colBtn.label and not (K.view and K.view.root and K.view.root:IsShown()) then
+          L2.colBtn.label:SetText("Keepsakes Collection (" .. n .. ")")
+        end
+        local pins = K:Pins()
+        for i = 1, 3 do
+          local b, id = slots[i], pins[i]
+          local rec = id and owned[id]
+          local c = id and K.BY_ID[id]
+          b.secret, b.id, b.rec = nil, nil, nil
+          if c and rec then
+            local r = K:RarityOf(id, rec)
+            local rc = K.RARITY[r] or K.RARITY.common
+            b.id, b.rec = id, rec
+            b.icon:SetTexture(MEDIA .. (c.icon or "ks_base")); b.icon:Show()
+            b.frame:SetTexture(MEDIA .. "mt_slot_" .. (K.RARITY[r] and r or "common"))
+            b.glow:SetVertexColor(rc[1], rc[2], rc[3]); b.glow:SetAlpha(0.55)
+          else
+            b.icon:Hide(); b.glow:SetAlpha(0)
+            b.frame:SetTexture(MEDIA .. "mt_slot_empty")
+          end
+        end
+        local sb = slots[4]
+        sb.secret = true; sb.icon:Hide(); sb.glow:SetAlpha(0); sb.frame:SetTexture(MEDIA .. "mt_slot_locked")
+        local c = newest and K.BY_ID[newest]
+        if c then
+          local r = K:RarityOf(newest, owned[newest])
+          local rc = K.RARITY[r] or K.RARITY.common
+          lname:SetText(c.name); lname:SetTextColor(rc[1], rc[2], rc[3])
+          ldate:SetText(newestAt > 0 and date("%b %d, %Y", newestAt) or "")
+        else
+          lname:SetText("Nothing yet"); lname:SetTextColor(SOFT[1], SOFT[2], SOFT[3]); ldate:SetText("")
+        end
+      end
+
+      local function keepLayout()
+        local H = panel:GetHeight() or 900
+        local W = panel:GetWidth() or 1600
+        local hw = W - 24
+        local on = H >= 860
+        if K.view and K.view.root and K.view.root:IsShown() then keep:Hide() return end   -- the collection is open: it has its own count
+        keep:SetShown(on)
+        local colBtn = L2.colBtn
+        if not on then
+          if colBtn:GetParent() ~= hero then
+            colBtn:SetParent(hero); colBtn:ClearAllPoints(); colBtn:SetPoint("LEFT", Wd.rank, "RIGHT", 28, 0); colBtn:SetSize(260, 30)
+          end
+          return
+        end
+        keep:ClearAllPoints()
+        keep:SetPoint("TOPLEFT", hero, "BOTTOMLEFT", 0, -10); keep:SetPoint("TOPRIGHT", hero, "BOTTOMRIGHT", 0, -10)
+        L2.ready:ClearAllPoints(); L2.ready:SetPoint("TOPLEFT", keep, "BOTTOMLEFT", 0, -10); L2.ready:SetHeight(236)
+        L2.stand:ClearAllPoints(); L2.stand:SetPoint("TOPLEFT", L2.ready, "TOPRIGHT", 12, 0); L2.stand:SetPoint("TOPRIGHT", keep, "BOTTOMRIGHT", 0, -10); L2.stand:SetHeight(236)
+        if colBtn:GetParent() ~= keep then colBtn:SetParent(keep) end
+        colBtn:SetSize(270, 34); colBtn:ClearAllPoints(); colBtn:SetPoint("RIGHT", keep, "RIGHT", -22, 0)
+        colBtn:SetFrameLevel(keep:GetFrameLevel() + 3)
+        local x0 = math.floor(hw * 0.25)
+        for i, b in ipairs(slots) do
+          b:ClearAllPoints(); b:SetPoint("LEFT", keep, "LEFT", x0 + (i - 1) * 82, 0)
+          b:SetFrameLevel(keep:GetFrameLevel() + 2)
+        end
+        local lx = x0 + 4 * 82 + 36
+        llabel:ClearAllPoints(); llabel:SetPoint("TOPLEFT", keep, "TOPLEFT", lx, -16)
+        lname:ClearAllPoints(); lname:SetPoint("TOPLEFT", llabel, "BOTTOMLEFT", 0, -4); lname:SetWidth(math.max(120, hw - lx - 320))
+        ldate:ClearAllPoints(); ldate:SetPoint("TOPLEFT", lname, "BOTTOMLEFT", 0, -4)
+      end
+
+      local p0 = paintArt
+      paintArt = function()
+        p0()
+        pcall(keepLayout)
+        pcall(keepPaint)
+      end
+    end)
+    if not okK then GuildOS:Print("My Toon (keepsakes) could not be set up: " .. tostring(errK)) end
   end
   MySpecs.ArtPaint = paintArt
   table.insert(x.refreshers, function() pcall(paintArt) end)

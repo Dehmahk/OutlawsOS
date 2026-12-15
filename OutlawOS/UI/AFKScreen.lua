@@ -10,6 +10,8 @@
 ----------------------------------------------------------------------
 local AFK = {}
 GuildOS.AFKScreen = AFK
+AFK.Z1 = function() return false end
+AFK.Z2, AFK.Z3, AFK.Z4, AFK.Z5, AFK.Z6 = function() end, function() end, function() end, function() end, function() end
 
 local UI = GuildOS.UI
 local C  = GuildOS.Colors
@@ -349,6 +351,8 @@ local function artify(f, body, left, mid, right, em)
             sep:SetPoint("TOPLEFT", 18, -(y - 1)); sep:SetPoint("TOPRIGHT", -18, -(y - 1))
         end
     end
+    f.artPanels = { left, mid, right }
+    f.emblemRegion = em
     -- The mentions badge and the tip.
     Art.RefFont(f.badge.text, 14)
     Art.SetSerif(f.tip, 19, "", "serif"); f.tip:SetTextColor(CREAM[1], CREAM[2], CREAM[3])
@@ -360,6 +364,230 @@ local function artify(f, body, left, mid, right, em)
         local r = body:CreateTexture(nil, "ARTWORK"); r:SetColorTexture(0.85, 0.66, 0.30, 0.45); r:SetHeight(1)
         if side < 0 then r:SetPoint("LEFT", body, "BOTTOMLEFT", 20, 44); r:SetPoint("RIGHT", tic, "LEFT", -20, 0)
         else r:SetPoint("RIGHT", body, "BOTTOMRIGHT", -20, 44); r:SetPoint("LEFT", f.tip, "RIGHT", 20, 0) end
+    end
+end
+
+----------------------------------------------------------------------
+-- Winter Veil: the snowy castle, frosted panels, and snow that falls and piles up the longer you are away
+----------------------------------------------------------------------
+local VEILM = "Interface\\AddOns\\OutlawOS\\Media\\Veil\\"
+local ICE_TW, ICE_TH = 192, 24        -- one tile of veil_icicles (512x64), scaled down
+local DRIFT_TW, DRIFT_TH = 512, 32    -- one tile of snow_drift (1024x64) at half size
+local FLAKES = 70
+local SNOWMAN_AT, SCARF_AT, PATIENT_AT = 600, 1200, 1380   -- seconds away: the snowman, his scarf, the Patient Watcher keepsake (the game logs you out after 30 idle minutes, 5 of them before AFK starts)
+local PILE_MIN, PILE_MAX, PILE_FULL = 12, 84, 1200   -- the pile grows to about a quarter of the screen height (PILE_MAX is the floor for tiny screens)   -- pile height in pixels; seconds away until it is full
+
+local function winterOn(opts)
+    if opts and opts.winter then return true end
+    local A = GuildOS.Ambience
+    if not (A and A.Running) then return false end
+    local ok, id = pcall(A.Running, A)
+    return ok and id == "winterveil"
+end
+
+local function tiles(parent, tex, tw, th, w, layer, sub)
+    local out = {}
+    for i = 1, math.max(1, math.ceil(w / tw)) do
+        local t = parent:CreateTexture(nil, layer, nil, sub or 0)
+        t:SetTexture(tex); t:SetSize(math.min(tw, w - (i - 1) * tw), th)
+        t:SetTexCoord(0, math.min(tw, w - (i - 1) * tw) / tw, 0, 1)
+        out[i] = t
+    end
+    return out
+end
+
+local function buildWinterDecor(f)
+    local W = { panels = {} }
+    for _, p in ipairs(f.artPanels or {}) do
+        local d = CreateFrame("Frame", nil, p)
+        d:SetAllPoints(p); d:SetFrameLevel(p:GetFrameLevel() + 6); d:EnableMouse(false)
+        local w = math.max(100, p:GetWidth() or 430)
+        local tint = d:CreateTexture(nil, "BACKGROUND"); tint:SetAllPoints(d); tint:SetColorTexture(0.55, 0.75, 1, 0.05)
+        for i, t in ipairs(tiles(d, VEILM .. "veil_icicles", ICE_TW, ICE_TH, w, "OVERLAY", 1)) do
+            t:SetPoint("TOPLEFT", d, "TOPLEFT", (i - 1) * ICE_TW, -2)
+        end
+        for i, t in ipairs(tiles(d, VEILM .. "snow_drift", DRIFT_TW, DRIFT_TH, w, "OVERLAY", 2)) do
+            t:SetPoint("TOPLEFT", d, "TOPLEFT", (i - 1) * DRIFT_TW, 17)
+        end
+        for i, pt in ipairs({ "BOTTOMLEFT", "BOTTOMRIGHT" }) do
+            local fr = d:CreateTexture(nil, "OVERLAY", nil, 1); fr:SetTexture(VEILM .. "veil_frost"); fr:SetSize(110, 110)
+            fr:SetPoint(pt, d, pt, 0, 0); fr:SetAlpha(0.7)
+            if i == 2 then fr:SetTexCoord(1, 0, 0, 1) end
+        end
+        W.panels[#W.panels + 1] = d
+    end
+    -- the snowfall and the pile, over everything but never in the way of the mouse
+    local sf = CreateFrame("Frame", nil, f)
+    sf:SetAllPoints(f); sf:SetFrameLevel(f:GetFrameLevel() + 300); sf:EnableMouse(false)
+    local sw = 2200   -- wide enough for any screen; extra tiles are off-screen
+    local back = tiles(sf, VEILM .. "snow_drift", DRIFT_TW, DRIFT_TH, sw, "ARTWORK", 0)
+    for _, t in ipairs(back) do t:SetVertexColor(0.62, 0.72, 0.9); t:SetAlpha(0.85) end
+    local base = sf:CreateTexture(nil, "ARTWORK", nil, 1); base:SetColorTexture(0.72, 0.8, 0.94, 1)
+    base:SetPoint("BOTTOMLEFT", sf, "BOTTOMLEFT", 0, 0); base:SetPoint("BOTTOMRIGHT", sf, "BOTTOMRIGHT", 0, 0); base:SetHeight(1)
+    local front = tiles(sf, VEILM .. "snow_drift", DRIFT_TW, DRIFT_TH, sw, "ARTWORK", 2)
+    W.sf, W.back, W.base, W.front, W.flakes = sf, back, base, front, {}
+    -- the snowman: rises from the pile after 10 minutes away, a scarf at 20
+    local BALL = "Interface\\AddOns\\OutlawOS\\Media\\egg_ball"
+    local sm = CreateFrame("Frame", nil, sf); sm:SetSize(60, 110); sm:Hide(); sm:EnableMouse(false)
+    local function ball(sz, y) local t = sm:CreateTexture(nil, "ARTWORK", nil, 0); t:SetTexture(BALL); t:SetSize(sz, sz); t:SetPoint("BOTTOM", sm, "BOTTOM", 0, y) end
+    local function dot(w2, h2, x, y, r, g, b)
+        local t = sm:CreateTexture(nil, "ARTWORK", nil, 1); t:SetColorTexture(r, g, b, 1); t:SetSize(w2, h2); t:SetPoint("CENTER", sm, "BOTTOM", x, y)
+        return t
+    end
+    ball(50, 0); ball(38, 36); ball(28, 66)
+    dot(3, 3, -5, 83, 0.05, 0.05, 0.08); dot(3, 3, 5, 83, 0.05, 0.05, 0.08)
+    dot(11, 3, 9, 78, 0.95, 0.45, 0.1)
+    for i = 1, 3 do dot(3, 3, 0, 36 + 8 + i * 8, 0.1, 0.1, 0.14) end
+    W.scarf = { dot(32, 7, 0, 64, 0.8, 0.12, 0.14), dot(7, 18, 10, 56, 0.8, 0.12, 0.14) }
+    for _, t in ipairs(W.scarf) do t:Hide() end
+    W.sm = sm
+    -- digging in the pile: a hole and the little thing that pops out (a pool, reused)
+    W.digs = {}
+    for i = 1, 8 do
+        local hole = sf:CreateTexture(nil, "ARTWORK", nil, 3); hole:SetTexture(VEILM .. "snow_dot"); hole:SetVertexColor(0.16, 0.22, 0.4); hole:Hide()
+        local item = sf:CreateTexture(nil, "OVERLAY", nil, 4); item:SetTexCoord(0.08, 0.92, 0.08, 0.92); item:Hide()
+        W.digs[i] = { hole = hole, item = item }
+    end
+    W.digSpark = sf:CreateTexture(nil, "OVERLAY", nil, 5); W.digSpark:SetTexture("Interface\\AddOns\\OutlawOS\\Media\\ks_pop_spark"); W.digSpark:SetBlendMode("ADD"); W.digSpark:Hide()
+    for i = 1, FLAKES do
+        local t = sf:CreateTexture(nil, "OVERLAY", nil, 3)
+        local big = math.random() < 0.2
+        t:SetTexture(VEILM .. (big and "snow_flake" or "snow_dot"))
+        local sz = big and math.random(14, 22) or math.random(4, 10)
+        t:SetSize(sz, sz); t:SetAlpha(big and 0.8 or 0.55 + math.random() * 0.4)
+        W.flakes[i] = { t = t, sz = sz, a = big and 0.8 or 0.55, tex = VEILM .. (big and "snow_flake" or "snow_dot"), x = 0, y = 0, vy = (big and 26 or 18) + math.random() * (big and 28 or 36),
+            sway = 8 + math.random() * 22, freq = 0.4 + math.random() * 0.9, ph = math.random() * 6.28, big = big }
+    end
+    return W
+end
+
+-- Lay the pile at a height (pixels).
+local function setPile(W, h)
+    W.pileH = h
+    W.base:SetHeight(math.max(0.01, h - 28))
+    for i, t in ipairs(W.front) do t:ClearAllPoints(); t:SetPoint("BOTTOMLEFT", W.sf, "BOTTOMLEFT", (i - 1) * DRIFT_TW, h - 30) end
+    for i, t in ipairs(W.back) do t:ClearAllPoints(); t:SetPoint("BOTTOMLEFT", W.sf, "BOTTOMLEFT", (i - 1) * DRIFT_TW - 230, h - 18) end
+    W.sm:ClearAllPoints(); W.sm:SetPoint("BOTTOM", W.sf, "BOTTOMLEFT", 150, h - 24)
+end
+
+local DIG_ITEMS = { "INV_Misc_Coin_01", "INV_Misc_Coin_02", "INV_Misc_Gem_Pearl_01", "INV_Misc_Key_03", "INV_Misc_Note_01", "INV_Misc_Rune_01" }
+local function startDig(W, x, treasure)
+    local d
+    for _, c in ipairs(W.digs) do if not c.t then d = c; break end end
+    if not d then d = W.digs[1] end
+    d.t, d.x, d.big = 0, x, treasure
+    local surface = (W.pileH or 0) - 12
+    d.y0 = surface
+    d.hole:ClearAllPoints(); d.hole:SetPoint("CENTER", W.sf, "BOTTOMLEFT", x, surface)
+    d.hole:SetSize(treasure and 90 or 46, treasure and 34 or 18); d.hole:SetAlpha(0.9); d.hole:Show()
+    d.item:SetTexture("Interface\\Icons\\" .. (treasure and "INV_Misc_Bag_10" or DIG_ITEMS[math.random(#DIG_ITEMS)]))
+    d.item:SetSize(treasure and 46 or 22, treasure and 46 or 22); d.item:Show()
+    d.vx = (math.random() - 0.5) * 60
+end
+local function stepDigs(W, dt)
+    for _, d in ipairs(W.digs) do
+        if d.t then
+            d.t = d.t + dt
+            local u = d.t / 1.1
+            if u < 1 then
+                local h = (d.big and 110 or 62) * 4 * u * (1 - u)
+                d.item:ClearAllPoints(); d.item:SetPoint("CENTER", W.sf, "BOTTOMLEFT", d.x + d.vx * u, d.y0 + 8 + h)
+                d.item:SetAlpha(1)
+            elseif d.t < 1.1 + (d.big and 3 or 0.7) then
+                d.item:SetAlpha(d.big and 1 or math.max(0, 1 - (d.t - 1.1) / 0.7))
+            else d.item:Hide() end
+            local fade = d.big and 7 or 4
+            if d.t > fade then d.hole:Hide(); d.item:Hide(); d.t = nil
+            elseif d.t > fade - 1 then d.hole:SetAlpha(0.9 * (fade - d.t)) end
+            if d.big and d.t and d.t < 1.4 then
+                local k = d.t / 1.4
+                W.digSpark:ClearAllPoints(); W.digSpark:SetPoint("CENTER", W.sf, "BOTTOMLEFT", d.x, d.y0 + 30)
+                W.digSpark:SetSize(60 + k * 220, 60 + k * 220); W.digSpark:SetAlpha(1 - k); W.digSpark:Show()
+            elseif d.big then W.digSpark:Hide() end
+        end
+    end
+end
+
+local function respawn(W, p, w, h, anywhere, pGold)
+    p.x = math.random() * w
+    -- one flake in a thousand is gold, bigger, and can be caught with a click
+    p.gold = (pGold and math.random() < pGold) or nil
+    if p.gold then
+        p.t:SetTexture(VEILM .. "snow_flake"); p.t:SetSize(30, 30); p.t:SetVertexColor(1, 0.82, 0.25); p.t:SetAlpha(1)
+    else
+        p.t:SetTexture(p.tex); p.t:SetSize(p.sz, p.sz); p.t:SetVertexColor(1, 1, 1); p.t:SetAlpha(p.a)
+    end
+    p.y = anywhere and ((W.pileH or 0) + math.random() * (h - (W.pileH or 0))) or (h + 10 + math.random() * 60)
+end
+
+-- Winter look on or off; called every time the screen opens.
+function AFK:ApplySeason(f, opts)
+    if not f.art then return end
+    local winter = winterOn(opts)
+    local Art = GuildOS.Art
+    f.bg:SetTexture(Art.Tex(winter and "afk_backdrop_winter" or "afk_backdrop"))
+    if winter then f.guild:SetTextColor(0.88, 0.94, 1) else f.guild:SetTextColor(0.96, 0.86, 0.62) end
+    if winter and not f.winter then
+        local ok, W = pcall(buildWinterDecor, f)
+        if ok then f.winter = W elseif GuildOS.Debug then GuildOS:Debug("AFK winter: " .. tostring(W)) end
+    end
+    local W = f.winter
+    f.winterOn = winter and W and true or nil
+    if not W then return end
+    for _, d in ipairs(W.panels) do d:SetShown(winter) end
+    local fx = true
+    local A = GuildOS.Ambience
+    if A and A.FxOn then local ok, v = pcall(A.FxOn, A); fx = not ok or v end
+    W.snowing = winter and fx
+    W.sf:SetShown(W.snowing and true or false)
+    if W.snowing then
+        W.t0 = GetTime() - ((opts and opts.awayMin or 0) * 60)
+        local w, h = f:GetWidth() or 1920, f:GetHeight() or 1080
+        if w < 10 then w, h = UIParent:GetWidth() or 1920, UIParent:GetHeight() or 1080 end
+        setPile(W, PILE_MIN)
+        for _, p in ipairs(W.flakes) do respawn(W, p, w, h, true) end
+        W.elapsed = 0
+        W.patient, W.smT = nil, nil
+        f.hint:SetAlpha(1)
+        W.sm:Hide()
+        for _, p in ipairs(W.flakes) do p.gold = nil end
+    end
+end
+
+-- One frame of snowfall; the pile follows how long you have been away.
+AFK.zr, AFK.zd = respawn, startDig
+function AFK:SnowStep(f, dt)
+    local W = f.winter
+    if not (W and W.snowing) then return end
+    local w, h = f:GetWidth() or 1920, f:GetHeight() or 1080
+    W.elapsed = (W.elapsed or 0) + dt
+    local away = GetTime() - (W.t0 or GetTime())
+    local pmax = math.max(PILE_MAX, math.floor(h * 0.265))
+    local ph = PILE_MIN + (pmax - PILE_MIN) * math.sqrt(math.min(1, math.max(0, away) / PILE_FULL))   -- fast at first, so it is seen growing
+    if math.abs(ph - (W.pileH or 0)) >= 0.5 then
+        setPile(W, ph)
+        f.hint:SetAlpha(ph > 52 and 0 or 1)   -- the bottom line is buried once the snow reaches it
+    end
+    local top = (W.pileH or 0) - 6
+    local pGold = f.test and 0.025 or 0.001
+    stepDigs(W, dt)
+    -- the snowman
+    local sm = W.sm
+    if away >= SNOWMAN_AT then
+        if not sm:IsShown() then sm:Show(); W.smT = 0 end
+        W.smT = (W.smT or 0) + dt
+        sm:SetScale(math.min(1, 0.08 + W.smT / 6))
+        local sc = away >= SCARF_AT
+        for _, t in ipairs(W.scarf) do t:SetShown(sc) end
+        if away >= PATIENT_AT and not W.patient then
+            W.patient = true
+            AFK:Z5(f)
+        end
+    elseif sm:IsShown() then sm:Hide() end
+    for _, p in ipairs(W.flakes) do
+        p.y = p.y - p.vy * dt
+        if p.y <= top then respawn(W, p, w, h, false, pGold) end
+        p.t:SetPoint("BOTTOMLEFT", W.sf, "BOTTOMLEFT", p.x + math.sin(W.elapsed * p.freq + p.ph) * p.sway, p.y)
     end
 end
 
@@ -533,7 +761,10 @@ local function build()
         if not okA and GuildOS.Print then GuildOS:Print("OutlawOS AFK screen (art): " .. tostring(errA)) end
     end
 
-    f:SetScript("OnMouseDown", function() AFK:Dismiss() end)
+    f:SetScript("OnMouseDown", function(self_)
+        if self_.art and AFK:Z1(self_) then return end
+        AFK:Dismiss()
+    end)
     f:SetScript("OnKeyDown", function(self, key)
         -- Every key still reaches the game, so Print Screen takes its screenshot; it just does not close the screen.
         if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(true) end
@@ -544,6 +775,7 @@ local function build()
         self:SetScript("OnUpdate", nil)
         self:SetAlpha(1)
         self.fade, self.closing = nil, nil
+        do local A = GuildOS.Ambience; if A and A.AfkMusic then pcall(A.AfkMusic, A, false) end end
         if self.inboxView then self.inboxView:Hide() end
         AFK.inboxOpen = nil
     end)
@@ -897,6 +1129,8 @@ function AFK:RefreshWeek()
     if total > 0 then r[#r + 1] = string.format("%d entries from %d Outlaws", total, #entries) end
     for i = 1, #f.raffle do f.raffle[i]:SetText(r[i] or "") end
 
+    AFK:Z6(f, mine, myEntry, close)
+
     -- Next guild event
     local okE, ev = pcall(function() return GuildOS.Calendar and GuildOS.Calendar:NextEvent() end)
     if okE and ev and ev.when then
@@ -977,6 +1211,7 @@ local function tick(f)
     end
     -- Dim late at night and after a long AFK, and nudge the picture a few pixels every minute so it does not burn in.
     local D = db()
+    if f.art then AFK:Z3(f) end
     local dim = not (D and D.noAFKDim) and (f.nightPreview or isNight() or away > DIM_AFTER)
     f.dimTarget = dim and DIM_ALPHA or 1
     local step = dim and (math.floor(away / 60) % #DRIFT) + 1 or 1
@@ -1002,6 +1237,8 @@ function AFK:Show(test, opts)
     end
     f.test = test and true or nil
     f.nightPreview = (test and opts and opts.night) and true or nil
+    f.zp = nil
+    f.zq = nil
     self.since = GetTime()
     self.sinceT = now()
     self.inboxOpen = nil
@@ -1023,8 +1260,15 @@ function AFK:Show(test, opts)
     f.tip:SetText("|cffe0b450TIP:|r  " .. (tipList[1] or ""))
     tick(f)
     if f.nightPreview then f.body:SetAlpha(DIM_ALPHA) end
+    self:ApplySeason(f, opts)
+    f.embN, f.eggDay, f.testFlakes, f.digN = 0, date("%d"), nil, 0
+    if f.eggF then f.eggF:Hide() end
+    AFK:Z2(f, opts and opts.x)
+    do local A = GuildOS.Ambience; if A and A.AfkMusic then pcall(A.AfkMusic, A, true, f.winterOn) end end
     local acc, slow, tipT = 0, 0, 0
     f:SetScript("OnUpdate", function(self_, dt)
+        if self_.winterOn then AFK:SnowStep(self_, dt) end
+        if self_.eggF then AFK:Z4(self_, dt) end
         -- Fade in and out.
         if self_.fade then
             local a = self_:GetAlpha() + self_.fade * dt / FADE_TIME
@@ -1047,6 +1291,7 @@ function AFK:Show(test, opts)
             tipList = tips()
             tipAt = tipAt % math.max(1, #tipList) + 1
             self_.tip:SetText("|cffe0b450TIP:|r  " .. (tipList[tipAt] or ""))
+            AFK:Z2(self_)
         end
     end)
     f:SetAlpha(0)

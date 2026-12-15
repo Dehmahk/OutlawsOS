@@ -16,9 +16,9 @@ local L = GuildOS.L
 
 local DAY = 86400
 
-ChatLookup.PER_PLAYER = 400      -- lines kept for one speaker
-ChatLookup.KEEP_DAYS  = 120      -- days a line is kept
-ChatLookup.TOTAL_MAX  = 20000    -- lines kept for everyone, then each speaker keeps their newest 100
+ChatLookup.PER_PLAYER = 200      -- lines kept for one speaker (400 before 1.53.00)
+ChatLookup.KEEP_DAYS  = 30       -- days a line is kept (120 before 1.53.00: it was the biggest thing in memory)
+ChatLookup.TOTAL_MAX  = 6000     -- lines kept for everyone, then each speaker keeps their newest 100, then 50, 25, 10
 ChatLookup.RANKS = { ["guild master"] = true, ["gm alt"] = true, ["co-guild master"] = true, ["officer"] = true }
 
 local function now() return (GetServerTime and GetServerTime()) or time() end
@@ -103,7 +103,7 @@ function ChatLookup:Record(author, msg, ts)
     return self:Insert(author, ts or now(), msg)
 end
 
--- Old lines go; past the total cap each speaker keeps their newest hundred.
+-- Old lines go; past the total cap each speaker keeps their newest hundred, then fifty, twenty-five, ten.
 function ChatLookup:Prune()
     local d = self:DB()
     if not d then return end
@@ -119,13 +119,14 @@ function ChatLookup:Prune()
         end
         if #p.t == 0 then d.people[key] = nil else total = total + #p.t end
     end
-    if total > self.TOTAL_MAX then
+    for _, keep in ipairs({ 100, 50, 25, 10 }) do
+        if total <= self.TOTAL_MAX then break end
         total = 0
-        for key, p in pairs(d.people) do
+        for _, p in pairs(d.people) do
             local n = #p.t
-            if n > 100 then
+            if n > keep then
                 local t2, m2 = {}, {}
-                for i = n - 99, n do t2[#t2 + 1] = p.t[i]; m2[#m2 + 1] = p.m[i] end
+                for i = n - keep + 1, n do t2[#t2 + 1] = p.t[i]; m2[#m2 + 1] = p.m[i] end
                 p.t, p.m = t2, m2
             end
             total = total + #p.t

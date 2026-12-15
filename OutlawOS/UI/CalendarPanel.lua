@@ -59,6 +59,21 @@ local function daysInMonth(y, m) return date("*t", noon(y, m + 1, 0)).day end
 local function firstWeekday(y, m) return date("*t", noon(y, m, 1)).wday end   -- 1=Sun..7=Sat
 local function dayKey(y, m, d) return y * 10000 + m * 100 + d end
 local function keyOfTs(ts) local t = date("*t", ts); return dayKey(t.year, t.month, t.day) end
+-- An event with a length that reaches past its first day shows on every day it covers. The first day holds the
+-- event itself; each later day holds a stand-in that reads as the event and says it continues.
+local function bucketEvent(byDay, e)
+    local days = CAL().DaysCovered(e)
+    if #days == 0 then
+        local k = keyOfTs(e.when)
+        byDay[k] = byDay[k] or {}; byDay[k][#byDay[k] + 1] = e
+        return
+    end
+    for i, d in ipairs(days) do
+        local k = dayKey(d.year, d.month, d.day)
+        byDay[k] = byDay[k] or {}
+        byDay[k][#byDay[k] + 1] = (i == 1) and e or setmetatable({ _cont = true }, { __index = e })
+    end
+end
 local function roleLabel(r)
     if r == "TANK" then return L["Tank"] end
     if r == "HEALER" then return L["Healer"] end
@@ -367,6 +382,10 @@ local function artifyEditor(f, R)
             cbf.label:ClearAllPoints(); cbf.label:SetPoint("LEFT", cb or cbf, cb and "RIGHT" or "LEFT", 12, 0)
         end
     end
+    if R.discordCb then
+        check(R.discordCb, 352, -268); R.discordCb:SetWidth(150)
+        if R.discordCb.label then Art.SetSerif(R.discordCb.label, 14, "", "serif") end
+    end
     check(R.laterCb, 549, -164)
     check(R.shareCb, 549, -200)
     check(R.onlyCb, 573, -224)
@@ -407,6 +426,12 @@ local function artifyEditor(f, R)
     at(R.closeBtn, 549, -383, 175, 28); dropdown(R.closeBtn)
     lab(R.remindLbl, 742, -363)
     at(R.remindBtn, 742, -383, 172, 28); dropdown(R.remindBtn)
+
+    -- Length: under Lead and Co-host, where the (hidden) colour row used to be.
+    if R.lenBtn then
+        lab(R.lenLbl, 46, -476)
+        at(R.lenBtn, 46, -498, 458, 28); dropdown(R.lenBtn)
+    end
 
     -- The preview: a parchment note with the event's colour down its left edge.
     local card = R.card
@@ -488,13 +513,43 @@ local function buildEditor()
     local sizeBtn = UI:CreateButton(f, tostring(DEFAULT_SIZE), 44, 22)
     sizeBtn:SetPoint("TOPLEFT", 216, -56)
     sizeBtn.sizeVal = DEFAULT_SIZE
+    -- Clicking the size opens the list of sizes this kind of event offers (a dungeon is five, issue #283).
+    local sizeMenu
+    local function hideSizeMenu() if sizeMenu then sizeMenu:Hide() end end
     sizeBtn:SetScript("OnClick", function()
-        local idx = 1
-        local sizes = CAL().SizesFor(f.kind, SIZES)   -- a dungeon is five (issue #283)
-        for i, v in ipairs(sizes) do if v == sizeBtn.sizeVal then idx = i break end end
-        sizeBtn.sizeVal = sizes[(idx % #sizes) + 1]
-        sizeBtn.label:SetText(CAL().SizeText(sizeBtn.sizeVal))
-        refreshPreview()
+        if sizeMenu and sizeMenu:IsShown() then sizeMenu:Hide() return end
+        local sizes = CAL().SizesFor(f.kind, SIZES)
+        if not sizeMenu then
+            sizeMenu = CreateFrame("Frame", nil, f, "BackdropTemplate")
+            sizeMenu:SetFrameStrata("FULLSCREEN_DIALOG")
+            sizeMenu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+            sizeMenu:SetBackdropColor(0.02, 0.03, 0.06, 0.98)
+            sizeMenu:SetBackdropBorderColor(0.72, 0.55, 0.25, 1)
+            sizeMenu.items = {}
+            f:HookScript("OnHide", hideSizeMenu)
+        end
+        for _, b in ipairs(sizeMenu.items) do b:Hide() end
+        for i, v in ipairs(sizes) do
+            local b = sizeMenu.items[i]
+            if not b then
+                b = UI:CreateButton(sizeMenu, "", 54, 24); sizeMenu.items[i] = b
+                b:SetFrameLevel(sizeMenu:GetFrameLevel() + 2)
+            end
+            b:ClearAllPoints(); b:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 26)
+            b.label:SetText(CAL().SizeText(v))
+            UI:SetSelected(b, v == sizeBtn.sizeVal)
+            b:SetScript("OnClick", function()
+                sizeBtn.sizeVal = v
+                sizeBtn.label:SetText(CAL().SizeText(v))
+                sizeMenu:Hide()
+                refreshPreview()
+            end)
+            b:Show()
+        end
+        sizeMenu:SetSize(62, 8 + #sizes * 26)
+        sizeMenu:ClearAllPoints(); sizeMenu:SetPoint("TOPLEFT", sizeBtn, "BOTTOMLEFT", 0, -2)
+        sizeMenu:SetFrameLevel(f:GetFrameLevel() + 30)
+        sizeMenu:Show()
     end)
 
     -- Category picker: one button per kind, the chosen one marked as every selection is (#371).
@@ -604,10 +659,64 @@ local function buildEditor()
     local descBox = fieldBox(14, -216, 332, L["Description (optional)"], true, 500, 56)
     local leadBox = fieldBox(14,  -296, 162, L["Lead"],    false, 32)
     local coBox   = fieldBox(184, -296, 162, L["Co-host"], false, 32)
+    -- Names as you type, from the guild roster (the same list the festival name boxes use); you can pick yourself.
+    if GuildOS.Festivals and GuildOS.Festivals.AttachNameSuggest then
+        for _, b in ipairs({ leadBox, coBox }) do
+            pcall(GuildOS.Festivals.AttachNameSuggest, b, { includeMe = true, strata = "FULLSCREEN_DIALOG" })
+        end
+    end
+
+    -- Held in Discord: the Location field becomes the channel. Stored in the location text as "Discord: <channel>",
+    -- so every client reads and shows it, with no new field to sync.
+    local DISCORD = "Discord: "
+    local discordCb = UI:CreateCheckbox(f, "In Discord", 18)
+    discordCb:SetPoint("TOPLEFT", 230, -170)
+    local function applyDiscord()
+        local on = discordCb.checkbox:GetChecked() and true or false
+        if locBox.__lbl then locBox.__lbl:SetText(on and "Discord channel (e.g. #movie-night)" or L["Location"]) end
+    end
+    discordCb.checkbox:HookScript("OnClick", function() applyDiscord(); if refreshPreview then refreshPreview() end end)
 
     -- Colour: a default that follows the kind, or one of six. The chosen swatch is outlined in gold.
+    -- (Removed: an event's colour is its kind's. The label and swatches stay built, hidden, so the layout code finds them.)
+    -- Length: how long the event lasts, from the shared list (No set length, 30 minutes ... All week). A
+    -- hidden dropdown sits on the button and owns the list, so the button keeps whatever look the layout gives it.
+    local lenLbl = UI:CreateText(f, L["Length"], 11)
+    lenLbl:SetPoint("TOPLEFT", 14, -344)
+    local lenBtn = UI:CreateButton(f, "", 332, 22)
+    lenBtn:SetPoint("TOPLEFT", 14, -358)
+    local lenDD = UI:CreateDropdown(f, 332, 22)
+    lenDD:SetAllPoints(lenBtn); lenDD:SetAlpha(0); lenDD:EnableMouse(false)
+    lenDD.listWidth = 200
+    local function lenOptions(custom)
+        local opts = { { value = 0, text = L["No set length"] } }
+        local seen = {}
+        for _, d in ipairs(CAL().LENGTHS) do opts[#opts + 1] = { value = d, text = CAL().LengthText(d) }; seen[d] = true end
+        if custom and not seen[custom] then opts[#opts + 1] = { value = custom, text = CAL().LengthText(custom) } end
+        return opts
+    end
+    local function setLength(d, picked)
+        d = tonumber(d)
+        if d and d <= 0 then d = nil end
+        f.dur = d
+        lenDD:SetOptions(lenOptions(d)); lenDD:SetValue(d or 0)
+        lenBtn.label:SetText((d and CAL().LengthText(d)) or L["No set length"])
+        -- A whole day or longer starts at midnight, so the event reads as the day itself.
+        if picked and d and d >= 86400 then timeBox:SetText("00:00") end
+        if refreshPreview then refreshPreview() end
+    end
+    lenDD.onSelect = function(_, v) setLength(v, true) end
+    lenBtn:SetScript("OnClick", function()
+        lenDD:SetOptions(lenOptions(f.dur)); lenDD:SetValue(f.dur or 0)
+        if UI:DropdownOpenFor() == lenDD then lenDD:Close() else lenDD:Open() end
+    end)
+    lenBtn:HookScript("OnHide", function() lenDD:Close() end)
+    f.SetLength = setLength
+    setLength(nil)
+
     local colorLbl = UI:CreateText(f, L["Color"], 11)
     colorLbl:SetPoint("TOPLEFT", 14, -344)
+    colorLbl:Hide(); colorLbl.Show = function() end
     local SWATCHES = {
         { key = nil, r = 0.45, g = 0.46, b = 0.50 },   -- follows the kind
         { key = "RED",    r = 0.86, g = 0.34, b = 0.34 },
@@ -637,6 +746,7 @@ local function buildEditor()
             refreshSwatches(); refreshPreview()
         end)
         swatches[i] = s
+        s:Hide(); s.Show = function() end
     end
 
     ------------------------------------------------------------------
@@ -815,20 +925,31 @@ local function buildEditor()
     local function extraForm()
         return {
             level = tonumber(levelBox:GetText()),
-            location = locBox:GetText(),
+            location = (function()
+                local t = strtrim(locBox:GetText() or "")
+                if discordCb.checkbox:GetChecked() then return t ~= "" and (DISCORD .. t) or "Discord" end
+                return t
+            end)(),
             lead = leadBox:GetText(),
             coHost = coBox:GetText(),
             slots = { TANK = tonumber(tankBox:GetText()), HEALER = tonumber(healBox:GetText()), DPS = tonumber(dpsBox:GetText()) },
             noRole = noRoleCb.checkbox:GetChecked() and true or nil,
-            color = f.colorKey,
+            color = nil,   -- the kind sets it
             closeLead = f.closeOpts[f.closeIdx].lead,
             remind = f.remindOpts[f.remindIdx].lead,
+            dur = f.dur,
         }
     end
 
     local function setExtraForm(x)
         levelBox:SetText(x.level and tostring(x.level) or "")
-        locBox:SetText(x.location or "")
+        do
+            local loc = x.location or ""
+            local ch = loc:match("^Discord: (.*)$")
+            discordCb.checkbox:SetChecked((ch or loc == "Discord") and true or false)
+            locBox:SetText(ch or (loc == "Discord" and "" or loc))
+            applyDiscord()
+        end
         leadBox:SetText(x.lead or "")
         coBox:SetText(x.coHost or "")
         local s = x.slots or {}
@@ -837,9 +958,10 @@ local function buildEditor()
         dpsBox:SetText(s.DPS and tostring(s.DPS) or "")
         noRoleCb.checkbox:SetChecked(x.noRole and true or false)
         applyNoRole()
-        f.colorKey = x.color
+        f.colorKey = nil   -- an older custom colour gives way to the kind's
         f.closeOpts, f.closeIdx = optionsWith(CLOSE_OPTIONS, x.closeLead)
         f.remindOpts, f.remindIdx = optionsWith(REMIND_OPTIONS, x.remind)
+        setLength(x.dur)
         refreshSwatches(); refreshCycles()
     end
 
@@ -854,6 +976,8 @@ local function buildEditor()
         local ts = (y and hh) and time({ year = y, month = m, day = d, hour = hh, min = mm }) or nil
         local meta = {}
         meta[#meta + 1] = ts and (GuildOS:LocalDate("%a %d %b", ts) .. string.format(" %02d:%02d", hh, mm)) or L["Enter a date and time"]
+        local lenTxt = ts and f.dur and CAL().LengthFact({ when = ts, dur = f.dur })
+        if lenTxt then meta[#meta + 1] = lenTxt end
         meta[#meta + 1] = kindLabel(f.kind)
         meta[#meta + 1] = CAL().SizeText(sizeBtn.sizeVal, true)
         if f.rep and f.rep ~= "none" and not f.editId then meta[#meta + 1] = repLabel(f.rep) end
@@ -861,6 +985,7 @@ local function buildEditor()
 
         local bits = {}
         local loc = strtrim(locBox:GetText() or "")
+        if discordCb.checkbox:GetChecked() then loc = loc ~= "" and (DISCORD .. loc) or "Discord" end
         if loc ~= "" then bits[#bits + 1] = loc end
         local lead = strtrim(leadBox:GetText() or "")
         if lead ~= "" then bits[#bits + 1] = L["Lead: "] .. lead end
@@ -1004,6 +1129,7 @@ local function buildEditor()
         f:Hide()
     end
     saveBtn:SetScript("OnClick", commit)
+    f.Commit = commit
     dateBox:SetScript("OnEnterPressed", commit)
     timeBox:SetScript("OnEnterPressed", commit)
     titleBox:SetScript("OnEnterPressed", commit)
@@ -1071,12 +1197,13 @@ local function buildEditor()
             close = close, titleFS = titleFS,
             dateBox = dateBox, timeBox = timeBox, sizeLbl = sizeLbl, sizeBtn = sizeBtn,
             kindLbl = kindLbl, kindPills = kindPills, titleBox = titleBox, dungeonBtn = dungeonBtn,
-            locBox = locBox, descBox = descBox, leadBox = leadBox, coBox = coBox,
+            locBox = locBox, discordCb = discordCb, descBox = descBox, leadBox = leadBox, coBox = coBox,
             colorLbl = colorLbl, swatches = swatches,
             quickLbl = quickLbl, quickBtns = quickBtns, repLbl = repLbl, repBtn = repBtn, laterCb = laterCb,
             shareCb = shareCb, onlyCb = onlyCb, shareHint = shareHint, levelBox = levelBox,
             tankBox = tankBox, healBox = healBox, dpsBox = dpsBox, noRoleCb = noRoleCb,
             closeLbl = closeLbl, closeBtn = closeBtn, remindLbl = remindLbl, remindBtn = remindBtn,
+            lenLbl = lenLbl, lenBtn = lenBtn,
             card = card, cardBar = cardBar, cardLines = { cardHead, cardTitle, cardMeta, cardExtra, cardZone },
             conflictFS = conflictFS, gameOnly = gameOnly,
             saveBtn = saveBtn, cancelBtn = cancelBtn, loadBtn = loadBtn, tplBtn = tplBtn,
@@ -1261,7 +1388,12 @@ function GuildOS:CreateCalendarSubArt(panel)
             local fs = H.T(c, 14, K.IVORY); fs:SetPoint("LEFT", d, "RIGHT", 4, 0); fs:SetPoint("RIGHT", c, "RIGHT", -4, 0)
             c.lines[k] = { dot = d, fs = fs }
         end
-        c:SetScript("OnClick", function(self) if self.dkey then S.sel = self.dkey; f.Render() end end)
+        c:SetScript("OnClick", function(self)
+            if self.dkey then
+                S.sel = self.dkey; f.Render()
+                if GuildOS.Aux then pcall(GuildOS.Aux.Dx, GuildOS.Aux, self.dkey) end
+            end
+        end)
         W.cells[idx] = c
         return c
     end
@@ -1380,7 +1512,7 @@ function GuildOS:CreateCalendarSubArt(panel)
         if ally and GuildOS.Alliance and GuildOS.Alliance.GuildColorHex then
             guildTag = "  |cff" .. (GuildOS.Alliance.GuildColorHex(e.guild) or "ffffff") .. "<" .. e.guild .. ">|r"
         end
-        c.head:SetText(clockWithServer(e.when) .. K.DOT .. hexOf(ec) .. kindLabel(e.kind) .. "|r" .. K.DOT
+        c.head:SetText((e._cont and L["Continues"] or clockWithServer(e.when)) .. K.DOT .. hexOf(ec) .. kindLabel(e.kind) .. "|r" .. K.DOT
             .. hexOf(ec) .. (e.title or "") .. (e.size == 0 and "" or (" (" .. (e.size or DEFAULT_SIZE) .. ")")) .. "|r"
             .. (inSeries and ("  |cff9a9a9a" .. L["(repeats)"] .. "|r") or "")
             .. (e.allianceOnly and "  |cff9a9a9a[A only]|r" or e.shareAlliance and "  |cff9a9a9a[A]|r" or "") .. guildTag)
@@ -1429,6 +1561,7 @@ function GuildOS:CreateCalendarSubArt(panel)
         -- what it asks of its people
         local facts = {}
         local function fact(label, value) facts[#facts + 1] = K.LABEL .. label .. "|r " .. value end
+        do local lf = CAL().LengthFact(e); if lf then fact(L["Lasts:"], lf) end end
         if e.location and e.location ~= "" then fact(L["Location:"], e.location) end
         if e.lead and e.lead ~= "" then fact(L["Lead:"], e.lead) end
         if e.coHost and e.coHost ~= "" then fact(L["Co-host:"], e.coHost) end
@@ -1571,11 +1704,7 @@ function GuildOS:CreateCalendarSubArt(panel)
     ------------------------------------------------------------------ the draw
     function H.collect()
         local byDay = {}
-        local function put(e)
-            local k = keyOfTs(e.when)
-            byDay[k] = byDay[k] or {}
-            byDay[k][#byDay[k] + 1] = e
-        end
+        local function put(e) bucketEvent(byDay, e) end
         for _, e in pairs(CAL():GetEvents()) do if not e.canceled and e.when and CAL():VisibleToGuild(e) then put(e) end end
         if showAlly() and CAL().AllianceEvents then
             for _, e in ipairs(CAL():AllianceEvents()) do if e.when then put(e) end end
@@ -1643,7 +1772,7 @@ function GuildOS:CreateCalendarSubArt(panel)
                         local need = (restAfter > 0) and 3 or 2
                         if left >= need or (left >= 2 and restAfter == 0) then
                             local ec = eventColor(e)
-                            put(ec, clockTs(e.when)); put(ec, (e.guild and "[A] " or "") .. (e.title or ""))
+                            put(ec, e._cont and L["Continues"] or clockTs(e.when)); put(ec, (e.guild and "[A] " or "") .. (e.title or ""))
                         elseif left >= 1 then
                             put({ r = 0.6, g = 0.58, b = 0.52 }, string.format(L["+%d more"], #evs - n + 1))
                             break
@@ -1838,7 +1967,10 @@ function GuildOS:CreateCalendarSubArt(panel)
         f.Render()
     end
     f:SetScript("OnSizeChanged", function() f.Render() end)
-    f:SetScript("OnShow", function() f.Render(); C_Timer.After(0.05, f.Render) end)
+    f:SetScript("OnShow", function()
+        f.Render(); C_Timer.After(0.05, f.Render)
+        if GuildOS.Aux then pcall(GuildOS.Aux.Sx, GuildOS.Aux, f) end
+    end)
     if Art.OnFontsRedrawn then Art.OnFontsRedrawn(f, function() f.Render() end) end
     if GuildOS.Calendar then
         GuildOS.Calendar.uiRefresh = function() if panel:IsShown() then f.Render() end end
@@ -1962,11 +2094,7 @@ function GuildOS:CreateCalendarSub(panel)
         -- Bucket events by day.
         local byDay = {}
         for _, e in pairs(CAL():GetEvents()) do
-            if not e.canceled and CAL():VisibleToGuild(e) then
-                local k = keyOfTs(e.when)
-                byDay[k] = byDay[k] or {}
-                byDay[k][#byDay[k] + 1] = e
-            end
+            if not e.canceled and CAL():VisibleToGuild(e) then bucketEvent(byDay, e) end
         end
 
         local dim = daysInMonth(f.viewYear, f.viewMonth)
@@ -1997,7 +2125,7 @@ function GuildOS:CreateCalendarSub(panel)
                 local evs = byDay[k]
                 if evs then
                     table.sort(evs, function(a, b) return a.when < b.when end)
-                    local function line(e) return date("%H:%M ", e.when) .. (e.title or "") end
+                    local function line(e) return (e._cont and "" or date("%H:%M ", e.when)) .. (e.title or "") end
                     local kc = eventColor(evs[1])
                     if #evs == 1 then
                         cell.evt2FS:SetText("")
@@ -2111,7 +2239,7 @@ function GuildOS:CreateCalendarSub(panel)
                 rule:SetPoint("TOPRIGHT", 0, -(yy + 2))
                 yy = yy + 10
             end
-            local head = UI:CreateText(child, tint(timeWithServer(e.when) .. " ", C.gold) .. tag .. (e.title or "") .. "  "
+            local head = UI:CreateText(child, tint((e._cont and L["Continues"] or timeWithServer(e.when)) .. " ", C.gold) .. tag .. (e.title or "") .. "  "
                 .. tint(e.size == 0 and "" or ("(" .. (e.size or DEFAULT_SIZE) .. ")"), soft) .. shareMark .. repMark,
                 12, C.text.r, C.text.g, C.text.b)
             head:SetPoint("TOPLEFT", 0, -yy)
@@ -2150,6 +2278,7 @@ function GuildOS:CreateCalendarSub(panel)
             -- What the event asks of its people: where, who leads, the level, the spots, the sign-ups and
             -- the reminder. Each line is shown only when the event sets it.
             local facts = {}
+            do local lf = CAL().LengthFact(e); if lf then facts[#facts + 1] = L["Lasts: "] .. lf end end
             if e.location and e.location ~= "" then facts[#facts + 1] = L["Where: "] .. e.location end
             local who = {}
             if e.lead and e.lead ~= "" then who[#who + 1] = L["Lead: "] .. e.lead end

@@ -116,7 +116,8 @@ end
 
 local function publish(act, data)
     if LV.demo or not GuildOS.SyncService then return end
-    GuildOS.SyncService:Publish("love", act, data, { priority = "NORMAL" })
+    -- a player's own action goes by the fast lane; the catch-up traffic (pull, snap) waits its turn
+    GuildOS.SyncService:Publish("love", act, data, { priority = "NORMAL", now = act ~= "snap" and act ~= "pull" })
 end
 
 ----------------------------------------------------------------------
@@ -281,9 +282,9 @@ function LV:Initialize()
             if n == 0 then return end
             if LV:Revealed() then
                 local s = LV:SealedCount()
-                if s > 0 then GuildOS:Print(string.format("|cffff6699Happy Valentine's Day!|r %d valentine%s to open. /love", s, s == 1 and "" or "s")) end
+                if s > 0 then GuildOS:CatchUp(string.format("|cffff6699Happy Valentine's Day!|r %d valentine%s to open (/valentine)", s, s == 1 and "" or "s")) end
             else
-                GuildOS:Print(string.format("|cffff6699Love Is in the Air:|r you have %d secret admirer%s. Cards open Sunday, Feb 14.", n, n == 1 and "" or "s"))
+                GuildOS:CatchUp(string.format("|cffff6699Love Is in the Air:|r %d secret admirer%s, cards open Sunday, Feb 14", n, n == 1 and "" or "s"))
             end
         end)
     end)
@@ -307,11 +308,12 @@ function LV:Preview(phase)
     end
     local real = (GetServerTime and GetServerTime()) or time()
     local at = ({ send = self.SHOW_FROM + 86400 * 5 + 3600 * 20, reveal = self.REVEAL_AT + 3600 * 19 })[phase or ""]
-    if not at then GuildOS:Print("/love preview send | reveal | off"); return end
+    if not at then GuildOS:Print("/valentine preview send | reveal | off"); return end
     self.clockShift = at - real
     local mk = keyOf(me())
     local d = { cards = {}, opens = {} }
     self.demo = d
+    if GuildOS.WakeFestival then GuildOS:WakeFestival(self) end
     local LN = GuildOS.LunarNewYear
     local names = LN and LN.DEMO_NAMES or { "Genevieve Hunt", "Ryzen Moros", "Korgran Ironborne" }
     local notes = { "You make every dungeon run better. Happy Valentine's!", "Roses are red, my gear is blue, the guild's more fun because of you.",
@@ -324,16 +326,18 @@ function LV:Preview(phase)
     end
     changed(); tabs()
     if GuildOS.Festivals then GuildOS.Compat.After(0.1, function() GuildOS.Festivals:Open("love") end) end
-    GuildOS:Print("Love Is in the Air preview: " .. phase .. ". Nothing is sent to the guild. /love preview off to stop.")
+    GuildOS:Print("Love Is in the Air preview: " .. phase .. ". Nothing is sent to the guild. /valentine preview off to stop.")
 end
 
-SLASH_OUTLAWOSLOVE1 = "/love"
+-- Not /love: that is the game's own emote, and an addon command by the same name takes it over.
+SLASH_OUTLAWOSLOVE1 = "/valentine"
+SLASH_OUTLAWOSLOVE2 = "/loveair"
 SlashCmdList.OUTLAWOSLOVE = function(msg)
     local cmd, arg = strtrim(msg or ""):match("^(%S*)%s*(.-)$")
     cmd = (cmd or ""):lower()
     if cmd == "preview" then LV:Preview((arg or ""):lower())
     elseif cmd == "pull" then LV:Pull(); GuildOS:Print("Asked the guild for the valentines.")
     elseif not LV:Visible() then
-        GuildOS:Print("Love Is in the Air runs Feb 1 to Feb 14." .. (LV:MayPreview() and " /love preview send | reveal" or ""))
+        GuildOS:Print("Love Is in the Air runs Feb 1 to Feb 14." .. (LV:MayPreview() and " /valentine preview send | reveal" or ""))
     elseif GuildOS.Festivals then GuildOS.Festivals:Open("love") end
 end

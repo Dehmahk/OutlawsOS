@@ -1,5 +1,5 @@
 ----------------------------------------------------------------------
--- OutlawOS - Event Collection view (My Toon > Event Collection), from the Event Collection mockup (Dec 2026).
+-- OutlawOS - Keepsakes Collection view (My Toon > Keepsakes Collection), from the Keepsakes Collection mockup (Dec 2026).
 -- Title row with the count, filter row, the shelves of keepsakes, then Showcase, Chat Preview and Next to Earn.
 -- The records are in Modules/Keepsakes.lua; this file only draws.
 ----------------------------------------------------------------------
@@ -62,14 +62,14 @@ function K:BuildView(parent, who)
     V.root = root
 
     ------------------------------------------------ title card
-    local top = ornate(root, 24); top:SetPoint("TOPLEFT"); top:SetPoint("TOPRIGHT"); top:SetHeight(122)
-    local chest = top:CreateTexture(nil, "ARTWORK"); chest:SetTexture(MEDIA .. "ks_chest"); chest:SetSize(70, 70); chest:SetPoint("TOPLEFT", 18, -8)
-    local title = T(top, 34, HEAD, "serifBold"); title:SetPoint("TOPLEFT", 100, -12); title:SetText("Event Collection")
+    local top = ornate(root, 24); top:SetPoint("TOPLEFT"); top:SetPoint("TOPRIGHT"); top:SetHeight(92)
+    local chest = top:CreateTexture(nil, "ARTWORK"); chest:SetTexture(MEDIA .. "ks_chest"); chest:SetSize(48, 48); chest:SetPoint("TOPLEFT", 18, -8)
+    local title = T(top, 34, HEAD, "serifBold"); title:SetPoint("TOPLEFT", 76, -10); title:SetText("Keepsakes Collection")
     V.title = title
-    local sub = T(top, 15, GOLD, "italic"); sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 2, -4)
+    local sub = T(top, 15, GOLD, "italic"); sub:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 18, 5); sub:SetPoint("RIGHT", top, "RIGHT", -330, 0); sub:SetWordWrap(false); sub:SetJustifyH("LEFT")
     sub:SetText("Keepsakes earned from guild events. Shift-click one to show it off in chat; right-click to pin it.")
-    local countT = T(top, 22, HEAD, "serifBold", "RIGHT"); countT:SetPoint("TOPRIGHT", -24, -14)
-    local cbar = goldBar(top, 18); cbar:SetPoint("TOPRIGHT", -24, -48); cbar:SetWidth(280)
+    local countT = T(top, 22, HEAD, "serifBold", "RIGHT"); countT:SetPoint("TOPRIGHT", -24, -8)
+    local cbar = goldBar(top, 18); cbar:SetPoint("TOPRIGHT", -24, -38); cbar:SetWidth(280)
     -- filter row inside the title card
     V.catBtns = {}
     local fx = 16
@@ -78,10 +78,21 @@ function K:BuildView(parent, who)
         b:SetScript("OnClick", function() V.cat = c[1]; V.paint() end)
         V.catBtns[c[1]] = b; fx = fx + 146
     end
-    local SORTS = { { "new", "Newest" }, { "name", "A to Z" }, { "rarity", "Rarity" } }
+    local SORTS = { { "new", "Newest" }, { "name", "A to Z" }, { "rarity", "Rarity" }, { "fest", "Festival" } }
     local sortB = btn(top, 150, 30, false, "", 15); sortB:SetPoint("BOTTOMLEFT", fx + 30, 8)
     sortB:SetScript("OnClick", function()
         for i, s in ipairs(SORTS) do if s[1] == V.sort then V.sort = SORTS[i % #SORTS + 1][1] break end end
+        V.paint()
+    end)
+    -- Seasonal only: show one festival's keepsakes, or all of them.
+    local festB = btn(top, 230, 30, false, "", 15); festB:SetPoint("BOTTOMLEFT", fx + 30 + 150 + 16 + 150 + 16, 8)
+    festB:SetScript("OnClick", function()
+        local order = { false }
+        for _, n in ipairs(K.FESTS) do order[#order + 1] = n end
+        local idx = 1
+        for i, n in ipairs(order) do if n == (V.fest or false) then idx = i break end end
+        local nxt = order[idx % #order + 1]
+        V.fest = nxt or nil
         V.paint()
     end)
     local lockB = CreateFrame("Button", nil, top); lockB:SetSize(150, 30); lockB:SetPoint("LEFT", sortB, "RIGHT", 16, 0)
@@ -107,38 +118,38 @@ function K:BuildView(parent, who)
 
     ------------------------------------------------ bottom row
     local show = ornate(root, 22); local prev = ornate(root, 22); local next2 = ornate(root, 22)
-    for _, f in ipairs({ show, prev, next2 }) do f:SetHeight(172) end
+    for _, f in ipairs({ show, prev, next2 }) do f:SetHeight(122) end
     show:SetPoint("BOTTOMLEFT", 0, 0)
     prev:SetPoint("LEFT", show, "RIGHT", 10, 0)
     next2:SetPoint("LEFT", prev, "RIGHT", 10, 0); next2:SetPoint("BOTTOMRIGHT", 0, 0)
     shelf:SetPoint("BOTTOM", show, "TOP", 0, 8)
     local function cardTitle(f, text, icon)
-        local ic = f:CreateTexture(nil, "ARTWORK"); ic:SetTexture(icon); ic:SetSize(24, 24); ic:SetPoint("TOPLEFT", 16, -12)
-        local t = T(f, 22, HEAD, "serifBold"); t:SetPoint("LEFT", ic, "RIGHT", 8, 0); t:SetText(text)
+        local ic = f:CreateTexture(nil, "ARTWORK"); ic:SetTexture(icon); ic:SetSize(20, 20); ic:SetPoint("TOPLEFT", 14, -8)
+        local t = T(f, 18, HEAD, "serifBold"); t:SetPoint("LEFT", ic, "RIGHT", 8, 0); t:SetText(text)
         local ln = f:CreateTexture(nil, "ARTWORK"); ln:SetColorTexture(0.75, 0.58, 0.32, 0.5); ln:SetHeight(1)
-        ln:SetPoint("TOPLEFT", 14, -42); ln:SetPoint("TOPRIGHT", -14, -42)
+        ln:SetPoint("TOPLEFT", 14, -34); ln:SetPoint("TOPRIGHT", -14, -34)
     end
     cardTitle(show, "Showcase", MEDIA .. "ks_chest")
     cardTitle(prev, "Chat Preview", "Interface\\Icons\\INV_Letter_15")
     V.pegs = {}
     for i = 1, 3 do
-        local b = CreateFrame("Button", nil, show); b:SetSize(104, 108); b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        local b = CreateFrame("Button", nil, show); b:SetSize(76, 78); b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         b.base = b:CreateTexture(nil, "BACKGROUND"); b.base:SetAllPoints(); b.base:SetTexture(MEDIA .. "ks_pedestal")
-        b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(62, 62); b.icon:SetPoint("CENTER", 0, 8)
-        b.hint = T(b, 13, CREAM, "serif", "CENTER"); b.hint:SetPoint("BOTTOM", 0, 2)
+        b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(44, 44); b.icon:SetPoint("CENTER", 0, 6)
+        b.hint = T(b, 12, CREAM, "serif", "CENTER"); b.hint:SetPoint("BOTTOM", 0, 2)
         V.pegs[i] = b
     end
-    local prevText = T(prev, 15, IVORY, "serif"); prevText:SetPoint("TOPLEFT", 18, -58); prevText:SetPoint("RIGHT", -18, 0)
+    local prevText = T(prev, 14, IVORY, "serif"); prevText:SetPoint("TOPLEFT", 18, -44); prevText:SetPoint("RIGHT", -18, 0)
     prevText:SetWordWrap(true); prevText:SetJustifyV("TOP")
-    local prevHint = T(prev, 12, SOFT, "italic"); prevHint:SetPoint("BOTTOMLEFT", 18, 14); prevHint:SetPoint("RIGHT", -18, 0); prevHint:SetWordWrap(true)
+    local prevHint = T(prev, 12, SOFT, "italic"); prevHint:SetPoint("BOTTOMLEFT", 18, 8); prevHint:SetPoint("RIGHT", -18, 0); prevHint:SetWordWrap(true)
     prevHint:SetText("Anyone with OutlawOS sees a coloured link they can click. Without it, the text still reads fine.")
     local parch = next2:CreateTexture(nil, "BACKGROUND", nil, 2); parch:SetTexture(MEDIA .. "parchment_aged"); parch:SetPoint("TOPLEFT", 8, -8); parch:SetPoint("BOTTOMRIGHT", -8, 8); parch:SetAlpha(0.9)
-    local caseT = next2:CreateTexture(nil, "ARTWORK"); caseT:SetTexture(MEDIA .. "ks_case"); caseT:SetSize(150, 150); caseT:SetPoint("LEFT", 14, 0)
-    local nextTitle = T(next2, 22, { 0.20, 0.12, 0.05 }, "serifBold", "CENTER"); nextTitle:SetWordWrap(true)
-    nextTitle:SetPoint("TOPLEFT", caseT, "TOPRIGHT", 8, -16); nextTitle:SetPoint("RIGHT", -20, 0)
-    local nextBody = T(next2, 15, { 0.28, 0.18, 0.08 }, "italic", "CENTER"); nextBody:SetWordWrap(true)
-    nextBody:SetPoint("TOPLEFT", nextTitle, "BOTTOMLEFT", 0, -8); nextBody:SetPoint("RIGHT", -20, 0)
-    local nextIcon = next2:CreateTexture(nil, "OVERLAY"); nextIcon:SetSize(60, 60); nextIcon:SetPoint("CENTER", caseT, "CENTER", 0, 6)
+    local caseT = next2:CreateTexture(nil, "ARTWORK"); caseT:SetTexture(MEDIA .. "ks_case"); caseT:SetSize(104, 104); caseT:SetPoint("LEFT", 14, 0)
+    local nextTitle = T(next2, 18, { 0.20, 0.12, 0.05 }, "serifBold", "CENTER"); nextTitle:SetWordWrap(true)
+    nextTitle:SetPoint("TOPLEFT", caseT, "TOPRIGHT", 8, -8); nextTitle:SetPoint("RIGHT", -20, 0)
+    local nextBody = T(next2, 13, { 0.28, 0.18, 0.08 }, "italic", "CENTER"); nextBody:SetWordWrap(true)
+    nextBody:SetPoint("TOPLEFT", nextTitle, "BOTTOMLEFT", 0, -4); nextBody:SetPoint("RIGHT", -20, 0)
+    local nextIcon = next2:CreateTexture(nil, "OVERLAY"); nextIcon:SetSize(42, 42); nextIcon:SetPoint("CENTER", caseT, "CENTER", 0, 6)
 
     ------------------------------------------------ tiles
     V.tiles = {}
@@ -155,16 +166,15 @@ function K:BuildView(parent, who)
         b:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:ClearLines()
             K:FillTooltip(GameTooltip, self.id, self.rec)
+            GameTooltip:AddLine("Shift-click to link in chat", 0.25, 1, 0.25)
             if self.rec then
-                GameTooltip:AddLine("Shift-click to link in chat", 0.25, 1, 0.25)
                 GameTooltip:AddLine(self.pinned and "Right-click to take it off your Showcase" or "Right-click to pin it to your Showcase", 0.25, 1, 0.25)
             end
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         b:SetScript("OnClick", function(self, button)
-            if not self.rec then return end
-            if button == "RightButton" then if mine() then K:TogglePin(self.id); V.paint() end return end
+            if button == "RightButton" then if self.rec and mine() then K:TogglePin(self.id); V.paint() end return end
             if IsShiftKeyDown() then K:InsertLink(self.id, self.rec); V.paint() end
         end)
         V.tiles[i] = b
@@ -187,21 +197,29 @@ function K:BuildView(parent, who)
         K:Forget()
         local owned = K:Owned(V.who)
         local n, total = K:Count(V.who)
-        title:SetText(mine() and "Event Collection" or (V.who .. "'s Event Collection"))
+        title:SetText(mine() and "Keepsakes Collection" or (V.who .. "'s Keepsakes Collection"))
         sub:SetText(mine() and "Keepsakes earned from guild events. Shift-click one to show it off in chat; right-click to pin it."
             or "Keepsakes this Outlaw earned from guild events. Shift-click one to link it in chat.")
         countT:SetText(n .. " / " .. total .. " collected"); cbar:Set(total > 0 and n / total or 0)
         for k, b in pairs(V.catBtns) do b:SetGold(k == V.cat) end
         for _, s in ipairs(SORTS) do if s[1] == V.sort then sortB.label:SetText("Sort: " .. s[2]) end end
+        festB:SetShown(V.cat == "seasonal")
+        festB.label:SetText("Festival: " .. (V.fest or "All"))
         box:SetTexture(MEDIA .. (V.locked and "cmp_square_on" or "cmp_square"))
         awardB:SetShown(K:MayAward() and true or false)
 
         local list = {}
         for _, c in ipairs(K.CATALOG) do
             local rec = owned[c.id]
-            if (V.cat == "all" or c.cat == V.cat) and (rec or V.locked) then list[#list + 1] = { c = c, rec = rec } end
+            local festOk = not (V.cat == "seasonal" and V.fest) or K.festOf(c) == V.fest
+            if (V.cat == "all" or c.cat == V.cat) and festOk and (rec or V.locked or c.egg) then list[#list + 1] = { c = c, rec = rec } end
         end
         table.sort(list, function(a, b)
+            if V.sort == "fest" then   -- by festival, in the year's order; within one, earned first
+                local fa, fb = K.FEST_RANK[K.festOf(a.c)] or 99, K.FEST_RANK[K.festOf(b.c)] or 99
+                if fa ~= fb then return fa < fb end
+                if a.c.cat ~= b.c.cat and (fa == 99) then return a.c.order < b.c.order end
+            end
             if (a.rec ~= nil) ~= (b.rec ~= nil) then return a.rec ~= nil end   -- earned first, locked last
             if V.sort == "name" then return a.c.name < b.c.name end
             if V.sort == "rarity" then
@@ -259,12 +277,12 @@ function K:BuildView(parent, who)
         local pinList = pinsOf()
         local pw = show:GetWidth() or 500
         for i, peg in ipairs(V.pegs) do
-            peg:ClearAllPoints(); peg:SetPoint("BOTTOMLEFT", show, "BOTTOMLEFT", math.floor((pw - 3 * 110) / 4) * i + (i - 1) * 110, 22)
+            peg:ClearAllPoints(); peg:SetPoint("BOTTOMLEFT", show, "BOTTOMLEFT", math.floor((pw - 3 * 84) / 4) * i + (i - 1) * 84, 10)
             local id = pinList[i]
             local rec = id and owned[id]
             if id and rec then
                 peg.icon:SetTexture(MEDIA .. K.BY_ID[id].icon); peg.icon:Show(); peg.hint:SetText("")
-                peg.base:SetTexture(MEDIA .. "ks_base"); peg.base:ClearAllPoints(); peg.base:SetPoint("BOTTOM", 0, 6); peg.base:SetSize(110, 30)
+                peg.base:SetTexture(MEDIA .. "ks_base"); peg.base:ClearAllPoints(); peg.base:SetPoint("BOTTOM", 0, 4); peg.base:SetSize(80, 22)
             else
                 peg.icon:Hide(); peg.hint:SetText(mine() and "Pin" or "")
                 peg.base:SetTexture(MEDIA .. "ks_pedestal"); peg.base:ClearAllPoints(); peg.base:SetAllPoints()
@@ -298,7 +316,7 @@ function K:BuildView(parent, who)
             nextIcon:Hide()
         else
             local nx
-            for _, c in ipairs(K.CATALOG) do if not owned[c.id] then nx = c break end end
+            for _, c in ipairs(K.CATALOG) do if not owned[c.id] and not c.egg then nx = c break end end
             if nx then
                 nextTitle:SetText("Next to earn")
                 nextBody:SetText(nx.name .. "\n" .. nx.how)
@@ -317,14 +335,14 @@ function K:BuildView(parent, who)
 end
 
 ----------------------------------------------------------------------
--- My Toon: the Event Collection button swaps the four cards for the view.
+-- My Toon: the Keepsakes Collection button swaps the four cards for the view.
 ----------------------------------------------------------------------
 function K:ToggleInMyToon(panel, L2)
+    local MySpecs_ArtPaint = GuildOS.MySpecs and GuildOS.MySpecs.ArtPaint
     local cards = { L2.ready, L2.stand, L2.weekC, L2.guildC }
     if not self.view then
         self.view = self:BuildView(panel)
         local r = self.view.root
-        r:SetPoint("TOPLEFT", L2.hero, "BOTTOMLEFT", 0, -10)
         r:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -12, 10)
         r:SetFrameLevel(panel:GetFrameLevel() + 4)
         r:Hide()
@@ -332,9 +350,18 @@ function K:ToggleInMyToon(panel, L2)
     end
     local r = self.view.root
     local open = not r:IsShown()
+    -- the collection takes the whole page: the banner and the Keepsakes strip step aside, and come back on Back
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", L2.hero, "TOPLEFT", 0, 0)
+    r:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -12, 10)
     for _, c in ipairs(cards) do if c then c:SetShown(not open) end end
+    if L2.hero then L2.hero:SetShown(not open) end
+    if open then
+        if L2.keep then L2.keep:Hide() end
+    end
     r:SetShown(open)
-    if L2.colBtn and L2.colBtn.label then L2.colBtn.label:SetText(open and "Back to My Toon" or ("Event Collection (" .. (K:Count()) .. ")")) end
+    if not open and MySpecs_ArtPaint then pcall(MySpecs_ArtPaint) end
+    if L2.colBtn and L2.colBtn.label then L2.colBtn.label:SetText(open and "Back to My Toon" or ("Keepsakes Collection (" .. (K:Count()) .. ")")) end
 end
 
 ----------------------------------------------------------------------
@@ -353,7 +380,7 @@ function K:OpenAward()
         d:SetBackdropColor(0.03, 0.05, 0.09, 0.98); d:SetBackdropBorderColor(0.72, 0.55, 0.25, 1)
         tinsert(UISpecialFrames, "OutlawOSAwardKeepsake")
         local t = T(d, 22, HEAD, "serifBold"); t:SetPoint("TOPLEFT", 18, -14); t:SetText("Award a keepsake")
-        local s = T(d, 12, SOFT, "italic"); s:SetPoint("TOPLEFT", 18, -44); s:SetText("For events OutlawOS can't see by itself: festivals, feasts, contests. Click the name to see the next one, right-click for the one before.")
+        local s = T(d, 12, SOFT, "italic"); s:SetPoint("TOPLEFT", 18, -44); s:SetText("For events OutlawOS can't see by itself: festivals, feasts, contests.")
         local function label(txt, y) local l = T(d, 14, GOLD, "serif"); l:SetPoint("TOPLEFT", 18, -y); l:SetText(txt) end
         label("Member", 82); label("Keepsake", 136); label("Note", 190)
         d.name = UI:CreateInput(d, 320, 26, { placeholder = "Type a name", max = 40 }); d.name:SetPoint("TOPLEFT", 120, -76)
@@ -390,10 +417,94 @@ function K:OpenAward()
             setText(d.pick, "|cff" .. r[4] .. c.name .. "|r")
             d.hint:SetText(c.give and "Handed out by an officer." or "OutlawOS awards this one by itself; hand it out only to fix a miss.")
         end
-        d.pick:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        d.pick:SetScript("OnClick", function(_, btn)
-            if btn == "RightButton" then d.idx = (d.idx - 2) % #d.list + 1 else d.idx = d.idx % #d.list + 1 end
-            show(); d.msg:SetText("")
+        -- The keepsake is a dropdown: click the button for the list, and type in its search box to narrow it
+        -- (the name, what it takes, the festival). Enter takes the top match; clicking outside closes it.
+        local arrow = d.pick:CreateTexture(nil, "OVERLAY"); arrow:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
+        arrow:SetSize(14, 14); arrow:SetPoint("RIGHT", -8, 0)
+        local ROWS, ROWH = 8, 24
+        local menu = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+        menu:SetSize(330, 36 + ROWS * ROWH + 22); menu:SetFrameStrata("TOOLTIP"); menu:EnableMouse(true); menu:Hide()   -- above the dialog and its art, so the search box is never hidden behind it
+        menu:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+        menu:SetBackdropColor(0.03, 0.05, 0.09, 0.99); menu:SetBackdropBorderColor(0.72, 0.55, 0.25, 1)
+        local catcher = CreateFrame("Button", nil, UIParent); catcher:SetAllPoints(UIParent); catcher:SetFrameStrata("FULLSCREEN_DIALOG"); catcher:Hide()
+        local function closeMenu() menu:Hide(); catcher:Hide() end
+        catcher:SetScript("OnClick", closeMenu)
+        d:HookScript("OnHide", closeMenu)
+        local search = UI:CreateInput(menu, 314, 24, { placeholder = "Type to search keepsakes", max = 40 })
+        search:SetPoint("TOPLEFT", 8, -6)
+        local shownList, offset = {}, 0
+        local rows = {}
+        local count = T(menu, 11, SOFT, "italic", "RIGHT"); count:SetPoint("BOTTOMRIGHT", -10, 6); count:SetWidth(300)
+        local function refilter()
+            local q = (search:GetText() or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+            local toks = {}
+            for w in q:gmatch("%S+") do toks[#toks + 1] = w end
+            local out = {}
+            for i, c in ipairs(d.list) do
+                local nm = c.name:lower()
+                local hay = nm .. " " .. ((c.egg and not rec) and "" or (c.how or "")):lower() .. " " .. (c.src or ""):lower() .. " " .. (c.cat or "")
+                local ok = true
+                for _, w in ipairs(toks) do if not hay:find(w, 1, true) then ok = false; break end end
+                if ok then
+                    local rank = 3
+                    if #toks == 0 then rank = 0
+                    elseif nm:sub(1, #q) == q then rank = 0
+                    elseif nm:find(toks[1], 1, true) then rank = 1
+                    else rank = 2 end
+                    out[#out + 1] = { c = c, i = i, rank = rank }
+                end
+            end
+            table.sort(out, function(a, b) if a.rank ~= b.rank then return a.rank < b.rank end return a.i < b.i end)
+            shownList = out; offset = 0
+        end
+        local function paintMenu()
+            local maxOff = math.max(0, #shownList - ROWS)
+            if offset > maxOff then offset = maxOff end
+            if offset < 0 then offset = 0 end
+            for r = 1, ROWS do
+                local row, e = rows[r], shownList[offset + r]
+                if e then
+                    local c = e.c
+                    row.icon:SetTexture(MEDIA .. c.icon)
+                    row.name:SetText("|cff" .. K.RARITY[c.rarity][4] .. c.name .. "|r")
+                    row.src:SetText(c.give and (c.src or "") or ((c.src or "") .. " (auto)"))
+                    row.sel:SetShown(e.i == d.idx)
+                    row.entry = e; row:Show()
+                else row.entry = nil; row:Hide() end
+            end
+            count:SetText(#shownList == 0 and "No keepsake matches that." or (#shownList .. " of " .. #d.list))
+        end
+        for r = 1, ROWS do
+            local row = CreateFrame("Button", nil, menu)
+            row:SetSize(314, ROWH); row:SetPoint("TOPLEFT", 8, -36 - (r - 1) * ROWH)
+            local hl = row:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 0.95, 0.8, 0.10)
+            row.sel = row:CreateTexture(nil, "BACKGROUND"); row.sel:SetAllPoints(); row.sel:SetColorTexture(0.72, 0.55, 0.25, 0.22)
+            row.icon = row:CreateTexture(nil, "ARTWORK"); row.icon:SetSize(20, 20); row.icon:SetPoint("LEFT", 2, 0)
+            row.name = T(row, 13, CREAM, "serif"); row.name:SetPoint("LEFT", 28, 0); row.name:SetWidth(190)
+            row.src = T(row, 11, SOFT, "italic", "RIGHT"); row.src:SetPoint("RIGHT", -4, 0); row.src:SetWidth(90)
+            row:SetScript("OnClick", function(self)
+                if not self.entry then return end
+                d.idx = self.entry.i; show(); d.msg:SetText(""); closeMenu()
+            end)
+            rows[r] = row
+        end
+        menu:EnableMouseWheel(true)
+        menu:SetScript("OnMouseWheel", function(_, delta) offset = offset - delta * 2; paintMenu() end)
+        search:HookScript("OnTextChanged", function() refilter(); paintMenu() end)
+        search:HookScript("OnEnterPressed", function()
+            local e = shownList[1]
+            if e then d.idx = e.i; show(); d.msg:SetText(""); closeMenu() end
+        end)
+        search:HookScript("OnEscapePressed", closeMenu)
+        d.pick:SetScript("OnClick", function()
+            if menu:IsShown() then closeMenu(); return end
+            local lvl = d:GetFrameLevel()
+            catcher:SetFrameLevel(lvl + 20); menu:SetFrameLevel(lvl + 30)
+            search:SetFrameLevel(lvl + 31); for _, row in ipairs(rows) do row:SetFrameLevel(lvl + 31) end
+            menu:ClearAllPoints(); menu:SetPoint("TOPLEFT", d.icon, "BOTTOMLEFT", 0, -6)
+            search:SetText(""); refilter()
+            offset = math.max(0, (function() for n, e in ipairs(shownList) do if e.i == d.idx then return n - 3 end end return 0 end)())
+            paintMenu(); catcher:Show(); menu:Show(); search:SetFocus()
         end)
         d.go:SetScript("OnClick", function()
             local ok, res = K:Award(strtrim(d.name:GetText() or ""), d.list[d.idx].id, d.note:GetText())
