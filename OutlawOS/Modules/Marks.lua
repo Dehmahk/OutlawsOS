@@ -2375,7 +2375,7 @@ end
 --  * the rarity is always rolled from M.CRATE_ODDS over all five rarities (it no longer shifts when you own a lot);
 --  * if you own every item of the rolled rarity, the crate pays Shards instead (M.DUPE_SHARDS), a "shards:<rarity>" prize;
 --  * pity counts per crate: after M.PITY_BY[tier] crates of that kind without a Rare or better, the next one rolls only Rare or better.
-M.ODDS2_FROM = 1797405300
+M.ODDS2_FROM = 1797746400
 M.PITY_BY = { 10, 8, 6, 5, 4 }
 M.DUPE_SHARDS = { common = 30, uncommon = 60, rare = 110, epic = 200, legendary = 400 }
 M.RARITY_RANK = { common = 1, uncommon = 2, rare = 3, epic = 4, legendary = 5 }
