@@ -56,6 +56,7 @@ end
 -- texture, the same on every panel; a larger panel repeats it rather than stretching it.
 local TILE = 256
 local FRAME_C = 36      -- 36px corner filigree; frame edges begin/end clear of the ornament
+function Art.CornerInset() return FRAME_C end   -- the Window keeps this much clear at the bottom when the footer is hidden
 local FRAME_E = 16      -- the edge thickness: the height of frame_line_h and the width of frame_line_v (a plain double line)
 local STRIP_H = 38      -- the plank strip's height, between the top edge and the panel's content
 

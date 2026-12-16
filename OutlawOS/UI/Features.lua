@@ -51,7 +51,7 @@ UI:RegisterFeature({
 
 -- The Shop (Dec 2026): Marks, the spendable side of Notoriety. Keepsakes, Showcase slots, flair, gifts, bounties.
 UI:RegisterFeature({
-    id = "shop", label = "Shop", order = 52,
+    id = "shop", label = "Shop", order = 8,   -- right of Winter Veil, left of Ledger
     build = function(c, win) GuildOS.MarksPanel:BuildTab(c) end,
 })
 

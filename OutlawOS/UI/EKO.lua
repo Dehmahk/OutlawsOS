@@ -419,10 +419,11 @@ end
 local MATRIARCH_LINE = "The Matriarch has arrived."
 -- TESTING switch: true keeps the Guild Master's login from being sent to the guild, so nobody sees the banner while
 -- the addon is being tested. Her own client still shows it. Ship false (the login goes out to the guild).
-EKO.QUIET_MATRIARCH = false   -- back on at the Guild Master's request (Dec 12; it was off Dec 11). /eko matriarch off holds it back on her client
+EKO.QUIET_MATRIARCH = false   -- ON again (Dec 15) at the Guild Master's request; set true to hold it back (that wins over /eko matriarch on). /eko matriarch off holds it back on her client
 EKO.MATRIARCH_COOLDOWN = 3600 -- seconds: nobody is sent, or shown, her login again within this long (a disconnect must not spam the guild)
 -- Is her login announcement held back? /eko matriarch (saved on this client) wins over the switch above.
 function EKO:MatriarchQuiet()
+    if self.QUIET_MATRIARCH then return true end
     local db = self:DB()
     if db and db.matriarchPing ~= nil then return not db.matriarchPing end
     return self.QUIET_MATRIARCH and true or false
@@ -3921,11 +3922,32 @@ function EKO:ParseBounties(text)
     return out
 end
 
+-- Boards planned ahead, keyed by the Monday they start (YYYY-MM-DD, the client's own clock like the week itself).
+-- When a week has no board posted, the planned one is put up by itself, so nobody has to type it on the day. An
+-- officer who posts a board by hand still wins: a hand-posted board carries a later revision than the plan.
+-- Planned Dec 15 for the Guild Master's two weeks away: weeks 6 and 7, no dungeon from weeks 4 and 5 where the
+-- tier has another to use, and the dungeons the guild clears least come first.
+EKO.BOARD_SCHEDULE = {
+    ["2026-12-21"] = "Low: Wailing Caverns\nLow: Deadmines\nMid: Blackfathom Deeps\nMid: Shadowfang Keep\nHigh: Drowned City\nHigh: Krol'dok Stronghold\nMax: Sunken Temple\nMax: Zul'Farrak",
+    ["2026-12-28"] = "Low: Hall of Thanes\nLow: Ragefire Chasm\nMid: The Stockade\nMid: Razorfen Kraul\nHigh: Uldaman\nHigh: Scarlet Monastery\nMax: Blackmaw Hold\nMax: Maraudon",
+}
+EKO.AUTO_BY = "Auto schedule"
+
+function EKO:ScheduledBoard()
+    local ws = self:WeekStart()
+    local text = self.BOARD_SCHEDULE[date("%Y-%m-%d", ws)]
+    if not text then return nil end
+    return { text = text, rev = ws + 1, by = self.AUTO_BY, week = ws }
+end
+
 function EKO:Bounties()
     local db = self:DB()
-    local b = db and db.bounty
-    if not b or not self:SameWeek(b.week) then return nil end
-    return b
+    if not db then return nil end
+    local b = db.bounty
+    if b and self:SameWeek(b.week) then return b end
+    local plan = self:ScheduledBoard()
+    if plan then db.bounty = plan; return plan end
+    return nil
 end
 
 -- Whether a dungeon is on this week's Bounty Board. The board's lines read "Low: The Hall of Thanes", matched
@@ -4006,6 +4028,18 @@ if GuildOS.SyncService then
         if EKO.journalRefresh then GuildOS:SafeCall(EKO.journalRefresh) end
     end)
 end
+
+-- An officer's client sends the planned board once the week turns, so a player on an older version, or one who was
+-- offline at the reset, gets it too. Every five minutes; it sends only a planned board, once for the week.
+local function sendPlanned()
+    local b = EKO:Bounties()
+    if b and b.by == EKO.AUTO_BY and GuildOS:IsOfficer() and EKO._planSent ~= b.week then
+        EKO._planSent = b.week
+        sendBounty(b)
+        if EKO.journalRefresh then GuildOS:SafeCall(EKO.journalRefresh) end
+    end
+end
+C_Timer.NewTicker(300, function() GuildOS:SafeCall(sendPlanned) end)
 
 local bountyEv = CreateFrame("Frame")
 bountyEv:RegisterEvent("PLAYER_LOGIN")
@@ -5615,12 +5649,31 @@ function EKO:NotorietyBoard()
         end
         mbase = db.notMonth.base or {}
     end
+    -- The month's snapshot is only taken when someone first looks, so it can be late. Dungeon clears logged since the 1st
+    -- (the journal keeps 30 days) are counted at 3 points each, and the month's gain is never less than that.
+    local lateEst = {}
+    do
+        local t = now()
+        if self._lateAt and t - self._lateAt < 60 and self._late then lateEst = self._late
+        else
+            local d0 = date("*t", t)
+            local first = time({ year = d0.year, month = d0.month, day = 1, hour = 0, min = 0, sec = 0 }) or 0
+            for _, r in ipairs(self:Runs(first)) do
+                local done = {}
+                for _, n0 in ipairs(r.who or {}) do
+                    local n = self:MainOf(n0)
+                    if not done[n] then done[n] = true; lateEst[n] = (lateEst[n] or 0) + 3 end
+                end
+            end
+            self._late, self._lateAt = lateEst, t
+        end
+    end
     local rows = {}
     for name, m in pairs(self:Roster()) do
         local score = self:Notoriety(name, m.level)
         local lvl = self:NotorietyLevel(score)
         local gain = math.max(0, score - (base[name] or score))
-        local mgain = math.max(0, score - (mbase[name] or score))
+        local mgain = math.max(0, score - (mbase[name] or score), lateEst[name] or 0)
         -- Someone offline for 21 days or more gains nothing on the weekly and monthly boards (the level stays).
         if (m.hoursOff or 0) > 21 * 24 then gain, mgain = 0, 0 end
         rows[#rows + 1] = { name = name, m = m, score = score, level = lvl, title = titleOfLevel(lvl),
@@ -12382,9 +12435,11 @@ GuildOS.Dialogs["EKO_OUTDATED"] = {
     button2 = false,
 }
 
--- Shows the popup once for each newer version a check-in reports. Remembered per character, so a login or
--- /reload does not show it again for the same version.
-local outdatedShownFor
+-- Shows the popup for a newer version a check-in reports, then again once every 24 hours until they update.
+-- Remembered per character (db.outdatedShownFor and db.outdatedShownAt), so a login or /reload within the
+-- same day does not show it again; a newer version still shows at once.
+EKO.OUTDATED_EVERY = 24 * 3600
+local outdatedShownFor, outdatedShownAt
 -- Not in combat, a dungeon or a raid: the pop-up waits until the player is out of them.
 local function outdatedQuiet() return InCombatLockdown() or IsInInstance() end
 -- The Guild Master or one of her alts (the GM Alt rank): the update notices are not for them.
@@ -12399,13 +12454,18 @@ function EKO:CheckOutdated()
     -- The Guild Master hands out the updates, so a newer version heard from a tester is not news to her.
     if EKO.IsGMAccount() then self.outdatedPending = nil; return end
     local v = self:NewerRelease()
-    if not v or outdatedShownFor == v then return end
+    if not v then return end
+    local t = now()
+    if outdatedShownFor == v and outdatedShownAt and t - outdatedShownAt < EKO.OUTDATED_EVERY then return end
     if outdatedQuiet() then self.outdatedPending = true; return end
     self.outdatedPending = nil
     local db = GuildOS.db
-    if db and db.outdatedShownFor == v then outdatedShownFor = v; return end
-    outdatedShownFor = v
-    if db then db.outdatedShownFor = v end
+    if db and db.outdatedShownFor == v and t - (tonumber(db.outdatedShownAt) or 0) < EKO.OUTDATED_EVERY then
+        outdatedShownFor, outdatedShownAt = v, db.outdatedShownAt
+        return
+    end
+    outdatedShownFor, outdatedShownAt = v, t
+    if db then db.outdatedShownFor = v; db.outdatedShownAt = t end
     local who
     local edb = self:DB()
     for name, rec in pairs(edb and edb.patchUsers or {}) do
@@ -12421,6 +12481,8 @@ outdatedWatch:RegisterEvent("PLAYER_ENTERING_WORLD")
 outdatedWatch:SetScript("OnEvent", function()
     if EKO.outdatedPending and not outdatedQuiet() then EKO:CheckOutdated() end
 end)
+-- a player who stays logged in for days still gets the reminder every 24 hours
+if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(3600, function() pcall(EKO.CheckOutdated, EKO) end) end
 
 ----------------------------------------------------------------------
 -- One-time: the joins logged before inviters were recorded (Nov 21) were all Victoria's invites,

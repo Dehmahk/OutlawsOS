@@ -28,9 +28,12 @@ K.RARITY = {
     epic      = { 0.64, 0.21, 0.93, "a335ee", "Epic" },
     legendary = { 1.00, 0.50, 0.00, "ff8000", "Legendary" },
 }
-K.MAX_PINS = 5   -- Showcase pedestals (older clients show the first three)
+-- The picture for a keepsake: most are our own art in Media, the Shop ones use a game icon (c.tex).
+function K.IconTex(c, fallback) return c and (c.tex or (c.icon and (MEDIA .. c.icon))) or (MEDIA .. (fallback or "ks_base")) end
+K.MAX_PINS = 10  -- Showcase pedestals: 5 on the first shelf, 5 more on a bought second shelf (older clients show the first five)
+K.ROW_PINS = 5
 K.RARITY_ORDER = { common = 1, uncommon = 2, rare = 3, epic = 4, legendary = 5 }
-K.CATS = { { "all", "All" }, { "general", "General" }, { "seasonal", "Seasonal" }, { "contests", "Contests" }, { "raffle", "Raffle" }, { "milestones", "Milestones" }, { "secrets", "Secrets" } }
+K.CATS = { { "all", "All" }, { "general", "General" }, { "seasonal", "Seasonal" }, { "contests", "Contests" }, { "raffle", "Raffle" }, { "milestones", "Milestones" }, { "secrets", "Secrets" }, { "shop", "Shop" } }
 
 -- The catalog. `src` is the short label under the name; `how` shows on a locked one.
 K.CATALOG = {
@@ -1106,7 +1109,7 @@ function K:FillTooltip(tt, id, rec, owner)
         local f = tipIcon(tt)
         local r0 = K.RARITY[self:RarityOf(id, rec)] or K.RARITY.common
         local locked = rec == nil   -- not earned (by this Outlaw, for a link from chat)
-        f.icon:SetTexture(MEDIA .. (locked and "ks_lock" or c.icon))
+        f.icon:SetTexture(locked and (MEDIA .. "ks_lock") or K.IconTex(c))
         if locked then f.edge:SetVertexColor(0.4, 0.4, 0.4, 1) end
         if not locked then f.edge:SetVertexColor(r0[1], r0[2], r0[3], 1) end
         f:Show()

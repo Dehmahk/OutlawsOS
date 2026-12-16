@@ -1033,7 +1033,7 @@ function CommSystem:FullSync()
 
     C_Timer.After(2, function()
         if GuildOS.TrialTracker then
-            GuildOS.TrialTracker:BroadcastTrials(nil, true)
+            GuildOS.TrialTracker:BroadcastTrials(nil, "now")   -- the Sync button: always the whole list
         end
     end)
 

@@ -62,7 +62,7 @@ function K:BuildView(parent, who)
     V.root = root
 
     ------------------------------------------------ title card
-    local top = ornate(root, 24); top:SetPoint("TOPLEFT"); top:SetPoint("TOPRIGHT"); top:SetHeight(92)
+    local top = ornate(root, 24); top:SetPoint("TOPLEFT"); top:SetPoint("TOPRIGHT"); top:SetHeight(132)
     local chest = top:CreateTexture(nil, "ARTWORK"); chest:SetTexture(MEDIA .. "ks_chest"); chest:SetSize(48, 48); chest:SetPoint("TOPLEFT", 18, -8)
     local title = T(top, 34, HEAD, "serifBold"); title:SetPoint("TOPLEFT", 76, -10); title:SetText("Keepsakes Collection")
     V.title = title
@@ -74,18 +74,18 @@ function K:BuildView(parent, who)
     V.catBtns = {}
     local fx = 16
     for _, c in ipairs(K.CATS) do
-        local b = btn(top, 140, 30, false, c[2], 15); b:SetPoint("BOTTOMLEFT", fx, 8)
+        local b = btn(top, 126, 30, false, c[2], 15); b:SetPoint("BOTTOMLEFT", fx, 46)   -- row 1: the categories
         b:SetScript("OnClick", function() V.cat = c[1]; V.paint() end)
-        V.catBtns[c[1]] = b; fx = fx + 146
+        V.catBtns[c[1]] = b; fx = fx + 132
     end
     local SORTS = { { "new", "Newest" }, { "name", "A to Z" }, { "rarity", "Rarity" }, { "fest", "Festival" } }
-    local sortB = btn(top, 150, 30, false, "", 15); sortB:SetPoint("BOTTOMLEFT", fx + 30, 8)
+    local sortB = btn(top, 150, 30, false, "", 15); sortB:SetPoint("BOTTOMLEFT", 16, 8)   -- row 2: sort, locked, festival; the actions sit on the right
     sortB:SetScript("OnClick", function()
         for i, s in ipairs(SORTS) do if s[1] == V.sort then V.sort = SORTS[i % #SORTS + 1][1] break end end
         V.paint()
     end)
     -- Seasonal only: show one festival's keepsakes, or all of them.
-    local festB = btn(top, 230, 30, false, "", 15); festB:SetPoint("BOTTOMLEFT", fx + 30 + 150 + 16 + 150 + 16, 8)
+    local festB = btn(top, 230, 30, false, "", 15); festB:SetPoint("BOTTOMLEFT", 16 + 150 + 16 + 150 + 16, 8)
     festB:SetScript("OnClick", function()
         local order = { false }
         for _, n in ipairs(K.FESTS) do order[#order + 1] = n end
@@ -99,11 +99,11 @@ function K:BuildView(parent, who)
     local box = lockB:CreateTexture(nil, "ARTWORK"); box:SetSize(18, 18); box:SetPoint("LEFT", 0, 0)
     local lockT = T(lockB, 15, CREAM, "serif"); lockT:SetPoint("LEFT", box, "RIGHT", 8, 0); lockT:SetText("Show locked")
     lockB:SetScript("OnClick", function() V.locked = not V.locked; V.paint() end)
-    local backB = btn(top, 170, 30, false, who and "Close" or "Back to My Toon", 15); backB:SetPoint("BOTTOMRIGHT", -16, 8)
+    local backB = btn(top, 160, 30, false, who and "Close" or "Back to My Toon", 15); backB:SetPoint("BOTTOMRIGHT", -16, 8)
     backB:SetScript("OnClick", function() if V.onBack then V.onBack() end end)
-    local awardB = btn(top, 170, 30, true, "Award keepsake", 15); awardB:SetPoint("RIGHT", backB, "LEFT", -8, 0)
+    local awardB = btn(top, 160, 30, true, "Award keepsake", 15); awardB:SetPoint("RIGHT", backB, "LEFT", -8, 0)
     awardB:SetScript("OnClick", function() K:OpenAward() end)
-    local marksB = btn(top, 150, 30, false, "Marks shop", 15); marksB:SetPoint("RIGHT", awardB, "LEFT", -8, 0)
+    local marksB = btn(top, 130, 30, false, "Marks shop", 15); marksB:SetPoint("RIGHT", awardB, "LEFT", -8, 0)
     marksB:SetScript("OnClick", function() if GuildOS.MarksPanel then GuildOS.MarksPanel:Open("shop") end end)
     marksB:SetShown(not who)
     V.marksB = marksB
@@ -136,13 +136,47 @@ function K:BuildView(parent, who)
     cardTitle(show, "Showcase", MEDIA .. "ks_chest")
     cardTitle(prev, "Chat Preview", "Interface\\Icons\\INV_Letter_15")
     V.pegs = {}
-    for i = 1, K.MAX_PINS do
+    for i = 1, K.ROW_PINS do
         local b = CreateFrame("Button", nil, show); b:SetSize(76, 78); b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         b.base = b:CreateTexture(nil, "BACKGROUND"); b.base:SetAllPoints(); b.base:SetTexture(MEDIA .. "ks_pedestal")
         b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(44, 44); b.icon:SetPoint("CENTER", 0, 6)
         b.hint = T(b, 12, CREAM, "serif", "CENTER"); b.hint:SetPoint("BOTTOM", 0, 2)
         V.pegs[i] = b
     end
+    -- shelf switch (a bought second shelf), tour to the next guildmate's Showcase, and a tip for the owner
+    V.shelf = 1
+    show.shelfB = btn(show, 84, 26, false, "Shelf 1", 13); show.shelfB:SetPoint("TOPRIGHT", -12, -8)
+    show.shelfB:SetScript("OnClick", function() V.shelf = (V.shelf == 1) and 2 or 1; V.paint() end)
+    show.tourB = btn(show, 124, 26, false, "Next showcase >", 13); show.tourB:SetPoint("RIGHT", show.shelfB, "LEFT", -4, 0)
+    local function tour(dir)
+        local seen = K:SeenPins()
+        local names = {}
+        for nm, rec in pairs(seen) do if type(rec) == "table" and type(rec.pins) == "table" and #rec.pins > 0 then names[#names + 1] = nm end end
+        table.sort(names)
+        if #names == 0 then return end
+        local cur = (V.who or ""):lower()
+        local pick = dir > 0 and names[1] or names[#names]
+        for i, nm in ipairs(names) do if nm == cur then pick = names[((i - 1 + dir) % #names) + 1] break end end
+        if pick == cur and #names == 1 then return end
+        V.shelf = 1
+        K:OpenFor(pick:sub(1, 1):upper() .. pick:sub(2))
+    end
+    show.tourB:SetScript("OnClick", function() tour(1) end)
+    show.prevB = btn(show, 100, 26, false, "< Previous", 13); show.prevB:SetPoint("RIGHT", show.tourB, "LEFT", -4, 0)
+    show.prevB:SetScript("OnClick", function() tour(-1) end)
+    show.tourB:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText("Showcase tour", 1, 0.82, 0.2); GameTooltip:AddLine("Visit the next guildmate's Showcase.", 1, 1, 1, true); GameTooltip:Show() end)
+    show.tourB:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    show.tipB = btn(show, 84, 26, true, "Tip 5", 13); show.tipB:SetPoint("RIGHT", show.prevB, "LEFT", -4, 0)
+    show.tipB:SetScript("OnClick", function()
+        local MK = GuildOS.Marks
+        if not (MK and V.who) then return end
+        local ok, res = MK:Tip(V.who, 5)
+        GuildOS:Print(ok and ("You left a 5-Mark tip on " .. V.who .. "'s Showcase.") or tostring(res))
+        V.paint()
+    end)
+    show.tipB:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText("Tip jar", 1, 0.82, 0.2); GameTooltip:AddLine("Send this member 5 of your Marks as a thank-you for a nice Showcase.", 1, 1, 1, true); GameTooltip:Show() end)
+    show.tipB:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    show.jar = T(show, 12, SOFT, "italic", "LEFT"); show.jar:SetPoint("TOPLEFT", 16, -38)
     local prevText = T(prev, 14, IVORY, "serif"); prevText:SetPoint("TOPLEFT", 18, -44); prevText:SetPoint("RIGHT", -18, 0)
     prevText:SetWordWrap(true); prevText:SetJustifyV("TOP")
     local shareB = btn(prev, 150, 26, false, "Share my collection", 13); shareB:SetPoint("TOPRIGHT", -14, -10)
@@ -265,10 +299,26 @@ function K:BuildView(parent, who)
         local rows = math.max(1, math.ceil(#list / cols))
         content:SetSize(W, rows * rh)
         for i, t in ipairs(V.planks) do t:Hide() end
+        -- a worn Collection backdrop (a Marks Style item) takes the place of the wooden shelves
+        local kb
+        do
+            local MK = GuildOS.Marks
+            local okf, fx = pcall(function() return MK and MK.FlairOf and MK:FlairOf(V.who or K.me()) end)
+            kb = okf and fx and fx.kb or nil
+            if kb and not (MK.OPT_BY and MK.OPT_BY["kb:" .. kb]) then kb = nil end
+        end
+        if not V.kbTex then
+            V.kbTex = root:CreateTexture(nil, "BACKGROUND")
+            V.kbDim = root:CreateTexture(nil, "BACKGROUND", nil, 1); V.kbDim:SetColorTexture(0, 0, 0, 0.38)
+        end
+        if kb then
+            V.kbTex:ClearAllPoints(); V.kbTex:SetAllPoints(scroll); V.kbTex:SetTexture(MEDIA .. "mk_kb_" .. kb .. ".tga"); V.kbTex:SetTexCoord(0, 1, 0, 1); V.kbTex:Show()
+            V.kbDim:ClearAllPoints(); V.kbDim:SetAllPoints(scroll); V.kbDim:Show()
+        else V.kbTex:Hide(); V.kbDim:Hide() end
         for r = 1, rows do
             local t = plank(r)
             t:ClearAllPoints(); t:SetPoint("TOPLEFT", 0, -(r - 1) * rh); t:SetSize(W, rh)
-            t:SetTexCoord(0, W / 256, 0, 1); t:Show()
+            t:SetTexCoord(0, W / 256, 0, 1); t:SetShown(not kb)
         end
         for _, b in ipairs(V.tiles) do b:Hide() end
         for i, it in ipairs(list) do
@@ -279,7 +329,7 @@ function K:BuildView(parent, who)
             b.id, b.rec, b.pinned = it.c.id, it.rec, pins[it.c.id] and true or false
             local rar = K.RARITY[K:RarityOf(it.c.id, it.rec)] or K.RARITY.common
             if it.rec then
-                b.icon:SetTexture(MEDIA .. it.c.icon); b.icon:SetDesaturated(false); b.icon:SetAlpha(1)
+                b.icon:SetTexture(K.IconTex(it.c)); b.icon:SetDesaturated(false); b.icon:SetAlpha(1)
                 b.frame:SetVertexColor(rar[1], rar[2], rar[3], 0.95)
                 b.glow:SetVertexColor(rar[1], rar[2], rar[3], 0.35); b.glow:Show()
                 b.name:SetText(K:Label(it.c.id, it.rec)); b.name:SetTextColor(CREAM[1], CREAM[2], CREAM[3])
@@ -299,21 +349,42 @@ function K:BuildView(parent, who)
         local BW = root:GetWidth() or 1500
         show:SetWidth(math.floor(BW * 0.34)); prev:SetWidth(math.floor(BW * 0.32))
         -- Showcase
+        if GuildOS.MarksFX then pcall(GuildOS.MarksFX.ShowBack, show, V.who or K.me(), 8, 40, 8, 6); pcall(GuildOS.MarksFX.ShelfLight, show, V.who or K.me(), 8, 40, 8, 6) end
         local pinList = pinsOf()
         local pw = show:GetWidth() or 500
+        do   -- shelf, tour and tip buttons
+            local MK0 = GuildOS.Marks
+            local lim0 = (MK0 and MK0.PinLimit and MK0:PinLimit(V.who or K.me())) or 5
+            if lim0 <= K.ROW_PINS then V.shelf = 1 end
+            show.shelfB.label:SetText("Shelf " .. V.shelf)
+            show.shelfB:SetShown(lim0 > K.ROW_PINS)
+            local others = 0
+            for nm, rec in pairs(K:SeenPins()) do if type(rec) == "table" and type(rec.pins) == "table" and #rec.pins > 0 and nm ~= (V.who or ""):lower() then others = others + 1 end end
+            show.tourB:SetShown(others > 0); show.prevB:SetShown(others > 0)
+            show.tipB:SetShown(not mine() and MK0 ~= nil)
+            if show.shelfB:IsShown() then show.tourB:ClearAllPoints(); show.tourB:SetPoint("RIGHT", show.shelfB, "LEFT", -4, 0)
+            else show.tourB:ClearAllPoints(); show.tourB:SetPoint("TOPRIGHT", -12, -8) end
+            show.tipB:ClearAllPoints()
+            show.prevB:ClearAllPoints(); show.prevB:SetPoint("RIGHT", show.tourB, "LEFT", -4, 0)
+            if show.tourB:IsShown() then show.tipB:SetPoint("RIGHT", show.prevB, "LEFT", -4, 0) else show.tipB:SetPoint("TOPRIGHT", -12, -8) end
+            local jt, jn = 0, 0
+            if MK0 and MK0.TipsFor then jt, jn = MK0:TipsFor(V.who or K.me()) end
+            show.jar:SetText(jn > 0 and ("Tip jar this week: " .. jt .. " Marks from " .. jn .. (jn == 1 and " guildmate" or " guildmates")) or "")
+        end
         for i, peg in ipairs(V.pegs) do
-            peg:ClearAllPoints(); peg:SetPoint("BOTTOMLEFT", show, "BOTTOMLEFT", math.max(2, math.floor((pw - K.MAX_PINS * 78) / (K.MAX_PINS + 1))) * i + (i - 1) * 78, 10)
+            local idx = (V.shelf - 1) * K.ROW_PINS + i
+            peg:ClearAllPoints(); peg:SetPoint("BOTTOMLEFT", show, "BOTTOMLEFT", math.max(2, math.floor((pw - K.ROW_PINS * 78) / (K.ROW_PINS + 1))) * i + (i - 1) * 78, 10)
             local MK = GuildOS.Marks
-            local limit = (MK and MK.PinLimit and MK:PinLimit(V.who or K.me())) or K.MAX_PINS
-            local locked = i > limit
-            local id = (not locked) and pinList[i] or nil
+            local limit = (MK and MK.PinLimit and MK:PinLimit(V.who or K.me())) or K.ROW_PINS
+            local locked = idx > limit
+            local id = (not locked) and pinList[idx] or nil
             local rec = id and owned[id]
             peg:SetAlpha(locked and 0.45 or 1)
             if locked then
                 peg.icon:Hide(); peg.hint:SetText(mine() and "Locked" or "")
                 peg.base:SetTexture(MEDIA .. "ks_pedestal"); peg.base:ClearAllPoints(); peg.base:SetAllPoints()
             elseif id and rec then
-                peg.icon:SetTexture(MEDIA .. K.BY_ID[id].icon); peg.icon:Show(); peg.hint:SetText("")
+                peg.icon:SetTexture(K.IconTex(K.BY_ID[id])); peg.icon:Show(); peg.hint:SetText("")
                 peg.base:SetTexture(MEDIA .. "ks_base"); peg.base:ClearAllPoints(); peg.base:SetPoint("BOTTOM", 0, 4); peg.base:SetSize(80, 22)
             else
                 peg.icon:Hide(); peg.hint:SetText(mine() and "Pin" or "")
@@ -327,7 +398,13 @@ function K:BuildView(parent, who)
                 GameTooltip:Show()
             end)
             peg:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            do
+                local FX = GuildOS.MarksFX
+                local owner = V.who or K.me()
+                if FX then pcall(FX.Peg, peg, owner, idx, (id and rec) and true or false, rec and rec.at, mine(), function() V.paint() end) end
+            end
             peg:SetScript("OnClick", function(_, button)
+                if GuildOS.MarksFX and GuildOS.MarksFX.Unwrap(peg) then return end
                 if locked then
                     if mine() and GuildOS.MarksPanel then GuildOS.MarksPanel:Open("shop") end
                 elseif id and rec then
@@ -357,7 +434,7 @@ function K:BuildView(parent, who)
                 nextTitle:SetText("Next to earn")
                 local cur, goal = K:ProgressOf(nx.id, V.who)
                 nextBody:SetText(nx.name .. "\n" .. nx.how .. ((cur and goal) and ("  (" .. cur .. " / " .. goal .. ")") or ""))
-                nextIcon:SetTexture(MEDIA .. nx.icon); nextIcon:SetDesaturated(true); nextIcon:SetAlpha(0.65); nextIcon:Show()
+                nextIcon:SetTexture(K.IconTex(nx)); nextIcon:SetDesaturated(true); nextIcon:SetAlpha(0.65); nextIcon:Show()
             else
                 nextTitle:SetText("Every keepsake!")
                 nextBody:SetText("The whole collection. The Outlaws salute you.")
@@ -452,7 +529,7 @@ function K:OpenAward(prefill)
         local function show()
             local c = d.list[d.idx]
             local r = K.RARITY[c.rarity]
-            d.icon:SetTexture(MEDIA .. c.icon)
+            d.icon:SetTexture(K.IconTex(c))
             setText(d.pick, "|cff" .. r[4] .. c.name .. "|r")
             d.hint:SetText(c.give and "Handed out by an officer." or "OutlawOS awards this one by itself; hand it out only to fix a miss.")
         end
@@ -504,7 +581,7 @@ function K:OpenAward(prefill)
                 local row, e = rows[r], shownList[offset + r]
                 if e then
                     local c = e.c
-                    row.icon:SetTexture(MEDIA .. c.icon)
+                    row.icon:SetTexture(K.IconTex(c))
                     row.name:SetText("|cff" .. K.RARITY[c.rarity][4] .. c.name .. "|r")
                     row.src:SetText(c.give and (c.src or "") or ((c.src or "") .. " (auto)"))
                     row.sel:SetShown(e.i == d.idx)

@@ -23,13 +23,13 @@ GuildOS.NAMESPACE         = "GuildOS"
 do
     local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
     local ok, v = pcall(function() return get and get("OutlawOS", "Version") end)
-    GuildOS.VERSION = (ok and type(v) == "string" and v:match("^%d+%.%d+%.%d+$") and v) or "1.53.36"
+    GuildOS.VERSION = (ok and type(v) == "string" and v:match("^%d+%.%d+%.%d+$") and v) or "2.00.03"
 end
 -- A build being tested on the author's PC: it does not tell the guild its version, so nobody gets an "OutlawOS might
 -- be outdated" pop-up for a build that is not on CurseForge yet. Set to false in the build that is uploaded.
 GuildOS.TEST_BUILD        = false
 -- Private testing: no version check-in or check-in list to the guild. Set to false before releasing.
-GuildOS.QUIET_CHECKIN     = false
+GuildOS.QUIET_CHECKIN     = false   -- the version check-in is ON (it tells the guild which OutlawOS you run)
 GuildOS.COMM_VERSION      = 1
 
 -- ── SavedVariables ────────────────────────────────────────────────

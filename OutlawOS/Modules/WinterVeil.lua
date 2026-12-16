@@ -761,8 +761,11 @@ function WV:_AutoDraw()
     -- catch-up answer is large and can take a while), not that nobody drew: a second circle splits the guild.
     -- An officer can still /veil draw by hand.
     if self:Now() > self.JOIN_UNTIL + 2 * 3600 then return end
-    GuildOS.Compat.After(30 + math.random() * 60, function()
-        if self:MayDraw() then self:Draw() end
+    -- Ask the guild for the event first, then wait a few minutes (a different wait for every officer) so an
+    -- answer that is already on its way lands before we draw. If anyone has drawn by then, we do not.
+    self:Pull()
+    GuildOS.Compat.After(120 + math.random() * 240, function()
+        if self:MayDraw() then self:Pull(); GuildOS.Compat.After(20, function() if self:MayDraw() then self:Draw() end end) end
     end)
 end
 

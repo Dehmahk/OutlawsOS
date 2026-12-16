@@ -1532,7 +1532,15 @@ local function createWindow()
         rule:SetPoint("TOPRIGHT", 0, -(top + titleH))
         content:ClearAllPoints()
         content:SetPoint("TOPLEFT", pad, -(top + titleH + ruleH + pad))
-        content:SetPoint("BOTTOMRIGHT", -pad, footLift + (footHidden and 0 or footH()) + pad)
+        -- With the footer hidden, the Outlaw window's ornate bottom corners (36 px) and edge used to sit over the bottom of the
+        -- pages and chop their menus (Celestria, Dec 16). Keep room for them; a flat window needs none.
+        local cornerRoom = 0
+        if GuildOS.Art and GuildOS.Art.Active() then
+            -- the real corner size less the pad the content already keeps, so nothing is cut off and no strip is wasted
+            cornerRoom = math.max(0, ((GuildOS.Art.CornerInset and GuildOS.Art.CornerInset()) or 36) - pad)
+        end
+        local footRoom = footHidden and cornerRoom or footH()
+        content:SetPoint("BOTTOMRIGHT", -pad, footLift + footRoom + pad)
 
         local home = self.tabPanels[HOME]
         if changed and isWatch and self.activeTab ~= HOME and not (home and home.buildFailed) then

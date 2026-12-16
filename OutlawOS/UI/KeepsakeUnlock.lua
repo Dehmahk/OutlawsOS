@@ -93,7 +93,7 @@ function KU:Next()
     local r = c.rarity or "common"
     local rc = K.RARITY[r] or K.RARITY.common
     f.bg:SetTexture(MEDIA .. (FRAME[r] or FRAME.common))
-    f.icon:SetTexture(MEDIA .. (c.icon or "ks_base"))
+    f.icon:SetTexture(GuildOS.Keepsakes.IconTex(c))
     f.name:SetFont(f.name:GetFont(), 22, "")
     f.name:SetText(c.name)
     local size = 22

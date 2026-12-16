@@ -1846,6 +1846,11 @@ local function buildArtDetail()
     f.name = T(f, 38, K.HEAD, "serifBold"); f.name:SetPoint("TOPLEFT", f.portrait, "TOPRIGHT", 22, -2)
     f.sub = T(f, 20, K.GOLD); f.sub:SetPoint("TOPLEFT", f.name, "BOTTOMLEFT", 0, -6)
     f.where = T(f, 16, K.CREAM); f.where:SetPoint("BOTTOMLEFT", f.name, "BOTTOMRIGHT", 24, 6)
+    -- Marks styles (UI/MarksFX.lua): frame, banner, name colour and glow, title
+    if GuildOS.MarksFX then
+        local okfx, set = pcall(GuildOS.MarksFX.New, f, f.portrait, 112, 112, { fs = function(size, col) return T(f, size, col) end })
+        if okfx then f.fx = set end
+    end
     f.chips = {}
     for i = 1, 6 do
         local c = CreateFrame("Frame", nil, f); c:SetSize(200, 42)
@@ -1879,7 +1884,7 @@ local function buildArtDetail()
     f.showC = card("Showcase", KMED .. "ks_chest")
     f.show = f.showC
     f.show.slots = {}
-    for i = 1, ((GuildOS.Keepsakes and GuildOS.Keepsakes.MAX_PINS) or 3) do
+    for i = 1, ((GuildOS.Keepsakes and GuildOS.Keepsakes.ROW_PINS) or 3) do
         local b = CreateFrame("Button", nil, f.showC)
         b.base = b:CreateTexture(nil, "BACKGROUND"); b.base:SetTexture(KMED .. "ks_base"); b.base:SetPoint("BOTTOMLEFT"); b.base:SetPoint("BOTTOMRIGHT")
         b.glow = b:CreateTexture(nil, "BORDER"); b.glow:SetTexture(KMED .. "ks_glow"); b.glow:SetBlendMode("ADD")
@@ -2239,11 +2244,47 @@ local function populateArt(data)
     if tc then f.portrait.t:SetTexCoord(tc[1], tc[2], tc[3], tc[4]); f.figClass:SetTexCoord(tc[1], tc[2], tc[3], tc[4]) end
     f.portrait.edge:SetColorTexture(cr, cg, cb, 0.9)
     f.name:SetText(data.name or "?")
+    if f.fx then pcall(GuildOS.MarksFX.Paint, f.fx, data.name, f.name, { 0.98, 0.86, 0.58 }) end
+    if GuildOS.Marks and GuildOS.Marks.PlayProfileSound then pcall(GuildOS.Marks.PlayProfileSound, GuildOS.Marks, data.name) end
     f.sub:SetText(string.format(L["Level %d %s %s"], data.level or 0, (data.race and data.race ~= "") and data.race or "", data.classDisplay or data.class or "")
         .. "   |   " .. (data.rank or ""))
+    do   -- roster tag and the line under the name, if the member bought them
+        local MK0 = GuildOS.Marks
+        local okx, fxx = pcall(function() return MK0 and MK0.FlairOf and MK0:FlairOf(data.name) end)
+        if okx and type(fxx) == "table" and (fxx.tag or fxx.line) then
+            f.sub:SetText(f.sub:GetText() .. "   |cffe6c065" .. (fxx.tag and ("[" .. fxx.tag .. "]") or "") .. "|r  |cffd9cdb0" .. (fxx.line or "") .. "|r")
+        end
+    end
     local rec = GuildOS.GetMemberRecord and GuildOS:GetMemberRecord(data.name, data.realm) or data
     local online = rec and (rec.isOnline or rec.online)
     f.where:SetText((online and "|cff5fd35f" .. L["Online"] .. "|r" or "|cff6a6a6a" .. L["Offline"] .. "|r") .. ((rec and rec.zone and rec.zone ~= "") and ("  \226\128\162  " .. rec.zone) or ""))
+    do   -- a cheer from the last day and the collector badge, after the zone
+      local MK = GuildOS.Marks
+      if MK and MK.CheersFor then
+        local okc, extra = pcall(function()
+          local t = {}
+          local c = MK:CheersFor(data.name)[1]
+          if c then t[#t + 1] = "|cffffd070" .. c.from .. ":|r " .. c.text end
+          local bn = MK:Badge(data.name)
+          if bn then t[#t + 1] = "|cffc9a24d" .. bn .. "|r" end
+          return table.concat(t, "  \226\128\162  ")
+        end)
+        if okc and extra and extra ~= "" then f.where:SetText((f.where:GetText() or "") .. "  \226\128\162  " .. extra) end
+      end
+    end
+    -- a title worn after the name pushes the status line along, and keeps it clear of the buttons
+    do
+        local tt = f.fx and f.fx.title
+        f.where:ClearAllPoints()
+        if tt and tt:IsShown() then
+            f.where:SetPoint("BOTTOMLEFT", tt, "BOTTOMRIGHT", 18, 0)
+            local room = (f:GetWidth() or 1100) - 300 - 180 - (f.name:GetStringWidth() or 0) - (tt:GetStringWidth() or 0) - 18
+            f.where:SetWidth(math.max(90, room)); f.where:SetWordWrap(false)
+        else
+            f.where:SetPoint("BOTTOMLEFT", f.name, "BOTTOMRIGHT", 24, 6)
+            f.where:SetWidth(0)
+        end
+    end
     -- chips: notoriety, trial, sponsor
     local E = GuildOS.EKO
     local score, label = 0, nil
@@ -2387,14 +2428,18 @@ local function populateArt(data)
             if it then
                 local c = KS.BY_ID[it.id]
                 local r = KS.RARITY[KS:RarityOf(it.id, it.rec)] or KS.RARITY.common
-                b.t:SetTexture("Interface\\AddOns\\OutlawOS\\Media\\" .. c.icon); b.edge:SetVertexColor(r[1], r[2], r[3], 0.95)
+                b.t:SetTexture(GuildOS.Keepsakes.IconTex(c)); b.edge:SetVertexColor(r[1], r[2], r[3], 0.95)
                 do   -- a Showcase frame bought with Marks recolours the edge
                     local MK = GuildOS.Marks
                     local okF, fxm = pcall(function() return MK and MK.FlairOf and MK:FlairOf(nm) end)
                     local fr = okF and fxm and fxm.frame and MK.FRAME_BY[fxm.frame]
                     if fr then b.edge:SetVertexColor(fr[3][1], fr[3][2], fr[3][3], 1) end
                 end
-                b.glow:SetVertexColor(r[1], r[2], r[3], 0.45)
+                do
+                    local MK2 = GuildOS.Marks
+                    local okg, pgc = pcall(function() return MK2 and MK2.OptRGB and MK2:OptRGB(nm, "pg") end)
+                    if okg and pgc then b.glow:SetVertexColor(pgc[1], pgc[2], pgc[3], 0.7) else b.glow:SetVertexColor(r[1], r[2], r[3], 0.45) end
+                end
                 b.id, b.rec, b.owner = it.id, it.rec, nm
                 b.t:Show(); b.edge:Show(); b.glow:Show(); b.base:Show(); b.empty:Hide()
             else
@@ -2402,6 +2447,43 @@ local function populateArt(data)
                 b.t:Hide(); b.edge:Hide(); b.glow:Hide(); b.base:Hide(); b.empty:SetShown(#list > 0)
             end
             b:Show()
+        end
+        -- Showcase upgrades bought with Marks: backdrop, lighting, stand and caption, pedestal skins
+        do
+            local MEDP = "Interface\\AddOns\\OutlawOS\\Media\\"
+            local FX = GuildOS.MarksFX
+            local MK3 = GuildOS.Marks
+            if FX and MK3 then
+                local okf3, fx3 = pcall(MK3.FlairOf, MK3, nm)
+                fx3 = (okf3 and type(fx3) == "table") and fx3 or {}
+                local cardW = f.showC:GetWidth() or 400
+                pcall(FX.ShowBack, f.showC, nm, 10, 44, 10, 8)
+                pcall(FX.ShelfLight, f.showC, nm, 10, 44, 10, 8)
+                local extra = (fx3.st and 36 or 0) + (fx3.cp and 18 or 0)
+                for i, b in ipairs(f.show.slots) do
+                    local s0 = b:GetWidth() or 70
+                    f.show.SizeSlot(b, s0)
+                    local pt, rel, rp, x0, y0 = b:GetPoint(1)
+                    if extra > 0 then
+                        local s1 = math.max(44, s0 - extra)
+                        f.show.SizeSlot(b, s1)
+                        if pt then b:ClearAllPoints(); b:SetPoint(pt, rel, rp, (x0 or 0) + (s0 - s1) / 2, 14 + extra) end
+                    end
+                    local sw = b:GetWidth() or s0
+                    b.base:ClearAllPoints(); b.base:SetTexture(MEDP .. "ks_base")
+                    b.base:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0); b.base:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
+                    b.base:SetHeight(math.floor(sw * 0.28))
+                    local list3 = list[i]
+                    local skinId = fx3.ps and MK3.OPT_BY and MK3.OPT_BY["ps:" .. fx3.ps] and fx3.ps
+                    if list3 and skinId then
+                        local bw = math.floor(sw * 0.82)
+                        b.base:ClearAllPoints(); b.base:SetTexture(MEDP .. "mk_ps_" .. skinId .. ".tga"); b.base:SetPoint("BOTTOM", b, "BOTTOM", 0, 0); b.base:SetSize(bw, bw)
+                        b.t:ClearAllPoints(); b.t:SetPoint("BOTTOM", b.base, "BOTTOM", 0, math.floor(bw * 0.60))
+                    end
+                end
+                if extra > 0 then pcall(FX.Stand, f.showC, nm, have or 0, total or 0, 18, 10, cardW - 36)
+                elseif f.showC.fxStand then f.showC.fxStand:Hide(); f.showC.fxStandFS:Hide(); f.showC.fxCap:Hide() end
+            end
         end
     end
     f.recStats[1].v:SetText(joined and (date("%b %d, %Y", joined) .. "\n|cffb9ab8e(" .. daysAgo(joined) .. (via and (", alt " .. (via:match("^(%S+)") or via)) or "") .. ")|r") or "\226\128\148")

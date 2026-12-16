@@ -40,6 +40,9 @@ local function printHelp()
     helpLine("/outlawos open <feature>", L["Open a tab (roster, raids, loot, guild...)"])
     helpLine("/outlawos find <text>", L["Search members by name, class, level or note"])
     helpLine("/outlawos marks", "Open the Marks window: shop, gifts, profile, guild and history")
+    helpLine("/outlawos marks vouchers", "List unpaid crate gold vouchers (officers see everyone's)")
+    helpLine("/outlawos marks crates on|off", "Show or hide the small panel when a guildmate opens a crate")
+    helpLine("/outlawos marks sounds on|off", "Turn the sound other members' profile cards play on or off")
     helpLine("/outlawos marks grant|void <name> ...", "Officers: grant Marks, or void a ledger entry")
     helpLine("/outlawos keepsakes share|log|stats", "Share your collection, see the award history, or see your standing")
     helpLine("/outlawos analytics",   L["Guild analytics and activity stats"])
@@ -278,6 +281,62 @@ local function handleCommand(msg)
             local who = rest ~= "" and rest or M.me()
             local b = M:Breakdown(who)
             GuildOS:Print(string.format("Marks for %s: %d (Notoriety %d, mentors %d, claims %d, grants %d, gifts %d, boosts %d, spent %d).", M:Proper(b.fam), b.balance, b.notoriety, b.mentor, b.claims, b.granted, b.gifts, b.bonus, b.spent))
+        elseif sub == "sounds" then
+            local v = rest:lower():match("^(%S+)")
+            GuildOS.db.settings = GuildOS.db.settings or {}
+            if v == "on" then GuildOS.db.settings.marksSoundOff = nil elseif v == "off" then GuildOS.db.settings.marksSoundOff = true end
+            GuildOS:Print("Profile sounds are " .. (GuildOS.db.settings.marksSoundOff and "off" or "on") .. ". /outlawos marks sounds on|off")
+        elseif sub == "vouchers" then
+            local officer = GuildOS:IsOfficer()
+            local list = M:Vouchers(not officer)
+            local n = 0
+            for _, vo in ipairs(list) do
+                if not vo.paid and n < 15 then n = n + 1; GuildOS:Print(M:Proper(vo.fam) .. ": " .. M:GoldText(vo.amt) .. " voucher from " .. date("%d %b", vo.at) .. " (unpaid)") end
+            end
+            if n == 0 then GuildOS:Print("No unpaid gold vouchers.") end
+            if officer then GuildOS:Print("This week: " .. M:GoldText(M:VoucherWeek()) .. " of " .. M:GoldText(M.GOLD_CAP_WEEK) .. " won.") end
+        elseif sub == "crates" then
+            local v = rest:lower():match("^(%S+)")
+            GuildOS.db.settings = GuildOS.db.settings or {}
+            if v == "on" then GuildOS.db.settings.marksCratesOff = nil elseif v == "off" then GuildOS.db.settings.marksCratesOff = true
+            elseif v == "test" and GuildOS.CrateOpen then GuildOS.CrateOpen:Test(2) return end
+            GuildOS:Print("Guild crate openings are " .. (GuildOS.db.settings.marksCratesOff and "off" or "on") .. ". /outlawos marks crates on|off")
+        elseif sub == "resetspin" then
+            if not (IsGuildLeader and IsGuildLeader()) then GuildOS:Print("Only the Guild Master can use this.") return end
+            GuildOS.db.marksSpinTest = true
+            GuildOS:Print("Lucky Draw: you have one free TEST spin (nothing is paid, nothing is saved). Open Marks > Earn. Run this again for another.")
+            if GuildOS.MarksPanel and GuildOS.MarksPanel.Paint then pcall(GuildOS.MarksPanel.Paint, GuildOS.MarksPanel) end
+        elseif sub == "table" or sub == "practice" then
+            if GuildOS.MarksTable and GuildOS.MarksTable.Practice then GuildOS.MarksTable:Practice(rest:match("%d")) else GuildOS:Print("The table needs a full WoW restart after this update.") end
+        elseif sub == "sit" or sub == "invite" then
+            -- The same as the right-click line, for when a menu leaves it out: /outlawos marks sit <name> (or your target).
+            local who = rest:match("^%s*(.-)%s*$")
+            if who == "" and UnitExists("target") and UnitIsPlayer("target") then who = UnitName("target") end
+            if who == "" then GuildOS:Print("/outlawos marks sit <name>  (or target a guildmate first)") return end
+            if GuildOS.MarksTable and GuildOS.MarksTable.Invite then GuildOS.MarksTable:Invite(who) else GuildOS:Print("The table needs a full WoW restart after this update.") end
+        elseif sub == "testfund" then
+            if not (IsGuildLeader and IsGuildLeader()) then GuildOS:Print("Only the Guild Master can use the test fund.") return end
+            local v = rest:lower():match("^(%S+)")
+            if v == "off" then GuildOS.db.marksTestFund = 0
+            elseif tonumber(v) then GuildOS.db.marksTestFund = math.max(0, math.min(1000000, math.floor(tonumber(v)))) end
+            M:Dirty()
+            GuildOS:Print("Marks test fund: " .. (tonumber(GuildOS.db.marksTestFund) or 0) .. " (this computer only, never synced). /outlawos marks testfund <amount|off>")
+            if GuildOS.MarksPanel and GuildOS.MarksPanel.Paint then pcall(GuildOS.MarksPanel.Paint, GuildOS.MarksPanel) end
+        elseif sub == "report" then
+            -- /outlawos marks report [days|all]: what people buy, for balancing (also in the Shop's Admin tab)
+            local arg = rest:match("^%s*(%S*)")
+            local days = (arg == "all") and nil or (tonumber(arg) or 30)
+            local L = M:SalesLines(days)
+            for _, l in ipairs(L) do GuildOS:Print(l == "" and " " or l) end
+            pcall(M.SnapshotStats, M, true, days)
+        elseif sub == "sendcrates" then
+            -- Guildmaster: /outlawos marks sendcrates <all|name> [1-5|all]  (1 Plain .. 5 Kingpin; "all" sends one of each)
+            local who, what = rest:match("^(.-)%s*(%S*)$")
+            if what == "" or not (what == "all" or tonumber(what)) then who, what = rest:match("^%s*(.-)%s*$"), "all" end
+            if who == "" then GuildOS:Print("/outlawos marks sendcrates <all|name> [1-5|all]   (or use the Admin tab in the Shop)") return end
+            local tiers = (what == "all") and { 1, 2, 3, 4, 5 } or { tonumber(what) }
+            local ok, r, n = M:SendCrates((who:lower() == "all") and "*" or who, tiers)
+            GuildOS:Print(ok and ("Sent " .. n .. " crate" .. (n == 1 and "" or "s") .. " to " .. r .. ".") or tostring(r))
         elseif sub == "grant" then
             local name, amt, why = rest:match("^(%S+%s?%S*)%s+(%d+)%s*(.*)$")
             if not name then GuildOS:Print("/outlawos marks grant <name> <amount> [reason]") return end

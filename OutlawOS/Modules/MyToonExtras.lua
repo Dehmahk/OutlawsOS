@@ -1772,6 +1772,19 @@ function MySpecs.BuildArtPage(panel, x)
   local crown = hero:CreateTexture(nil, "ARTWORK"); crown:SetTexture("Interface\\GroupFrame\\UI-Group-LeaderIcon"); crown:SetSize(20, 20)
   crown:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 2, -6)
   local rank = T(hero, 21, IVORY, "serif"); rank:SetPoint("LEFT", crown, "RIGHT", 8, 0)
+  -- Marks profile styles (UI/MarksFX.lua): frame and its animation, backdrop, banner, name colour and glow,
+  -- title, roster tag, line under the name, cheers and the collector badge.
+  do
+    local FX = GuildOS.MarksFX
+    local tagFS = T(hero, 20, { 0.98, 0.86, 0.58 }, "serifBold")
+    local lineFS = T(hero, 17, IVORY, "serif"); lineFS:SetPoint("TOPLEFT", crown, "BOTTOMLEFT", 0, -8)
+    local set = FX and FX.New(hero, pfr, 130, 130, { fs = function(size, col) return T(hero, size, col, "serif") end })
+    if set then
+      set.cheers:SetPoint("TOPLEFT", lineFS, "BOTTOMLEFT", 0, -6)
+      set.badgeTex:SetPoint("LEFT", rank, "RIGHT", 18, 0); set.badgeFS:SetPoint("LEFT", set.badgeTex, "RIGHT", 6, 0)
+    end
+    name.fx = { set = set, tag = tagFS, line = lineFS, title = set and set.title }
+  end
   local stats = {}
   local STAT_DEF = { { "ld_k6", "Bounty Points\nthis week" }, { "wt_trophy", "Clears this week" }, { "ld_k6", "Bounty Points all time" }, { "wt_trophy", "Clears all time" } }
   for i, d in ipairs(STAT_DEF) do
@@ -2226,6 +2239,22 @@ function MySpecs.BuildArtPage(panel, x)
       end
     elseif SetPortraitTexture then SetPortraitTexture(Wd.portrait, "player") end
     Wd.name:SetText(me); Wd.name:SetTextColor(cr, cg, cb)
+    do   -- Marks styles
+      local fxw = Wd.name.fx
+      local MK, FX = GuildOS.Marks, GuildOS.MarksFX
+      local okf, fx = pcall(function() return MK and MK.FlairOf and MK:FlairOf(me) or {} end)
+      fx = okf and fx or {}
+      if fxw and fxw.set and FX then
+        pcall(FX.Paint, fxw.set, me, Wd.name, { cr, cg, cb })
+      end
+      if fxw then
+        local hasTitle = fxw.title and (fxw.title:GetText() or "") ~= ""
+        fxw.tag:ClearAllPoints()
+        if hasTitle then fxw.tag:SetPoint("LEFT", fxw.title, "RIGHT", 10, 0) else fxw.tag:SetPoint("LEFT", Wd.name, "RIGHT", 12, -6) end
+        fxw.tag:SetText(fx.tag and fx.tag ~= "" and ("[" .. fx.tag .. "]") or "")
+        fxw.line:SetText(fx.line or "")
+      end
+    end
     local rn, ri = rankInfo()
     Wd.rank:SetText(GuildOS:ShownRank(UnitName("player"), rn) or "Not in a guild")
     -- The rank's symbol, as guild chat shows it; the old crown only for a Guild Master with none.
@@ -2809,7 +2838,7 @@ function MySpecs.BuildArtPage(panel, x)
             local r = K:RarityOf(id, rec)
             local rc = K.RARITY[r] or K.RARITY.common
             b.id, b.rec = id, rec
-            b.icon:SetTexture(MEDIA .. (c.icon or "ks_base")); b.icon:Show()
+            b.icon:SetTexture(K.IconTex(c)); b.icon:Show()
             b.frame:SetTexture(MEDIA .. "mt_slot_" .. (K.RARITY[r] and r or "common"))
             b.glow:SetVertexColor(rc[1], rc[2], rc[3]); b.glow:SetAlpha(0.55)
           else

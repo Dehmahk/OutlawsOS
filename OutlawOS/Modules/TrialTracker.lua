@@ -988,11 +988,30 @@ local function sameSig(a, b)
     return as == bs
 end
 
-local sentSig = {}
+-- What this client has already sent for each trial, kept between sessions as a short hash. Before, the list was empty
+-- at every login, so every officer re-sent all of its trials (a perf report: 1,697 records in 86 batches, 1.2 s of work
+-- and 50 MB of garbage in the first minutes). Now a login sends only what changed since the last session; an officer who
+-- needs the whole list still gets it through the guild sync request (the full dump) or the Sync button.
+local function sh(sg)
+    local h = 5381
+    for i = 1, #sg do h = (h * 33 + sg:byte(i)) % 4294967291 end
+    return h
+end
+local sentSig = setmetatable({}, {
+    __index = function(_, k) local d = GuildOS.db and GuildOS.db.trialSentH; return d and d[k] end,
+    __newindex = function(_, k, v)
+        if not GuildOS.db then return end
+        local d = GuildOS.db.trialSentH
+        if not d then d = {}; GuildOS.db.trialSentH = d end
+        d[k] = v ~= nil and sh(v) or nil
+    end,
+})
+local inSeenSig, inSeenAt = {}, {}   -- the last signature merged in for each trial, and when
 
 function TrialTracker:BroadcastTrials(windowSecs, everything)
     -- `everything` (login, the manual sync): send every open trial whatever was sent before.
-    if everything then self.bcastEverything = true end
+    -- everything == "now" is the Sync button: it always sends the lot. Any other full dump is held to one per 15 minutes.
+    if everything then self.bcastEverything = (everything == "now" or self.bcastEverything == "now") and "now" or true end
     -- Login and every change ask for a broadcast within seconds of each other; one send covers them all.
     -- A full request that arrives while a windowed one waits makes it a full one.
     if not windowSecs then self.bcastFull = true end
@@ -1015,6 +1034,19 @@ function TrialTracker:BroadcastTrialsNow(windowSecs, everything)
 
     local trials = GuildOS.db.trials
     if not trials or not next(trials) then return end
+
+    -- A full dump of every open trial goes out at most once every 15 minutes, unless the Sync button asked for it.
+    -- In between, only trials that changed are sent (the same rule as every other pass), so a pile of
+    -- "send me everything" requests no longer makes every officer repeat the whole list.
+    if everything then
+        local t0 = GetServerTime()
+        if everything ~= "now" and self.lastFullDump and (t0 - self.lastFullDump) < 15 * 60 then
+            everything = nil
+            if GuildOS.Perf then GuildOS.Perf:Count("trial sync full held back") end
+        else
+            self.lastFullDump = t0
+        end
+    end
 
     -- Only trials that can still change hands: unresolved trials whose member is still here,
     -- and anything touched in the last 30 days.
@@ -1050,7 +1082,7 @@ function TrialTracker:BroadcastTrialsNow(windowSecs, everything)
 
             if eligible then
                 local sg = sigOf(t)
-                if windowSecs or everything or sentSig[key] ~= sg then
+                if windowSecs or everything or sentSig[key] ~= sh(sg) then
                     sentSig[key] = sg
                     if perf then perf:Count(recordsLabel) end
                     cur[key] = t
@@ -1064,6 +1096,8 @@ function TrialTracker:BroadcastTrialsNow(windowSecs, everything)
         end
     end
     if n > 0 then batches[#batches + 1] = cur end
+    local kept = GuildOS.db.trialSentH
+    if kept then for k in pairs(kept) do if not trials[k] then kept[k] = nil end end end   -- forget deleted trials
     if perf then
         perf:Stop(scanLabel, perfStart)
         for _ = 1, #batches do perf:Count(batchesLabel) end
@@ -1102,7 +1136,23 @@ function TrialTracker:HandleIncoming(data)
       local playerKey = GuildOS:LocalMemberKey(incomingKey)   -- the sender's key, as this client's (#97)
       if not (GuildOS.WasClearedDeparted and GuildOS:WasClearedDeparted(playerKey)) then   -- cleared here, still gone
         local existing = GuildOS.db.trials[playerKey]
-        if sameSig(existing, incoming) then
+        -- The same copy of this trial (same signature) merged in the last ten minutes is not merged again: officers
+        -- re-send open trials in a different byte order, so the whole-batch check above misses them, and each
+        -- repeat cost a merge for nothing. A changed trial has another signature and goes straight through.
+        local rep = false
+        if type(incoming) == "table" and type(playerKey) == "string" then
+            local sg0 = sigOf(incoming)
+            local nowT = GetTime()
+            if inSeenSig[playerKey] == sg0 and nowT - (inSeenAt[playerKey] or 0) < 600 then
+                rep = true
+                if perf then perf:Count("trial sync repeat trial skipped") end
+            else
+                inSeenSig[playerKey], inSeenAt[playerKey] = sg0, nowT
+            end
+        end
+        if rep then
+            -- nothing new
+        elseif sameSig(existing, incoming) then
             -- Identical copy: avoid constructing signatures for both tables and skip the merge.
             -- One signature is still retained to suppress echoing this sender's batch.
             sentSig[playerKey] = sigOf(incoming)
