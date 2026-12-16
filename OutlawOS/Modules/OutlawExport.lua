@@ -13,6 +13,7 @@
 --     at = 1797000000,        -- when it was written (Unix seconds, UTC)
 --     addon = "1.51.61",      -- the OutlawOS that wrote it
 --     guild = "Eastern Kingdoms Outlaws", realm = "...", by = "Vyctoria Windwhisper",
+--     realmOffset = -300,     -- the realm's clock minus UTC, in minutes (GuildOS:ServerUtcOffset), so the app shows realm time
 --     calendar = {            -- the guild's events from a day ago to 60 days ahead, by start, at most 100
 --       { id = "...", title = "...", start = 1797123456,   -- start: Unix seconds, UTC
 --         kind = "SOCIAL",    -- RAID, DUNGEON, PVP, FARM, SOCIAL or OTHER
@@ -486,6 +487,10 @@ function OE:Build()
         by = GuildOS.Compat and GuildOS.Compat.PlayerName() or UnitName("player"),
         calendar = self:Calendar(),
     }
+    if GuildOS.ServerUtcOffset then
+        local ok, off = pcall(GuildOS.ServerUtcOffset, GuildOS)
+        if ok and type(off) == "number" then OutlawOSExport.realmOffset = off end
+    end
     -- Each in its own pcall: a section that cannot be built must never cost the calendar or another section.
     -- Only the roster checks the web companion itself; the others are left out with it switched off.
     local sharing = self:Sharing()
