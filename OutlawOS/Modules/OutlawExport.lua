@@ -28,7 +28,8 @@
 --         { key = "Name", name = "Name", class = "MAGE", race = "Gnome", level = 60, rank = "Officer",
 --           rankIndex = 3, avgIlvl = 66, spec = "Frost", prefRoles = { "RANGED" },
 --           professions = { { name = "Tailoring", skill = 300 } }, att25 = 88, main = "Key of the main",
---           joinedAt = 1797000000, lastUpdate = 1797000000 },
+--           joinedAt = 1797000000, lastUpdate = 1797000000,
+--           online = true|nil },  -- online when this export was written (`at`); the game saves only on /reload and logout
 --       },
 --     },
 --     -- Each section below is there only with the web companion switched on, like the roster.
@@ -166,7 +167,7 @@ function OE:Roster()
     end
     local members = {}
     for i = 1, (GetNumGuildMembers and GetNumGuildMembers() or 0) do
-        local fullName, rankName, rankIndex, level, _, _, _, _, _, _, classFile = GetGuildRosterInfo(i)
+        local fullName, rankName, rankIndex, level, _, _, _, _, online, _, classFile = GetGuildRosterInfo(i)
         if fullName then
             local short = fullName:match("^([^-]+)") or fullName
             if not (hidden and hidden[short]) then
@@ -177,6 +178,7 @@ function OE:Roster()
                 -- The main spec and offspec the member chose in My Toon, when they did.
                 local rec = type(specs) == "table" and specs[short]
                 if type(rec) == "table" then out.mainSpec, out.offSpec = specOf(rec.ms), specOf(rec.os) end
+                if online then out.online = true end   -- online when the export was written (`at`), not live
                 members[#members + 1] = out
             end
         end
