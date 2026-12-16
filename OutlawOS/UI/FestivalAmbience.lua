@@ -131,7 +131,7 @@ function A:PlayTrack(att, i)
     if self:GameMusicOn() and PlayMusic then
         PlayMusic(tr[1]); self.mode = "music"
     elseif PlaySoundFile then
-        local _, h = PlaySoundFile(tr[1], "Master")
+        local _, h = PlaySoundFile(tr[1], GuildOS:SoundChannel("Master"))
         self.handle, self.mode = h, "sfx"
         if not self.toldMuted then
             self.toldMuted = true
@@ -281,7 +281,7 @@ end
 ----------------------------------------------------------------------
 function A:Sfx(name)
     if not self:SoundsOn() or not PlaySoundFile then return end
-    pcall(PlaySoundFile, FX .. name .. ".ogg", "SFX")
+    pcall(PlaySoundFile, FX .. name .. ".ogg", GuildOS:SoundChannel("SFX"))
 end
 function A:StartCrackle(att)
     if not att.preset.crackle or not self:FxOn() or att.crackleOn then return end
@@ -960,7 +960,7 @@ SlashCmdList.OUTLAWOSFESTMUSIC = function()
     local id = A:Running() or "winterveil"
     local tr = A.PRESETS[id] and A.PRESETS[id].tracks[1] or A.PRESETS.winterveil.tracks[1]
     if PlaySoundFile and tr then
-        local ok, h = PlaySoundFile(tr[1], "Master")
+        local ok, h = PlaySoundFile(tr[1], GuildOS:SoundChannel("Master"))
         GuildOS:Print(ok and "Test: the music file was found. You should hear 5 seconds of it now." or
             "Test: the game can't find the music files. Quit the game fully and start it again: a /reload doesn't pick up new files.")
         if ok and h and StopSound and C_Timer then C_Timer.After(5, function() StopSound(h) end) end

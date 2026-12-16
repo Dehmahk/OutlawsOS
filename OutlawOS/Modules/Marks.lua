@@ -161,7 +161,7 @@ function M:RollPrice(n) return M.ROLL_PRICE[n] or M.ROLL_PRICE[#M.ROLL_PRICE] en
 -- Pictures for each crate (Media\\<name>.tga): closed, and open for the opening show.
 M.CRATE_ICON = { "mk_pk_c1", "mk_pk_c2", "mk_pk_c3", "mk_pk_c4", "mk_pk_c5" }
 M.CRATE_OPEN = { "mk_pko_1", "mk_pko_2", "mk_pko_3", "mk_pko_4", "mk_pko_5" }
-M.GOLD_CHANCE = { 5, 6, 8, 12, 20 }                  -- percent, by crate tier
+M.GOLD_CHANCE = { 5, 6, 8, 12, 20, 15 }              -- percent, by crate tier (6 is the Festival crate)
 M.GOLD_TABLE = { { 50, 55000 }, { 100, 30000 }, { 500, 12000 }, { 1000, 2500 }, { 2500, 400 }, { 5000, 80 }, { 10000, 20 } }  -- { silver, weight of 100000 }
 M.GOLD_CAP_WEEK = 2500                        -- silver the whole guild can win per Marks week (25g)
 function M:GoldText(silver)
@@ -206,6 +206,16 @@ M.CRATES = {
     { name = "Grand crate",   price = 380, what = "Likely rare, epic or uncommon. Real Legendary chance." },
     { name = "Kingpin crate", price = 800, what = "Best odds of Epic, Legendary and gold." },
 }
+-- Tier 6, the Festival crate: on sale only while a festival runs (M.FEST_CRATES), with that festival's art, and everyone gets one
+-- free per festival. It is looked up like the others (M.CRATES[6]) but kept out of the five-crate lists and loops (ipairs and # ignore
+-- it), so the Shop adds its card only while it is on sale. The GM sets the price and odds here and in M.CRATE_ODDS[6].
+M.NTIERS = 6
+M.FEST_CRATE = { price = 250, fest = true,
+    what = "Only while a festival runs. Odds between Gilded and Grand. Everyone gets one free." }
+setmetatable(M.FEST_CRATE, { __index = function(_, k)
+    if k == "name" then local w = M:FestArt(); return (w and w.name or "Festival") .. " crate" end
+end })
+setmetatable(M.CRATES, { __index = function(_, k) if k == 6 then return M.FEST_CRATE end end })
 
 -- Rival wagers: two members stake Marks on who gains more Notoriety over seven days. The winner takes the pot
 -- minus 10%. Each side reports its own Notoriety at the start and the end; a side that does not report forfeits.
@@ -754,7 +764,7 @@ function M:Calc()
             if e.k == "cgift" and not voids[f .. ":" .. e.id] then
                 local tier = tonumber(e.arg)
                 local cr, rf = tier and M.CRATES[tier], famOf(e.to)
-                if cr and rf and rf ~= f and e.amt == cr.price then
+                if cr and rf and rf ~= f and e.amt == cr.price and (tier ~= 6 or M:FestAt(e.at)) then
                     local box = A.cin[rf]; if not box then box = {}; A.cin[rf] = box end
                     box[f .. ":" .. e.id] = { key = f .. ":" .. e.id, from = f, tier = tier, at = e.at, note = e.note }
                 end
@@ -831,14 +841,16 @@ function M:Calc()
                     elseif it == "crate" then
                         local tier = tonumber(e.arg)
                         local cr = tier and M.CRATES[tier]
-                        local free = cr and e.c == "bundle" and e.amt == 0 and (a.crateWk[w .. ":" .. tier] or 0) >= 4 and not a.bundleUsed[w]
+                        local free = cr and tier ~= 6 and e.c == "bundle" and e.amt == 0 and (a.crateWk[w .. ":" .. tier] or 0) >= 4 and not a.bundleUsed[w]
                         local gk = e.c and e.c:match("^g:(.+)$")
-                        local gc = gk and ((A.cin[f] and A.cin[f][gk]) or M:GrantCrate(gk))
+                        local gc = gk and ((A.cin[f] and A.cin[f][gk]) or M:GrantCrate(gk) or (M:FestGiftValid(gk, e.at) and M:FestGift(gk)) or nil)
                         if gk and not gc then local dr = A.drops[gk]; if dr and (dr.to == "*" or dr.to == f) then gc = dr end end
                         a.cinUsed = a.cinUsed or {}
                         local gifted = cr and gc and e.amt == 0 and gc.tier == tier and not a.cinUsed[gk]
-                        local disc = cr and e.c == "disc" and a.crateDisc and e.amt == M:DiscPrice(cr.price)
-                        if cr and (e.amt == cr.price or free or gifted or disc) then
+                        local disc = cr and tier ~= 6 and e.c == "disc" and a.crateDisc and e.amt == M:DiscPrice(cr.price)
+                        -- the Festival crate is bought only while a festival is on sale (a gift can be opened in its grace time)
+                        local on6 = tier ~= 6 or gifted or (not e.c and M:FestAt(e.at) ~= nil)
+                        if cr and on6 and (e.amt == cr.price or free or gifted or disc) then
                             local list = M:CratePool(tier, a, e.at)
                             local v2 = e.at >= M.ODDS2_FROM
                             if #list > 0 or v2 then
@@ -852,7 +864,7 @@ function M:Calc()
                                     h = (e.id * 48271 + (e.at % 2147483647) * 16807 + #list * 7919) % 2147483647
                                     for _ = 1, 3 do h = (h * 48271 + 12345) % 2147483647; h = (h * 16807 + 7) % 2147483647 end   -- mix well: the rarity roll uses the low digits
                                     pityOn = (a.pityT[tier] or 0) >= M:PityNeed(tier)
-                                    prize, rar2 = M:RollCrate(tier, list, h, pityOn)
+                                    prize, rar2 = M:RollCrate(tier, list, h, pityOn, e.at)
                                 else
                                     if (a.pity or 0) >= M.PITY then
                                         local hi = {}
@@ -980,7 +992,7 @@ function M:Calc()
                 elseif kind == "cgift" then
                     local tier = tonumber(e.arg)
                     local cr, rf = tier and M.CRATES[tier], famOf(e.to)
-                    if cr and rf and rf ~= f and e.amt == cr.price then
+                    if cr and rf and rf ~= f and e.amt == cr.price and (tier ~= 6 or M:FestAt(e.at)) then
                         a.spent = a.spent + e.amt; a.history[#a.history + 1] = e
                         a.crateDisc = true
                         A.feed[#A.feed + 1] = { at = e.at, fam = f, text = "sent a " .. cr.name .. " to " .. tostring(e.to) }
@@ -2317,7 +2329,17 @@ function M:CratePool(tier, a, at)
     return out
 end
 
+local RARITY_LETTER = { common = "C", uncommon = "U", rare = "R", epic = "E", legendary = "L" }
+-- Settings > "Rarity letters": a letter after an item's name ([C] to [L]) for players who cannot tell the colours apart.
+function M:RarityTag(r)
+    local st = GuildOS.db and GuildOS.db.settings
+    if st and st.rarityMarks and RARITY_LETTER[r] then return " [" .. RARITY_LETTER[r] .. "]" end
+    return ""
+end
 function M:PrizeName(prize)
+    return self:PrizeNameRaw(prize) .. self:RarityTag(self:PrizeRarity(prize))
+end
+function M:PrizeNameRaw(prize)
     local kind, p1, p2 = tostring(prize or ""):match("^(%a+):(%w+):?(%w*)$")
     if kind == "opt" then local o = M.OPT_BY[p1 .. ":" .. p2]; return o and (o.name .. " (" .. M.OPT_SLOT[o.slot].label .. ")") or prize end
     if kind == "frame" then local fr = M.FRAME_BY[p1]; return (fr and fr[2] or p1) .. " frame" end
@@ -2335,6 +2357,7 @@ M.CRATE_ODDS = {
     { common = 25, uncommon = 35, rare = 28, epic = 10, legendary = 2 },
     { common = 10, uncommon = 25, rare = 38, epic = 23, legendary = 4 },
     { common = 5, uncommon = 18, rare = 40, epic = 30, legendary = 7 },
+    { common = 15, uncommon = 30, rare = 33, epic = 17, legendary = 5 },   -- 6: the Festival crate sits between Gilded and Grand
 }
 M.ODDS_FROM = 1797402700
 M.RARITIES = { "common", "uncommon", "rare", "epic", "legendary" }
@@ -2376,10 +2399,84 @@ end
 --  * if you own every item of the rolled rarity, the crate pays Shards instead (M.DUPE_SHARDS), a "shards:<rarity>" prize;
 --  * pity counts per crate: after M.PITY_BY[tier] crates of that kind without a Rare or better, the next one rolls only Rare or better.
 M.ODDS2_FROM = 1797746400
-M.PITY_BY = { 10, 8, 6, 5, 4 }
+M.PITY_BY = { 10, 8, 6, 5, 4, 5 }
 M.DUPE_SHARDS = { common = 30, uncommon = 60, rare = 110, epic = 200, legendary = 400 }
 M.RARITY_RANK = { common = 1, uncommon = 2, rare = 3, epic = 4, legendary = 5 }
 function M:PityNeed(tier) return M.PITY_BY[tier] or M.PITY end
+
+-- Festival crate windows (UTC seconds, server midnights), in date order and not overlapping. A window never starts before the crate
+-- rules above (M.ODDS2_FROM), so every client is on the same rules when it opens. `art` names the pictures Media\mk_hol_<art>_c/_o/_b.tga.
+-- Add next year's windows to the end (new keys).
+M.FEST_CRATES = {
+    { key = "wv26", art = "winterveil",  name = "Winter Veil",        from = 1797400800, to = 1798956000 },   -- Dec 16 2026 to Jan 3 2027
+    { key = "lv27", art = "love",        name = "Love is in the Air", from = 1801461600, to = 1802671200 },   -- Feb 1 to Feb 15
+    { key = "ln27", art = "lunar",       name = "Lunar Festival",     from = 1802671200, to = 1803276000 },   -- Feb 15 to Feb 22
+    { key = "ng27", art = "noblegarden", name = "Noblegarden",        from = 1805518800, to = 1806987600 },   -- Mar 20 to Apr 6
+    { key = "ms27", art = "midsummer",   name = "Midsummer",          from = 1813554000, to = 1814850000 },   -- Jun 21 to Jul 6
+    { key = "he27", art = "hallows",     name = "Hallow's End",       from = 1823835600, to = 1825045200 },   -- Oct 18 to Nov 1 2027
+}
+M.FEST_GIFT_GRACE = 7 * DAY      -- a free festival crate can still be opened this long after its festival ends
+local function festStart(w) return math.max(w.from, M.ODDS2_FROM) end
+-- The window on sale at time t, or nil.
+function M:FestAt(t)
+    t = t or now()
+    for _, w in ipairs(M.FEST_CRATES) do if t >= festStart(w) and t < w.to then return w end end
+    return nil
+end
+function M:FestNow() return self:FestAt(now()) end
+local function span(s)
+    s = math.max(0, math.floor(s))
+    local d, h, m = math.floor(s / 86400), math.floor(s % 86400 / 3600), math.floor(s % 3600 / 60)
+    if d > 0 then return d .. "d " .. h .. "h" end
+    if h > 0 then return h .. "h " .. m .. "m" end
+    return m .. "m"
+end
+-- One line for the Crates page: what is on sale and for how long, or when the next festival crate starts.
+function M:FestCountdown()
+    local t = now()
+    local cur = self:FestAt(t)
+    if cur then return cur.name .. " crate on sale: ends in " .. span(cur.to - t) .. ". Everyone gets one free (check your Inventory)." end
+    for _, w in ipairs(M.FEST_CRATES) do
+        local st = festStart(w)
+        if st > t then return "Next festival crate: " .. w.name .. ", in " .. span(st - t) .. "." end
+    end
+    return nil
+end
+-- The window whose art a tier-6 crate shows: the one on sale, else the one that ended last, else the next one.
+function M:FestArt()
+    local t, best = now(), nil
+    local cur = self:FestAt(t)
+    if cur then return cur end
+    for _, w in ipairs(M.FEST_CRATES) do if w.from <= t then best = w end end
+    return best or M.FEST_CRATES[1]
+end
+function M:FestByKey(key)
+    for _, w in ipairs(M.FEST_CRATES) do if w.key == key then return w end end
+    return nil
+end
+-- The free crate for a festival is the fixed key "fest:<window key>". It is good from the window start to its end plus the grace.
+function M:FestGiftValid(key, at)
+    local w = M:FestByKey(tostring(key or ""):match("^fest:(%w+)$") or "")
+    return w and at and at >= festStart(w) and at < w.to + M.FEST_GIFT_GRACE or false
+end
+function M:FestGift(key)
+    local w = M:FestByKey(tostring(key or ""):match("^fest:(%w+)$") or "")
+    if not w then return nil end
+    return { key = key, from = "the Guildmaster", tier = 6, at = festStart(w), fest = w.key,
+        note = "A free " .. w.name .. " crate for everyone. Happy " .. w.name .. "!" }
+end
+-- Picture names: the five normal crates use M.CRATE_ICON / M.CRATE_OPEN; tier 6 takes the festival's art.
+function M:CrateIcon(tier)
+    if tier == 6 then local w = self:FestArt(); return "mk_hol_" .. (w and w.art or "winterveil") .. "_c" end
+    return M.CRATE_ICON[tier] or "mk_pk_c1"
+end
+function M:CrateOpenIcon(tier)
+    if tier == 6 then local w = self:FestArt(); return "mk_hol_" .. (w and w.art or "winterveil") .. "_o" end
+    return M.CRATE_OPEN[tier] or "mk_pko_1"
+end
+function M:CrateBadge()
+    local w = self:FestArt(); return "mk_hol_" .. (w and w.art or "winterveil") .. "_b"
+end
 -- A rarity roll for a crate. pityOn limits it to Rare or better (the table keeps its proportions).
 function M:RollRarity(tier, h, pityOn)
     local odds, tot, w = M.CRATE_ODDS[tier] or {}, 0, {}
@@ -2398,13 +2495,47 @@ function M:RollRarity(tier, h, pityOn)
     return "common"
 end
 -- The prize for a crate: an item you do not own of the rolled rarity, or Shards when you own them all. Returns prize, rarity.
-function M:RollCrate(tier, list, h, pityOn)
+function M:RollCrate(tier, list, h, pityOn, at)
     local rar = self:RollRarity(tier, h, pityOn)
     local bucket = {}
     for _, pz in ipairs(list) do if self:PrizeRarity(pz) == rar then bucket[#bucket + 1] = pz end end
     if #bucket == 0 then return "shards:" .. rar, rar end
     local h2 = (h * 16807 + 7) % 2147483647
+    -- the week's featured item (if you do not own it and it is of the rolled rarity) counts M.FEATURED_MULT times in the pick
+    local feat = at and self:FeaturedPrize(at)
+    if feat then
+        for _, pz in ipairs(bucket) do
+            if pz == feat then
+                local pick = h2 % (#bucket + M.FEATURED_MULT - 1)
+                if pick >= #bucket then return feat, rar end
+                return bucket[pick + 1], rar
+            end
+        end
+    end
     return bucket[(h2 % #bucket) + 1], rar
+end
+
+-- The Featured prize: one Rare, Epic or Legendary item per Marks week, the same on every client. Its chance inside its rarity is
+-- multiplied by M.FEATURED_MULT (GM: change it here; 1 turns it off). Crates opened before M.ODDS2_FROM are not affected.
+M.FEATURED_MULT = 2
+local featCache = {}
+function M:FeaturedPrize(at)
+    at = at or now()
+    if at < M.ODDS2_FROM or M.FEATURED_MULT <= 1 then return nil end
+    local w = wk(at)
+    if featCache[w] ~= nil then return featCache[w] or nil end
+    local pool = {}
+    for _, pz in ipairs(self:CratePool(5, nil, at)) do
+        if (M.RARITY_RANK[self:PrizeRarity(pz)] or 1) >= 3 then pool[#pool + 1] = pz end
+    end
+    local pick = false
+    if #pool > 0 then
+        local h = (w * 48271 + 12345) % 2147483647
+        h = (h * 16807 + 7) % 2147483647
+        pick = pool[(h % #pool) + 1]
+    end
+    featCache[w] = pick
+    return pick or nil
 end
 -- The fixed table for display: { { rarity, percent, itemsLeft, dupeShards }, ... } for crate `tier` and what family `a` owns.
 function M:CrateTable(tier, a)
@@ -2432,7 +2563,7 @@ end
 -- 5 crates of one kind for the price of 4, once a Marks week. Returns true, { { name, prize, gold }, ... }.
 function M:BuyBundle(tier)
     local cr = M.CRATES[tier or 0]
-    if not cr then return false, "Pick a crate." end
+    if not cr or tier == 6 then return false, "Pick a crate." end
     local a = self:Calc().fam[self:MyFam() or ""] or blank()
     if a.bundleUsed[wk()] then return false, "You already used this week's bundle." end
     if #self:CratePool(tier, a) < 5 and now() < M.ODDS2_FROM then return false, "A bundle needs at least 5 items you do not own yet in that crate." end
@@ -2451,12 +2582,13 @@ end
 function M:BuyCrate(tier, free, giftKey)
     local cr = M.CRATES[tier or 0]
     if not cr then return false, "Pick a crate." end
+    if tier == 6 and not giftKey and not self:FestNow() then return false, "The Festival crate is on sale only while a festival runs." end
     local a = self:Calc().fam[self:MyFam() or ""] or blank()
     if #self:CratePool(tier, a) == 0 and now() < M.ODDS2_FROM then return false, "You already own everything this crate can hold." end
     local price, tag = cr.price, nil
     if giftKey then price, tag = 0, "g:" .. giftKey
     elseif free then price, tag = 0, "bundle"
-    elseif a.crateDisc then price, tag = self:DiscPrice(cr.price), "disc" end
+    elseif a.crateDisc and tier ~= 6 then price, tag = self:DiscPrice(cr.price), "disc" end
     local ok, why = enough(price); if not ok then return false, why end
     local before = #a.crates
     local done, res = self:Append({ k = "buy", it = "crate", arg = tostring(tier), amt = price, c = tag })
@@ -2508,6 +2640,12 @@ function M:CrateInbox()
             local k = M.GRANT_ID .. ":" .. t
             if not (a.cinUsed and a.cinUsed[k]) then out[#out + 1] = M:GrantCrate(k) end
         end
+        -- the free festival crate: one per festival, for everyone, while it is on (and a week after)
+        local tn = now()
+        for _, w in ipairs(M.FEST_CRATES) do
+            local k = "fest:" .. w.key
+            if M:FestGiftValid(k, tn) and not (a.cinUsed and a.cinUsed[k]) then out[#out + 1] = M:FestGift(k) end
+        end
         for key, g in pairs(A.drops or {}) do
             if (g.to == "*" or g.to == f) and not (a.cinUsed and a.cinUsed[key]) then out[#out + 1] = g end
         end
@@ -2531,6 +2669,7 @@ function M:GiftCrate(to, tier, note)
     local cr = M.CRATES[tier or 0]
     local m = self:Member(to)
     if not (cr and m) then return false, "Pick a guildmate and a crate." end
+    if tier == 6 and not self:FestNow() then return false, "The Festival crate is on sale only while a festival runs." end
     if self:Fam(m.name) == self:MyFam() then return false, "Send it to someone else." end
     local ok, why = enough(cr.price); if not ok then return false, why end
     local done, res = self:Append({ k = "cgift", to = m.name, arg = tostring(tier), amt = cr.price, note = note })
@@ -2773,7 +2912,7 @@ function M:SalesData(days)
     local since = days and (t - days * DAY) or 0
     local R = { days = days, at = t, cats = {}, items = {}, buyers = {}, weeks = {}, members = 0, spent = 0, count = 0,
         bought = {}, crates = {}, gold = { n = 0, silver = 0 }, sale = { n = 0, full = 0, pct = 0, bands = { 0, 0, 0 } } }
-    for tier = 1, #M.CRATES do R.crates[tier] = { paid = 0, free = 0, rar = {}, n = 0, gold = 0 } end
+    for tier = 1, M.NTIERS do R.crates[tier] = { paid = 0, free = 0, rar = {}, n = 0, gold = 0 } end
     local w0 = wk(t)
     for f, a in pairs(A.fam) do
         R.members = R.members + 1
@@ -2872,7 +3011,8 @@ function M:SalesLines(days)
     end
     add("|cffffd070Crates opened|r  (actual rarity share against the table, crates opened since the odds table started)")
     local RN = { common = "Com", uncommon = "Unc", rare = "Rare", epic = "Epic", legendary = "Leg" }
-    for tier, cr in ipairs(M.CRATES) do
+    for tier = 1, M.NTIERS do
+        local cr = M.CRATES[tier]
         local C = R.crates[tier]
         if C.n > 0 then
             local parts = {}
@@ -3213,12 +3353,12 @@ function M:PlayProfileSound(name)
     self._snd = self._snd or {}
     if self._snd[low(name)] and t - self._snd[low(name)] < 20 then return end
     self._snd[low(name)] = t
-    pcall(PlaySound, o.c, "Master")
+    pcall(PlaySound, o.c, GuildOS:SoundChannel("Master"))
 end
 -- A short table / wheel sound from Media\Sounds (made for OutlawOS). Honors the same "sounds off" setting as profile sounds.
 function M:Snd(name)
     if GuildOS.db and GuildOS.db.settings and GuildOS.db.settings.marksSoundOff then return end
-    if PlaySoundFile and name then pcall(PlaySoundFile, "Interface\\AddOns\\OutlawOS\\Media\\Sounds\\mk_" .. name .. ".mp3", "Master") end
+    if PlaySoundFile and name then pcall(PlaySoundFile, "Interface\\AddOns\\OutlawOS\\Media\\Sounds\\mk_" .. name .. ".mp3", GuildOS:SoundChannel("Master")) end
 end
 function M:OptValue(name, slot)
     local v = self:FlairOf(name)[slot]

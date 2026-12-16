@@ -822,6 +822,27 @@ PAGES.profile = function(F)
         F:Check("Snowball splats", "When a guildmate's snowball hits you, snow splats across your screen for a moment. Never in a dungeon, a raid or combat either way.",
             function() return GuildOS.Ambience:SplatsOn() end,
             function(checked) GuildOS.Ambience:SetSplats(checked) end)
+        F:Check("Guild crate openings", "When a guildmate opens a crate and gets an Epic or Legendary item or a gold voucher, a small panel shows it. Your own openings always show. Turn this off to stop it for just you. /outlawos marks crates on|off|test does the same ('test' plays a sample).",
+            function() return not (GuildOS.db.settings and GuildOS.db.settings.marksCratesOff) end,
+            function(checked) GuildOS.db.settings.marksCratesOff = (not checked) or nil end)
+        F:Check("Quiet mode", "One switch for calm: no guild crate pop-ups and no crate sounds. Chat messages still show. Your own crate openings still play.",
+            function() return GuildOS.db.settings and GuildOS.db.settings.quietMode end,
+            function(checked) GuildOS.db.settings.quietMode = checked or nil end)
+        F:Check("Reduce motion", "Guild crate pop-ups skip the shaking and open at once.",
+            function() return GuildOS.db.settings and GuildOS.db.settings.reduceMotion end,
+            function(checked) GuildOS.db.settings.reduceMotion = checked or nil end)
+        F:Check("Faster guild crate pop-ups", "Plays a guildmate's crate opening almost twice as fast.",
+            function() return GuildOS.db.settings and GuildOS.db.settings.crateFast end,
+            function(checked) GuildOS.db.settings.crateFast = checked or nil end)
+        F:Check("Rarity letters", "Adds a letter after an item's rarity, like [E] for Epic, for anyone who cannot tell the colours apart. Shows in crate results, history and reports.",
+            function() return GuildOS.db.settings and GuildOS.db.settings.rarityMarks end,
+            function(checked) GuildOS.db.settings.rarityMarks = checked or nil end)
+        F:Check("OutlawOS sounds follow the Sound Effects volume", "WoW has no volume for one sound, so this puts OutlawOS's own sounds (crates, raffle drum roll, festival effects and music) on the game's Sound Effects channel. Turn that slider down in the game's Sound options to make them quieter.",
+            function() return GuildOS.db.settings and GuildOS.db.settings.soundSfx end,
+            function(checked) GuildOS.db.settings.soundSfx = checked or nil end)
+        F:Check("Warn me when a banned player is in my group", "If someone on the guild ban list joins your party or raid, OutlawOS tells you once in chat (officers see the reason). Turn this off to stop the warnings.",
+            function() return not (GuildOS.db.settings and GuildOS.db.settings.banGroupOff) end,
+            function(checked) GuildOS.db.settings.banGroupOff = not checked or nil end)
         F:Check("Automatic memory cleanup", "Out of combat, OutlawOS tidies up the game's addon memory a little every second, and does a full cleanup when memory has climbed well past normal and you're idle (never in combat, a dungeon, a raid or while moving). /outlawos gc shows what it has done.",
             function() return not (GuildOS.db.settings and GuildOS.db.settings.autoGCOff) end,
             function(checked) GuildOS.db.settings.autoGCOff = not checked or nil end)
@@ -2050,6 +2071,11 @@ PAGES.data = function(F, isOfficer)
         { L["Restore"], function() if GuildOS.Backup then GuildOS.Backup:ShowRestore() end end, w = 120 },
         { L["Export Data"], function() if GuildOS.ShowExportChooser then GuildOS:ShowExportChooser() end end, w = 140 },
     })
+    F:Buttons({
+        { "Copy settings", function() if GuildOS.SettingsShare then GuildOS.SettingsShare:ShowExport() end end, w = 140 },
+        { "Paste settings", function() if GuildOS.SettingsShare then GuildOS.SettingsShare:ShowImport() end end, w = 140 },
+    })
+    F:Note("Copy or paste only the Settings page (not the guild's data) between characters or computers.", { gap = 6 })
     F:Note(L["Export/import all OutlawOS data for this guild"], { gap = 6 })
 
     -- The owner's preview of the guildless screen: the choice window as a guildless character sees it.
@@ -2112,7 +2138,7 @@ PAGES.data = function(F, isOfficer)
         GuildOS:ShowExportPopup(L["OutlawOS Links"],
             -- The site first: it is the one link here that does something for the person reading it.
             "App:  https://guildos.me\n"
-            .. "GitHub:  https://github.com/Dehmahk/OutlawsOS",
+            .. "GitHub:  https://github.com/PrincessVyctoria/OutlawsOS",
             150)
     end, w = 120 } }, { gap = 10 })
     F:Note(L["Project page, bug reports and updates"], { gap = 6 })

@@ -37,11 +37,26 @@ local function printHelp()
 
     helpHeader(L["General"])
     helpLine("/outlawos",             L["Open OutlawOS"])
+    helpLine("/oos", "Short for /outlawos. On its own it opens the command menu (also /outlawos menu). Also /marks, /raffle, /lotw, /away, /holiday")
     helpLine("/outlawos open <feature>", L["Open a tab (roster, raids, loot, guild...)"])
     helpLine("/outlawos find <text>", L["Search members by name, class, level or note"])
     helpLine("/outlawos marks", "Open the Marks window: shop, gifts, profile, guild and history")
+    helpLine("/outlawos marks shards", "Shard shop: everything Shards can buy, with sort and filter")
+    helpLine("/outlawos marks check", "Officers: Marks totals, negative balances and a fingerprint to compare")
+    helpLine("/outlawos template", "Officers: ready-made mail and chat drafts (welcome, inactive, trial, thanks)")
+    helpLine("/outlawos capsule [write [months]]", "A note to your future self, opened on its date")
+    helpLine("/outlawos sub [role] [note] | sub off | subs", "List yourself as a substitute for raids, or see who is")
+    helpLine("/outlawos bosslog [days]", "Your boss kills and wipes (this computer only)")
+    helpLine("/outlawos roadmap", "What's coming in OutlawOS")
+    helpLine("/outlawos errors report", "One box to copy with everything needed to find a problem")
+    helpLine("/outlawos loadtimes", "Which parts of OutlawOS were slowest to start")
     helpLine("/outlawos marks vouchers", "List unpaid crate gold vouchers (officers see everyone's)")
-    helpLine("/outlawos marks crates on|off", "Show or hide the small panel when a guildmate opens a crate")
+    helpLine("/outlawos raffle mail [all]", "Officers: draft the prize mails for the latest Sunday Raffle winners")
+    helpLine("/outlawos lotw queue [list|clear N]", "Officers: queue future weeks of Location of the Week; it posts itself when the week starts")
+    helpLine("/outlawos whatsnew", "What changed in this version")
+    helpLine("/outlawos settings export|import|undo", "Copy your Settings page to another character or PC, or take an import back")
+    helpLine("/outlawos marks report [history|week|board|circ]", "Crate history and pity, your last 7 days, the guild crate board, or (officers) Marks in circulation")
+    helpLine("/outlawos marks crates on|off|test", "Show or hide the small panel when a guildmate opens a crate, or play a sample")
     helpLine("/outlawos marks sounds on|off", "Turn the sound other members' profile cards play on or off")
     helpLine("/outlawos marks grant|void <name> ...", "Officers: grant Marks, or void a ledger entry")
     helpLine("/outlawos keepsakes share|log|stats", "Share your collection, see the award history, or see your standing")
@@ -277,6 +292,11 @@ local function handleCommand(msg)
         local sub, rest = msg:match("^marks%s+(%S+)%s*(.*)$")
         if not sub then
             if GuildOS.MarksPanel then GuildOS.MarksPanel:Toggle() end
+        elseif sub == "check" then
+            if not (GuildOS:IsOfficer() or M:IsGM()) then GuildOS:Print("That check is for officers.") return end
+            for _, l in ipairs(M:IntegrityLines() or {}) do GuildOS:Print(l) end
+        elseif sub == "shards" then
+            if GuildOS.ShardShop then GuildOS.ShardShop:Show() end
         elseif sub == "balance" then
             local who = rest ~= "" and rest or M.me()
             local b = M:Breakdown(who)
@@ -295,12 +315,19 @@ local function handleCommand(msg)
             end
             if n == 0 then GuildOS:Print("No unpaid gold vouchers.") end
             if officer then GuildOS:Print("This week: " .. M:GoldText(M:VoucherWeek()) .. " of " .. M:GoldText(M.GOLD_CAP_WEEK) .. " won.") end
+        elseif sub == "report" then
+            local id = rest:lower():match("^(%S+)") or "history"
+            if id == "circ" and not (GuildOS:IsOfficer() or M:IsGM()) then GuildOS:Print("That report is for officers.") return end
+            if id == "all" then id = "boardall" end
+            local P = GuildOS.MarksPanel
+            if P and P.Report and P.Info then P:Report(id)
+            else for _, l in ipairs(M:ReportLines(id)) do GuildOS:Print(l) end end
         elseif sub == "crates" then
             local v = rest:lower():match("^(%S+)")
             GuildOS.db.settings = GuildOS.db.settings or {}
             if v == "on" then GuildOS.db.settings.marksCratesOff = nil elseif v == "off" then GuildOS.db.settings.marksCratesOff = true
             elseif v == "test" and GuildOS.CrateOpen then GuildOS.CrateOpen:Test(2) return end
-            GuildOS:Print("Guild crate openings are " .. (GuildOS.db.settings.marksCratesOff and "off" or "on") .. ". /outlawos marks crates on|off")
+            GuildOS:Print("Guild crate openings are " .. (GuildOS.db.settings.marksCratesOff and "off" or "on") .. ". /outlawos marks crates on|off|test")
         elseif sub == "resetspin" then
             if not (IsGuildLeader and IsGuildLeader()) then GuildOS:Print("Only the Guild Master can use this.") return end
             GuildOS.db.marksSpinTest = true
@@ -454,6 +481,33 @@ local function handleCommand(msg)
         if GuildOS.Digest then
             GuildOS.Digest:Show()
         end
+    elseif msg == "raffle mail" or msg == "raffle mail all" then
+        if not GuildOS:IsOfficer() then GuildOS:Print("Only officers can do that.")
+        elseif GuildOS.RaffleMail then GuildOS.RaffleMail:Show(msg == "raffle mail all")
+        else GuildOS:Print("Needs a full WoW restart after this update.") end
+    elseif msg == "lotw queue" or msg:match("^lotw queue ") then
+        local Q = GuildOS.LotwQueue
+        local sub, arg = msg:match("^lotw queue%s+(%S+)%s*(%S*)")
+        if not Q then GuildOS:Print("Needs a full WoW restart after this update.")
+        elseif not GuildOS:IsOfficer() then GuildOS:Print("Only officers can do that.")
+        elseif sub == "list" then Q:Describe()
+        elseif sub == "clear" then local ok, m = Q:Clear(arg); GuildOS:Print(tostring(m))
+        else Q:ShowEditor() end
+    elseif msg == "whatsnew" or msg == "changelog" then
+        local n = GuildOS.RELEASE_NOTES
+        if n and n.text and GuildOS.EKO and GuildOS.EKO.ShowGazettePopup then
+            GuildOS.EKO:ShowGazettePopup(n.text, "OutlawOS " .. tostring(n.version or GuildOS.VERSION) .. " - what's new")
+        else GuildOS:Print("No release notes are loaded.") end
+    elseif msg == "settings" or msg:match("^settings%s") then
+        local sub = msg:match("^settings%s+(%S+)")
+        local SS = GuildOS.SettingsShare
+        if not SS then GuildOS:Print("Needs a full WoW restart after this update.")
+        elseif sub == "export" then SS:ShowExport()
+        elseif sub == "import" then SS:ShowImport()
+        elseif sub == "undo" then
+            local ok, r = SS:Undo()
+            GuildOS:Print(ok and "Settings put back. /reload to see them." or tostring(r))
+        else GuildOS:Print("/outlawos settings export | import | undo  (copy your Settings page to another character or PC)") end
     elseif msg == "backup" then
         if GuildOS.Backup then GuildOS.Backup:ShowExport() end
     elseif msg == "restore" then
@@ -602,8 +656,24 @@ local function handleCommand(msg)
         else
             GuildOS:Print("Resistance scan unavailable.")
         end
+    elseif msg == "errors report" or msg == "bugreport" then
+        if GuildOS.Diagnostics then GuildOS.Diagnostics:Report() end
+    elseif msg == "loadtimes" then
+        if GuildOS.Diagnostics then GuildOS.Diagnostics:LoadTimes() end
     elseif msg == "errors" then
         GuildOS:ShowErrors()
+    elseif msg == "roadmap" or msg == "coming" then
+        if GuildOS.Roadmap then GuildOS.Roadmap:Show() end
+    elseif msg == "template" or msg:match("^template%s") then
+        if GuildOS.Templates then GuildOS.Templates:Command((msg:gsub("^template%s*", ""))) end
+    elseif msg == "capsule" or msg:match("^capsule%s") then
+        if GuildOS.TimeCapsule then GuildOS.TimeCapsule:Command((msg:gsub("^capsule%s*", ""))) end
+    elseif msg == "bosslog" or msg:match("^bosslog%s") then
+        if GuildOS.BossLog then GuildOS.BossLog:Show(tonumber(msg:match("^bosslog%s+(%d+)"))) end
+    elseif msg == "sub" or msg:match("^sub%s") then
+        if GuildOS.SubPool then GuildOS.SubPool:Set((msg:gsub("^sub%s*", ""))) end
+    elseif msg == "subs" then
+        if GuildOS.SubPool then GuildOS.SubPool:List() end
     elseif msg == "movieschedule" then
         -- 1.51.62: puts the winter Movie Night schedule in again (officers).
         local MN = GuildOS.EKO and GuildOS.EKO.Movie

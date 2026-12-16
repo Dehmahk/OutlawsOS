@@ -23,7 +23,7 @@ GuildOS.NAMESPACE         = "GuildOS"
 do
     local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
     local ok, v = pcall(function() return get and get("OutlawOS", "Version") end)
-    GuildOS.VERSION = (ok and type(v) == "string" and v:match("^%d+%.%d+%.%d+$") and v) or "2.00.03"
+    GuildOS.VERSION = (ok and type(v) == "string" and v:match("^%d+%.%d+%.%d+$") and v) or "2.04.00"
 end
 -- A build being tested on the author's PC: it does not tell the guild its version, so nobody gets an "OutlawOS might
 -- be outdated" pop-up for a build that is not on CurseForge yet. Set to false in the build that is uploaded.
@@ -40,3 +40,11 @@ GuildOS.PREFIX            = "GUILDOS"
 
 -- ── Slash commands ────────────────────────────────────────────────
 GuildOS.SLASH_PRIMARY     = "/outlawos"
+
+-- The channel OutlawOS sound files play on. WoW has no volume per sound, so the setting "Play on the Sound Effects channel" puts them
+-- under the game's own Sound Effects volume slider (default channel unchanged when it is off).
+function GuildOS:SoundChannel(default)
+    local st = self.db and self.db.settings
+    if st and st.soundSfx then return "SFX" end
+    return default or "Master"
+end

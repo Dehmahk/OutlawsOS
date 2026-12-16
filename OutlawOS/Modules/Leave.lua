@@ -730,6 +730,33 @@ function GuildOS.MySpecs_BuildLeave(view)
     view.Paint()
 end
 
+-- /timeaway alone opens the tab. With a length it sets the leave straight away, so a line copied from the
+-- Outlaws app does the same as the tab: "/timeaway 14 Visiting family" (days) or "/timeaway 12/28 Vacation"
+-- (the return date), the note optional. "/timeaway back" ends it.
+Leave.BACK_WORDS = { back = true, off = true, cancel = true, ["end"] = true }
+
+function Leave.Slash(msg)
+    msg = (msg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if msg == "" then return openTab() end
+    if Leave.BACK_WORDS[msg:lower()] then
+        if Leave.Mine() then
+            Leave.Cancel()
+            GuildOS:Print(L["Welcome back. Your leave is over."])
+        else
+            GuildOS:Print(L["You are not on leave."])
+        end
+        return
+    end
+    local length, note = msg:match("^(%S+)%s*(.*)$")
+    local days = Leave.ParseCustom(length)
+    if not days then
+        GuildOS:Print(L["Type /timeaway with the days or the date you are back, and a note if you like: /timeaway 14 Visiting family"])
+        return
+    end
+    local v = Leave.Request(days, note)
+    GuildOS:Print(string.format(L["You are on leave until %s."], date("%b %d", v.u)))
+end
+
 -- Not "/leave": that is the game's own command for leaving a chat channel.
 SLASH_OUTLAWOSLEAVE1 = "/timeaway"
-SlashCmdList.OUTLAWOSLEAVE = openTab
+SlashCmdList.OUTLAWOSLEAVE = function(msg) GuildOS:SafeCall(Leave.Slash, msg) end

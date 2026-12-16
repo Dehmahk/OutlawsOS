@@ -45,8 +45,9 @@ local function text(parent, size, col, just)
     fs:SetShadowOffset(1, -1); fs:SetShadowColor(0, 0, 0, 0.95)
     return fs
 end
+local function setting(k) local d = GuildOS.db; return d and d.settings and d.settings[k] end
 local function tone(kind)
-    if not PlaySound then return end
+    if not PlaySound or setting("quietMode") then return end
     local S = SOUNDKIT or {}
     local id = (kind == "tick" and (S.IG_MAINMENU_OPTION_CHECKBOX_ON or 856))
         or (kind == "open" and (S.IG_CHARACTER_INFO_TAB or 841))
@@ -249,7 +250,7 @@ end
 
 -- how big a show this opening deserves: 0 (a plain crate, a common find) up to about 3.6 (a Kingpin crate, an epic find)
 local function drama(tier, rar)
-    return (tier - 1) * 0.6 + (({ common = 0, uncommon = 0.3, rare = 0.7, epic = 1.2 })[rar] or 0)
+    return ((tier == 6) and 3 or (tier - 1)) * 0.6 + (({ common = 0, uncommon = 0.3, rare = 0.7, epic = 1.2 })[rar] or 0)
 end
 CO.Drama = drama
 
@@ -310,8 +311,8 @@ function CO:Play(tier, prize, onDone, gold)
     local st = { tier = tier, prize = prize, gold = gold, v = v, t = 0, strip = strip, vis = vis, onDone = onDone, phase = "drop", dr = dr, T = TT,
         target = (WIN - 1) * TW + TW / 2 + random(-40, 40) - VW / 2, r = RAR[v.rar] or RAR.common }
     self.cur = st
-    d.crate:SetTexture(MEDIA .. (GuildOS.Marks.CRATE_ICON[tier] or "mk_pk_c1") .. ".tga"); d.crate:Show(); d.crate:SetAlpha(1); d.shadow:Show()
-    d.crateO:SetTexture(MEDIA .. (GuildOS.Marks.CRATE_OPEN[tier] or "mk_pko_1") .. ".tga"); d.crateO:SetAlpha(0); d.crateO:Show()
+    d.crate:SetTexture(MEDIA .. GuildOS.Marks:CrateIcon(tier) .. ".tga"); d.crate:Show(); d.crate:SetAlpha(1); d.shadow:Show()
+    d.crateO:SetTexture(MEDIA .. GuildOS.Marks:CrateOpenIcon(tier) .. ".tga"); d.crateO:SetAlpha(0); d.crateO:Show()
     d.title:SetText(M.CRATES[tier].name); d.hint:SetText("Click to skip")
     d.band:Hide(); d.card:Hide(); d.wear:Hide(); d.close:Hide(); d.vouch:Hide(); d.flash:SetAlpha(0)
     d.light:SetSize(10, 10); d.light:SetVertexColor(0.4, 0.55, 1, 0)
@@ -433,7 +434,7 @@ function CO:Step(dt)
             d.card:Show(); d.card.rarStart = t
             local c = d.card
             local ri = ({ common = 1, uncommon = 2, rare = 3, epic = 4 })[v.rar] or 1
-            if st.tier >= 5 then ri = 5 end
+            if st.tier == 5 then ri = 5 end
             local nb = CO.FRAME_INNER[ri]
             local S = c.CS
             c.frame:SetTexture(MEDIA .. "mk_cf_" .. ri .. ".tga")
@@ -452,7 +453,7 @@ function CO:Step(dt)
             if dr >= 2 and C_Timer and C_Timer.After then C_Timer.After(0.35, function() tone("rare") end); C_Timer.After(0.8, function() tone("good") end) end
             -- a call-out for the finds worth it
             local call = (st.v.rar == "epic" and "EPIC FIND!") or (st.v.rar == "rare" and dr >= 1.3 and "RARE FIND!") or nil
-            if st.tier >= 5 and call then call = "KINGPIN HAUL!" end
+            if st.tier == 5 and call then call = "KINGPIN HAUL!" end
             if call then d.big:SetText(call); d.big:SetTextColor(r[1], r[2], r[3]); st.bigT = t end
             d.close:Show()
             local shn = (GuildOS.Marks.ShardsFor and not st.test) and GuildOS.Marks:ShardsFor(st.tier) or 0
@@ -501,6 +502,7 @@ end
 
 -- The guild panel stays away from raids, dungeons and other instances, and from combat.
 function CO.Busy()
+    if setting("quietMode") then return true end   -- Quiet mode: no guild pop-ups at all
     if UnitAffectingCombat and UnitAffectingCombat("player") then return true end
     if InCombatLockdown and InCombatLockdown() then return true end
     if IsInInstance then
@@ -510,26 +512,29 @@ function CO.Busy()
     return false
 end
 
-function CO:Watch(who, tier, prize, gold)
+function CO:Watch(who, tier, prize, gold, force)
     local M = GuildOS.Marks
     if not (M and M.CRATES[tier] and prize) then return end
     if GuildOS.db and GuildOS.db.settings and GuildOS.db.settings.marksCratesOff then return end
     if CO.Busy() then return end
+    -- guildmates' openings only show for Epic or better, or a gold voucher: the rest would be spam
+    if not force and not gold and (M.RARITY_RANK[M:PrizeRarity(prize)] or 1) < M.RARITY_RANK.epic then return end
     self.q = self.q or {}
-    if #self.q >= 12 then return end   -- a bundle or a burst of crates all get a show; the queue plays faster the longer it is
+    if #self.q >= 4 then return end   -- a burst past four is skipped
     self.q[#self.q + 1] = { who = who, tier = tier, prize = prize, gold = gold }
     buildWatch()
     if not self.wcur then self:WatchNext() end
 end
 
+local WT_SHAKE_SKIP = 2.4   -- Reduce motion: the pop-up starts when the crate opens, with no shaking (WT.SHAKE)
 function CO:WatchNext()
     local w = self.watch
     local nx = self.q and table.remove(self.q, 1)
     if not (w and nx) then self.wcur = nil; if w then w:Hide() end return end
     local M = GuildOS.Marks
     local v = CO.Visual(nx.prize)
-    self.wcur = { t = 0, who = nx.who, tier = nx.tier, prize = nx.prize, gold = nx.gold, v = v, r = RAR[v.rar] or RAR.common, dr = CO.Drama(nx.tier, v.rar) }
-    w.crate:SetTexture(MEDIA .. (GuildOS.Marks.CRATE_ICON[nx.tier] or "mk_pk_c1") .. ".tga"); w.crate:SetAlpha(1); w.crate:Show()
+    self.wcur = { t = setting("reduceMotion") and WT_SHAKE_SKIP or 0, who = nx.who, tier = nx.tier, prize = nx.prize, gold = nx.gold, v = v, r = RAR[v.rar] or RAR.common, dr = CO.Drama(nx.tier, v.rar) }
+    w.crate:SetTexture(MEDIA .. GuildOS.Marks:CrateIcon(nx.tier) .. ".tga"); w.crate:SetAlpha(1); w.crate:Show()
     w.cell:SetAlpha(0); w.light:SetVertexColor(0.4, 0.55, 1, 0.3)
     w.head:SetText(nx.who .. " opens a " .. M.CRATES[nx.tier].name:lower())
     w.line:SetText(""); w.gold:SetText("")
@@ -543,6 +548,7 @@ function CO:WatchStep(dt)
     if CO.Busy() then self.q = {}; self.wcur = nil; w:Hide(); return end
     dt = min(dt or 0.016, 0.1)
     local waiting = self.q and #self.q or 0
+    if setting("crateFast") then dt = dt * 1.8 end   -- the "faster guild crate pop-ups" setting
     if waiting > 0 then dt = dt * (1 + 0.4 * min(waiting, 5)) end   -- up to 3x as fast when several are waiting
     c.t = c.t + dt
     local t, r = c.t, c.r
@@ -560,12 +566,12 @@ function CO:WatchStep(dt)
         w.crate:SetAlpha(1 - u); w.light:SetSize((140 + 100 * u) * (1 + 0.2 * (c.dr or 0)), (140 + 100 * u) * (1 + 0.2 * (c.dr or 0))); w.cell:SetAlpha(u)
         if not c.opened then
             c.opened = true; c.v = c.v or CO.Visual(c.prize)
-            w.crate:SetTexture(MEDIA .. (GuildOS.Marks.CRATE_OPEN[c.tier] or "mk_pko_1") .. ".tga")
+            w.crate:SetTexture(MEDIA .. GuildOS.Marks:CrateOpenIcon(c.tier) .. ".tga")
             w.hold:Set(c.v, 0, 0, 60)
             tone(c.v.rar == "epic" and "rare" or "good")
             for _, e in ipairs(w.edge) do e:SetColorTexture(r[1], r[2], r[3], 1) end
             if c.gold and c.gold > 0 then w.gold:SetText("+ " .. GuildOS.Marks:GoldText(c.gold) .. " Guild Bank voucher") end
-            w.line:SetText("|cff" .. string.format("%02x%02x%02x", r[1] * 255, r[2] * 255, r[3] * 255) .. c.v.name .. "|r")
+            w.line:SetText("|cff" .. string.format("%02x%02x%02x", r[1] * 255, r[2] * 255, r[3] * 255) .. c.v.name .. "|r |cffd0d0d0(" .. ((tostring(c.v.rar or "common")):gsub("^%l", string.upper)) .. ")|r")   -- the rarity in words too, for colour-blind players
         end
     elseif t < WT.SHOW then
         w.crate:SetAlpha(0); w.cell:SetAlpha(1); w.light:SetSize(140 + 14 * sin(t * 3), 140 + 14 * sin(t * 3))
@@ -583,5 +589,5 @@ function CO:Test(tier)   -- /outlawos marks crates test
     if not M then return end
     local all = M:CratePool(tier or 2, nil)
     if #all == 0 then return end
-    self:Watch(M:Proper(M:MyFam() or "You"), tier or 2, all[random(#all)])
+    self:Watch(M:Proper(M:MyFam() or "You"), tier or 2, all[random(#all)], nil, true)
 end

@@ -1574,7 +1574,7 @@ local function sameName(a, b)
 end
 local function splat(from, preview)
     local A = amb()
-    if not splatAllowed() then
+    if not splatAllowed() or (GuildOS.db and GuildOS.db.settings and GuildOS.db.settings.quietMode and not preview) then
         GuildOS:Print(preview and "Snowball hits don't show in dungeons, raids or combat. Try the preview outside."
             or ("|cffaaddff" .. from .. " hit you with a snowball!|r Type |cffffffff/throwback|r to throw one back."))
         return

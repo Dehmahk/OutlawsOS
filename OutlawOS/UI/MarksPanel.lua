@@ -337,6 +337,12 @@ function P:Confirm(title, label, fn)
     P:Choose(title, { { "yes", label } }, function() fn() end)
 end
 
+-- A read-only report from Modules/MarksReports.lua in the info box.
+function P:Report(id, name)
+    local L = M:ReportLines(id, name)
+    P:Info("Marks report", table.concat(L, "\n"), nil, nil, 780, 640)
+end
+
 function P:Choose(title, options, cb)
     local d = ensureChoose()
     d.title:SetText(title)
@@ -1856,7 +1862,8 @@ local RARCOL = { common = "b0b0b8", uncommon = "4ccc66", rare = "5a99ff", epic =
 function P:CrateOdds()
     local a = M:Calc().fam[M:MyFam() or ""]
     local lines = {}
-    for i, cr in ipairs(M.CRATES) do
+    for i = 1, (M:FestNow() and M.NTIERS or #M.CRATES) do
+        local cr = M.CRATES[i]
         local parts = {}
         for _, o in ipairs(M:CrateTable(i, a)) do
             local pc = (string.format("%.1f", o[2]):gsub("%.0$", ""))
@@ -1876,17 +1883,43 @@ function P:CrateOdds()
     P:Info("Crate drop rates", table.concat(lines, "\n"), nil, nil, 800, 600)
 end
 
+-- 5 crates of one kind for the price of 4 (once a Marks week). Used by the tag on each crate card and by the strip button.
+local function bundleFlow(tier)
+    local cr = M.CRATES[tier]
+    if not cr then return end
+    P:Choose("5 for 4: " .. cr.name, { { "go", "Pay " .. (cr.price * 4) .. " Marks, open 5 (the 5th is free)" } }, function()
+        local ok, res = M:BuyBundle(tier)
+        if not ok then report(false, res) return end
+        local lines = {}
+        for _, r in ipairs(res) do lines[#lines + 1] = tostring(r.name) .. (r.gold and ("  + " .. M:GoldText(r.gold) .. " voucher") or "") end
+        P.lastPrize = "Bundle: " .. #res .. " crates opened"
+        report(true, "bundle opened")
+        P:Info("Bundle results", table.concat(lines, "\n"))
+    end)
+end
+
 local function buildCrates(f)
     local v = pageFrame(f, "crates")
     v.head = box(v, 0.62)
     v.title = txt(v.head, 30, HEAD, "LEFT", true); v.title:SetText("Mystery Crates"); v.title:SetPoint("TOPLEFT", 18, -10)
     v.sub = txt(v.head, 14, IVORY, "LEFT"); v.sub:SetPoint("TOPLEFT", 20, -50); v.sub:SetWordWrap(true)
     v.sub:SetText("Pay once, get a surprise you do not own yet. Never a repeat. Every crate also pays Shards, which buy any Style item or frame. Gold vouchers, rarely.")
+    v.fbox = box(v, 0.62)
+    v.ftxt = txt(v.fbox, 14, GOLD or IVORY, "LEFT"); v.ftxt:SetWordWrap(true); v.ftxt:SetJustifyV("TOP")
+    v.ftxt2 = txt(v.fbox, 14, IVORY, "LEFT"); v.ftxt2:SetWordWrap(true); v.ftxt2:SetJustifyV("TOP")
     v.cards = {}
-    for i, cr in ipairs(M.CRATES) do
+    for i = 1, M.NTIERS do
+        local cr = M.CRATES[i]
         local c = box(v, 0.78)
         c:EnableMouse(true)
         c.pic = c:CreateTexture(nil, "ARTWORK")
+        if i == 6 then c.badge = c:CreateTexture(nil, "OVERLAY"); c.badge:SetSize(44, 44)
+        else
+            c.b4 = mkBtn(c, "5 for 4", 104, 28, "gold", 14)
+            c.b4:SetFrameLevel(c:GetFrameLevel() + 5)
+            tip(c.b4, function(t) t:AddLine("5 for 4", 1, 0.85, 0.4); t:AddLine("Once a Marks week: open 5 crates of this kind and pay for only 4. The 5th is free.", 1, 1, 1, true) end)
+            c.b4:SetScript("OnClick", function() bundleFlow(i) end)
+        end
         c.name = txt(c, 19, HEAD, "CENTER", true)
         c.what = txt(c, 13, IVORY, "CENTER"); c.what:SetWordWrap(true); c.what:SetJustifyV("TOP")
         c.odds = txt(c, 12, GREEN, "CENTER")
@@ -1894,8 +1927,29 @@ local function buildCrates(f)
         c.gift = mkBtn(c, "Gift", 100, 36, "dark", 15)
         tip(c.gift, function(t) t:AddLine("Gift this crate", 1, 0.85, 0.4); t:AddLine("Buy one for a guildmate. It waits in their Inventory until they open it, and your next crate is 10% off.", 1, 1, 1, true) end)
         c.gift:SetScript("OnClick", function() P:GiftCrateFlow(i) end)
-        c:SetScript("OnEnter", function() c.pic:SetTexture(MEDIA .. "mk_pko_" .. i .. ".tga") end)
-        c:SetScript("OnLeave", function() c.pic:SetTexture(MEDIA .. (M.CRATE_ICON[i] or "mk_pk_c1") .. ".tga") end)
+        c.ptrack = c:CreateTexture(nil, "ARTWORK", nil, 1); c.ptrack:SetColorTexture(0, 0, 0, 0.65)
+        c.pfill = c:CreateTexture(nil, "ARTWORK", nil, 2); c.pfill:SetColorTexture(0.35, 0.8, 0.45, 0.95)
+        c:SetScript("OnEnter", function() c.pic:SetTexture(MEDIA .. M:CrateOpenIcon(i) .. ".tga") end)
+        -- hover: what is left in each rarity, and what you get when you own it all (pays Shards), plus this week's Featured prize
+        c:HookScript("OnEnter", function()
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(c, "ANCHOR_RIGHT"); GameTooltip:ClearLines()
+            GameTooltip:AddLine(M.CRATES[i].name, 1, 0.85, 0.4)
+            local a2 = M:Calc().fam[M:MyFam() or ""]
+            for _, o in ipairs(M:CrateTable(i, a2)) do
+                local pc = (string.format("%.1f", o[2]):gsub("%.0$", ""))
+                local nm = o[1]:gsub("^%l", string.upper)
+                if o[2] > 0 then
+                    if o[3] == 0 then GameTooltip:AddLine(nm .. " " .. pc .. "%: you own them all, so it pays " .. o[4] .. " Shards", 0.7, 0.9, 0.7, true)
+                    else GameTooltip:AddLine(nm .. " " .. pc .. "%: " .. o[3] .. " left to find", 1, 1, 1, true) end
+                end
+            end
+            local ft = M:FeaturedPrize(now())
+            if ft then GameTooltip:AddLine("Featured this week: " .. M:PrizeNameRaw(ft) .. " (x" .. M.FEATURED_MULT .. " chance in its rarity)", 1, 0.82, 0.3, true) end
+            GameTooltip:Show()
+        end)
+        c:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        c:SetScript("OnLeave", function() c.pic:SetTexture(MEDIA .. M:CrateIcon(i) .. ".tga") end)
         v.cards[i] = c
     end
     v.strip = box(v, 0.78)
@@ -1918,21 +1972,15 @@ local function buildCrates(f)
     v.bbtn:SetScript("OnClick", function()
         local opts = {}
         for i2, cr2 in ipairs(M.CRATES) do opts[#opts + 1] = { i2, cr2.name .. "  (4 x " .. cr2.price .. ")" } end
-        P:Choose("Which crate, 5 for 4?", opts, function(t2)
-            local ok, res = M:BuyBundle(tonumber(t2))
-            if not ok then report(false, res) return end
-            local lines = {}
-            for _, r in ipairs(res) do lines[#lines + 1] = tostring(r.name) .. (r.gold and ("  + " .. M:GoldText(r.gold) .. " voucher") or "") end
-            P.lastPrize = "Bundle: " .. #res .. " crates opened"
-            report(true, "bundle opened")
-            P:Info("Bundle results", table.concat(lines, "\n"))
-        end)
+        P:Choose("Which crate, 5 for 4?", opts, function(t2) bundleFlow(tonumber(t2)) end)
     end)
     v.gbtn = mkBtn(v.strip, "Gift a crate", 130, 32, "gold", 14)
     tip(v.gbtn, function(t) t:AddLine("Gift a crate", 1, 0.85, 0.4); t:AddLine("Buy a crate for a guildmate. It waits in their Inventory until they open it, and your next crate is 10% off.", 1, 1, 1, true) end)
     v.gbtn:SetScript("OnClick", function() P:GiftCrateFlow() end)
     v.dbtn = mkBtn(v.strip, "Drop rates", 120, 32, "dark", 14)
     v.dbtn:SetScript("OnClick", function() P:CrateOdds() end)
+    v.sbtn = mkBtn(v.strip, "Shard shop", 120, 32, "dark", 14)
+    v.sbtn:SetScript("OnClick", function() if GuildOS.ShardShop then GuildOS.ShardShop:Show() end end)
     v.shelfIc = v.strip:CreateTexture(nil, "ARTWORK"); v.shelfIc:SetSize(40, 40); v.shelfIc:SetTexture(MEDIA .. "mk_pk_shelf2.tga")
     v.shelfT = txt(v.strip, 15, IVORY, "LEFT"); v.shelfT:SetText("Second shelf: five more Showcase pedestals (6 to 10). Needs the 5th slot first.")
     v.shelfB = mkBtn(v.strip, "Buy", 130, 32, "gold", 14)
@@ -2070,29 +2118,59 @@ local function paintCrates(f)
     local hw = math.min(math.floor(bw * 0.40), 640)
     v.head:ClearAllPoints(); v.head:SetPoint("TOPLEFT", 30, -16); v.head:SetSize(hw, 94)
     v.sub:SetWidth(hw - 40)
-    local n = #M.CRATES
+    local fest = M:FestNow()
+    local n = fest and M.NTIERS or #M.CRATES        -- the Festival crate gets a sixth card only while it is on sale
     local pad, gap = 30, 14
     local cw = math.floor((bw - pad * 2 - gap * (n - 1)) / n)
     local top = math.floor(bh * 0.42)
     local ch = bh - top - 86
-    for i, cr in ipairs(M.CRATES) do
+    if v.cards[6] then v.cards[6]:SetShown(fest and true or false) end
+    local b4used = a and a.bundleUsed[math.floor((now() + 3 * 86400) / (7 * 86400))]
+    for i = 1, n do
+        local cr = M.CRATES[i]
         local c = v.cards[i]
         c:ClearAllPoints(); c:SetPoint("TOPLEFT", pad + (i - 1) * (cw + gap), -top); c:SetSize(cw, ch)
-        c.pic:ClearAllPoints(); c.pic:SetPoint("TOP", 0, -12); c.pic:SetSize(math.min(cw - 30, ch - 190, 190), math.min(cw - 30, ch - 190, 190)); c.pic:SetTexture(MEDIA .. (M.CRATE_ICON[i] or "mk_pk_c1") .. ".tga")
+        c.pic:ClearAllPoints(); c.pic:SetPoint("TOP", 0, -12); c.pic:SetSize(math.min(cw - 30, ch - 190, 190), math.min(cw - 30, ch - 190, 190)); c.pic:SetTexture(MEDIA .. M:CrateIcon(i) .. ".tga")
+        if c.badge then c.badge:ClearAllPoints(); c.badge:SetPoint("TOPRIGHT", c, "TOPRIGHT", -8, -8); c.badge:SetTexture(MEDIA .. M:CrateBadge() .. ".tga") end
         c.name:ClearAllPoints(); c.name:SetPoint("TOP", c.pic, "BOTTOM", 0, -6); c.name:SetWidth(cw - 16); c.name:SetText(cr.name)
         c.what:ClearAllPoints(); c.what:SetPoint("TOP", c.name, "BOTTOM", 0, -8); c.what:SetWidth(cw - 28); c.what:SetText(cr.what)
         c.odds:ClearAllPoints(); c.odds:SetPoint("BOTTOM", c, "BOTTOM", 0, 58); c.odds:SetWidth(cw - 10)
         c.odds:SetText((M.GOLD_CHANCE[i] or 0) .. "% voucher chance  -  pity " .. math.min(M:PityNeed(i), (a and a.pityT and a.pityT[i]) or 0) .. "/" .. M:PityNeed(i))
         c.btn:ClearAllPoints(); c.btn:SetPoint("BOTTOMLEFT", 14, 14); c.btn:SetWidth(math.max(120, cw - 14 - 14 - 100 - 8))
         c.gift:ClearAllPoints(); c.gift:SetPoint("BOTTOMRIGHT", -14, 14)
+        do   -- pity bar: fills toward the guaranteed Rare or better, turns gold when the next open is it
+            local need = M:PityNeed(i)
+            local have = math.min(need, (a and a.pityT and a.pityT[i]) or 0)
+            local bw2 = math.max(10, cw - 40)
+            c.ptrack:ClearAllPoints(); c.ptrack:SetPoint("BOTTOMLEFT", c, "BOTTOMLEFT", 20, 78); c.ptrack:SetSize(bw2, 7)
+            c.pfill:ClearAllPoints(); c.pfill:SetPoint("BOTTOMLEFT", c, "BOTTOMLEFT", 20, 78)
+            c.pfill:SetSize(math.max(1, math.floor(bw2 * have / need)), 7)
+            if have >= need then c.pfill:SetColorTexture(1, 0.82, 0.3, 1) else c.pfill:SetColorTexture(0.35, 0.8, 0.45, 0.95) end
+            c.pfill:SetShown(have > 0)
+        end
+        if c.b4 then
+            c.b4:ClearAllPoints(); c.b4:SetPoint("TOPLEFT", c, "TOPLEFT", 8, -8)
+            setLabel(c.b4, b4used and "Used" or "5 for 4"); c.b4:SetStyle(b4used and "dark" or "gold"); c.b4:SetEnabled(not b4used)
+        end
         c.gift:SetStyle("gold")
         local empty = a and #M:CratePool(i, a) == 0 and now() < M.ODDS2_FROM
-        local price = (a and a.crateDisc) and M:DiscPrice(cr.price) or cr.price
+        local price = (a and a.crateDisc and i ~= 6) and M:DiscPrice(cr.price) or cr.price
         local can = bal >= price and not empty
         c.btn:SetStyle(can and "gold" or (empty and "dark" or "pricey")); setLabel(c.btn, empty and "All owned" or ((price < cr.price) and ("Open  " .. price .. "  (-10%)") or ("Open  " .. price))); c.btn:SetEnabled(can)
         c.btn:SetScript("OnClick", function()
             P:Choose(cr.name, { { "go", "Open for " .. price .. " Marks" } }, function() openCrate(i) end)
         end)
+    end
+    do   -- the banner beside the title: the festival crate countdown and this week's Featured prize
+        local lines = {}
+        local fc = M:FestCountdown(); if fc then lines[#lines + 1] = fc end
+        local ft = M:FeaturedPrize(now())
+        if ft then lines[#lines + 1] = "Featured this week: " .. M:PrizeNameRaw(ft) .. " (" .. M:PrizeRarity(ft) .. "), x" .. M.FEATURED_MULT .. " the usual chance in its rarity." end
+        v.fbox:ClearAllPoints(); v.fbox:SetPoint("TOPLEFT", 30 + hw + 14, -16); v.fbox:SetSize(math.min(560, bw - (30 + hw + 14) - 30), 94)
+        local tw = math.min(560, bw - (30 + hw + 14) - 30) - 28
+        v.ftxt:ClearAllPoints(); v.ftxt:SetPoint("TOPLEFT", 14, -10); v.ftxt:SetWidth(tw); v.ftxt:SetText(lines[1] or "")
+        v.ftxt2:ClearAllPoints(); v.ftxt2:SetPoint("TOPLEFT", 14, -52); v.ftxt2:SetWidth(tw); v.ftxt2:SetText(lines[2] or "")
+        v.fbox:SetShown(#lines > 0)
     end
     v.strip:ClearAllPoints(); v.strip:SetPoint("BOTTOMLEFT", pad, 14); v.strip:SetSize(bw - pad * 2, 62)
     v.last:ClearAllPoints(); v.last:SetPoint("LEFT", 18, 0); v.last:SetWidth(math.floor((bw - pad * 2) * 0.26)); v.last:SetText(P.lastPrize or "")
@@ -2103,7 +2181,7 @@ local function paintCrates(f)
     do
         local used = a and a.bundleUsed[math.floor((now() + 3 * 86400) / (7 * 86400))]
         setLabel(v.bbtn, used and "Bundle used" or "5 for 4"); v.bbtn:SetStyle(used and "dark" or "gold"); v.bbtn:SetEnabled(not used)
-        v.sub:SetText("Pay once, get a surprise you do not own yet. Each crate keeps its own pity count. Press Gift on any crate to send one to a guildmate.")
+        v.sub:SetText("Pay once, get a surprise you do not own yet. Buy 4, get the 5th free: every crate has a 5 for 4 tag, once a Marks week. Press Gift on any crate to send one to a guildmate.")
     end
     local officer = GuildOS:IsOfficer()
     local cnt = 0
@@ -2114,7 +2192,8 @@ local function paintCrates(f)
     local needs = not M:Owns("pin5")
     local canS = not own and not needs and bal >= def.price
     v.dbtn:ClearAllPoints(); v.dbtn:SetPoint("RIGHT", v.gbtn, "LEFT", -10, 0)
-    v.shelfB:ClearAllPoints(); v.shelfB:SetPoint("RIGHT", v.dbtn, "LEFT", -14, 0)
+    v.sbtn:ClearAllPoints(); v.sbtn:SetPoint("RIGHT", v.dbtn, "LEFT", -10, 0)
+    v.shelfB:ClearAllPoints(); v.shelfB:SetPoint("RIGHT", v.sbtn, "LEFT", -14, 0)
     setLabel(v.shelfB, own and "Owned" or (needs and "Slot 5 first" or ("Buy  " .. def.price)))
     v.shelfB:SetStyle(canS and "gold" or ((own or needs) and "dark" or "pricey")); v.shelfB:SetEnabled(canS)
     v.shelfIc:ClearAllPoints(); v.shelfIc:SetPoint("LEFT", v.last, "RIGHT", 16, 0)
@@ -2348,7 +2427,7 @@ local function paintInventory(f)
         if not g or i > fit then r:Hide() else
             r:Show(); r:ClearAllPoints(); r:SetPoint("TOPLEFT", 14, -58 - (i - 1) * 74); r:SetPoint("TOPRIGHT", -14, -58 - (i - 1) * 74); r:SetHeight(68)
             local cr = M.CRATES[g.tier]
-            r.ic:SetTexture(MEDIA .. (M.CRATE_ICON[g.tier] or "mk_pk_c1") .. ".tga")
+            r.ic:SetTexture(MEDIA .. M:CrateIcon(g.tier) .. ".tga")
             r.t:SetText((cr and cr.name or "Crate") .. " from " .. M:Proper(g.from))
             r.s:SetWidth(lw - 74 - 150); r.s:SetText(date("%d %b", g.at) .. (g.note and ("  -  " .. g.note) or ""))
             r.btn:SetStyle("gold"); r.btn:SetEnabled(true)
@@ -2570,6 +2649,7 @@ local ADMIN_ROWS = {
     { id = "grant", style = "gold", label = "Grant Marks", desc = "1 to 500 Marks to a member, with a reason they see. For a contest or a welcome." },
     { id = "void", style = "red", label = "Void an entry", desc = "Undo and refund one ledger entry (the # column in History)." },
     { id = "sales", style = "gold", label = "Sales report", desc = "What people buy: top items, crates against their odds, Marks per week, items nobody buys. For balancing." },
+    { id = "circ", style = "gold", label = "Marks in circulation", desc = "How many Marks are held, who holds the most, and how fast they are spent." },
     { id = "alerts", style = "dark", label = "Alerts", desc = "Vouchers waiting too long, items nobody buys, someone opening a lot of crates." },
     { id = "vouch", style = "dark", label = "Unpaid vouchers", desc = "Gold vouchers waiting for the Guild Bank. Pay one, then mark it paid." },
     { id = "look", style = "dark", label = "Look up a ledger", desc = "Open any member's History." },
@@ -2622,6 +2702,7 @@ local function adminAct(id)
             pcall(M.SnapshotStats, M, true, days)
             P:Info("Sales report", table.concat(L, "\n") .. "\n\n|cff9fb0c8A plain-text copy is saved in your saved data (OutlawOS.lua, marksReport) the next time the game saves.|r", nil, nil, 820, 760)
         end)
+    elseif id == "circ" then P:Report("circ")
     elseif id == "vouch" then P:Vouchers()
     elseif id == "look" then
         P:Ask("Look up...", "Type the member's name.", "Name", 24, function(n) P.viewName = (n ~= "" and n) or nil; P:Tab("history") end)
@@ -2773,10 +2854,44 @@ local function build(parent)
     f.title = txt(f, 40, HEAD, "LEFT", true); f.title:SetPoint("TOPLEFT", 112, -18); f.title:SetText("MARKS")
     f.bal = txt(f, 26, IVORY, "LEFT", true); f.bal:SetPoint("TOPLEFT", 318, -20)
     f.sub = txt(f, 14, SOFT, "LEFT"); f.sub:SetPoint("TOPLEFT", 320, -54)
+    do   -- hover explanations (2.04.00): what the balance is made of, and what Shards are
+        local function tip(frame, lines)
+            frame:EnableMouse(true)
+            frame:SetScript("OnEnter", function()
+                if not GameTooltip then return end
+                GameTooltip:SetOwner(frame, "ANCHOR_BOTTOM"); GameTooltip:ClearLines()
+                for i, l in ipairs(lines()) do GameTooltip:AddLine(l, 1, 1, 1, true) end
+                GameTooltip:Show()
+            end)
+            frame:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        end
+        f.balTip = CreateFrame("Frame", nil, f); f.balTip:SetSize(300, 34); f.balTip:SetPoint("TOPLEFT", 316, -18)
+        tip(f.balTip, function()
+            return { "Your Marks balance",
+                "Notoriety you earn, plus mentoring, claims and gifts, minus what you have spent in the Shop.",
+                "Your rank follows what you have earned, so spending never lowers it.",
+                "Pity: after a run of crates with no Rare or better, the next one is guaranteed to be one. The bar on each crate shows how close you are.",
+                "Shards: a duplicate prize turns into Shards. Spend them in the Shard shop." }
+        end)
+        f.subTip = CreateFrame("Frame", nil, f); f.subTip:SetSize(790, 20); f.subTip:SetPoint("TOPLEFT", 316, -52)
+        tip(f.subTip, function()
+            return { "How your balance adds up",
+                "Notoriety: Marks from your guild activity.",
+                "Extras: mentoring, claims, grants and bonuses.",
+                "Gifts: Marks other members sent you.",
+                "Spent: what you have bought. Your rank never drops when you spend." }
+        end)
+    end
     f.plaque = artTex(f, "mk_plaque", nil, nil, "BACKGROUND"); f.plaque:SetPoint("TOPLEFT", 282, -4); f.plaque:SetSize(880, 92)
     f.garland = artTex(f, "mk_garland", 118, 148, "OVERLAY"); f.garland:SetPoint("TOPRIGHT", 4, 6)
     f.lantern = artTex(f, "mk_lantern", 48, 104, "ARTWORK"); f.lantern:SetPoint("TOPRIGHT", -150, -6)
     f.msg = txt(f, 15, GREEN, "RIGHT"); f.msg:SetPoint("TOPRIGHT", -214, -30); f.msg:SetWidth(520)
+    f.reports = mkBtn(f, "Reports", 100, 28, "dark", 14); f.reports:SetPoint("TOPRIGHT", -330, -58)
+    f.reports:SetScript("OnClick", function()
+        local opts = {}
+        for _, r in ipairs(M.REPORTS or {}) do opts[#opts + 1] = { r.id, r.label } end
+        P:Choose("Reports", opts, function(pick) P:Report(pick) end)
+    end)
     f.tabs = {}
     for i, id in ipairs(ORDER) do
         local b = CreateFrame("Button", nil, f)

@@ -1,3 +1,53 @@
+## 2.04.00 (16 Dec 2026) — [Feature] Crate polish and guild tools
+
+- **Crates:** each crate card has a pity bar (gold when your next crate is guaranteed Rare or better), a hover tip listing the odds and what you can still win, and the week's **Featured prize** (twice as likely while it lasts). A banner shows the festival countdown.
+- **Shard shop** (`/outlawos marks shards`, or the button on the Crates page): everything Shards buy, sortable and filterable, with a two-click purchase.
+- **Rarity letters** (Settings): adds [E], [R] and the like after prize names. Off by default.
+- **Hover tips** on your Marks balance and the line under it explain pity, Shards and how the balance adds up.
+- **Officers:** `/outlawos template` (welcome, inactive, trial, thanks, event drafts with {first}, {me}, {guild}; officers can edit and share them) and `/outlawos marks check` (totals, negative balances, a fingerprint to compare).
+- **Everyone:** `/outlawos capsule` (a note to your future self, opened on its date; stays on your computer), `/outlawos sub` and `/outlawos subs` (list yourself as a raid substitute), `/outlawos bosslog` (your own kills and wipes), `/outlawos roadmap` (what's coming).
+- **Ban list watch:** a chat line when someone on the ban list joins your group. Settings can turn it off.
+- **Help:** `/outlawos errors report` (one copy box with version, build, errors and recent chat lines) and `/outlawos loadtimes`.
+- **Sound:** "OutlawOS sounds follow the Sound Effects volume" (WoW cannot set a volume for one addon's sounds, so this moves them to the Sound Effects channel).
+- **Export:** the file OutlawBot reads now includes Marks balances (with the web companion on), for the Discord /marks command.
+- **Do this:** full WoW restart (new files), then `/outlawos roadmap` to look around. Everyone must be on 2.03.x or newer before 20 Dec 06:00 UTC.
+
+## 2.03.01 (16 Dec 2026) — [Fix] 5 for 4 is easier to see
+
+- **Every crate card now has a "5 for 4" tag** in its top corner: click it to pay for 4 and open 5 of that crate (the 5th is free), once a Marks week. After you use it, the tags read "Used" until the next Marks week. The old button in the bottom strip still works, and the page text now says it.
+- **Do this:** `/reload` is enough.
+
+## 2.03.00 (16 Dec 2026) — [Feature] Festival crates
+
+- **A sixth crate, the Festival crate, on sale only while a festival runs.** It has that festival's own art (Winter Veil, Love is in the Air, Lunar Festival, Noblegarden, Midsummer, Hallow's End) and shows as an extra card on the Crates page, with its own price (250 Marks), its own pity count (5) and its own odds, between Gilded and Grand: Common 15%, Uncommon 30%, Rare 33%, Epic 17%, Legendary 5%, and a 15% chance of a gold voucher. It draws from the same item pool as every crate. No bundle, no 10% discount, but you can gift it.
+- **Everyone gets one free Festival crate per festival.** It appears in your Inventory when the festival starts, costs nothing, and can still be opened for a week after the festival ends. Each festival's free crate is its own, once per player.
+- **Dates:** Winter Veil 16 Dec to 3 Jan, Love is in the Air 1 to 15 Feb, Lunar Festival 15 to 22 Feb, Noblegarden 20 Mar to 6 Apr, Midsummer 21 Jun to 6 Jul, Hallow's End 18 Oct to 1 Nov 2027. Nothing starts before the new crate rules on **20 Dec 2026, 06:00 UTC**, so Winter Veil's crate goes on sale then.
+- **Do this:** full WoW restart (new art files), then open the Crates page after 20 Dec 06:00 UTC. Everyone must be on this version by then.
+- The crate pop-up, drop rates window and the Reports now include the Festival crate. The GM can change the price and odds in `M.FEST_CRATE` and `M.CRATE_ODDS[6]`.
+
+## 2.02.00 (16 Dec 2026) — [Feature] Menu: simpler slash commands
+
+- **`/oos` (also `/oo`)** is short for `/outlawos`. On its own it opens a **command menu**: every command with a line about what it does, a search box, and a click to run it (officer commands show only for officers). `/outlawos menu` opens the same menu. A bare `/outlawos` still opens the roster, as before.
+- **One-word shortcuts:** `/marks`, `/raffle`, `/lotw`, `/away` (same as `/timeaway`) and `/holiday`, which opens whichever festival is running.
+- **Forgiving typing:** `/outlawos mark`, `/outlawos m`, `/outlawos setti` and `/outlawos cfg` now find the right command. A near miss says "did you mean ...?" instead of opening the roster.
+- **Do this:** full WoW restart (new file), then type `/oos`.
+- No existing command was removed or renamed. The old handler still answers everything it did, and a word it knows is passed straight through.
+
+## 2.01.00 — Reports, quiet mode and officer helpers
+
+- **Marks reports (new Reports button in the Shop window, `/outlawos marks report history|week|board|circ`):** your crate history with pity counts, your last 7 days, the guild crate board (most crates, most Legendary finds, luckiest, biggest vouchers; 30 days or all time), and for officers a Marks-in-circulation report (also on the Admin tab).
+- **Quiet mode, Reduce motion and Faster guild crate pop-ups** in Settings. Quiet mode turns off guild crate pop-ups, crate sounds and snowball splats (chat lines stay). The crate result now also names its rarity in words (for colour-blind players).
+- **Copy settings / Paste settings** (Settings > Data, `/outlawos settings export|import|undo`) move your Settings page to another character or PC without touching guild data.
+- **`/outlawos whatsnew`** shows this version's notes in game.
+- **Location of the Week, queued ahead (officers):** `/outlawos lotw queue` pastes a future week; the first officer client online in that week with nothing posted posts it by itself. `list` and `clear N` manage the queue.
+- **Raffle prize mail drafts (officers):** `/outlawos raffle mail [all]` writes the mail for each unpaid winner of the latest draw, first names only, in a copy box.
+- The GitHub link in Settings and the TOC points to the new account.
+
+## 2.00.04 — Quieter crate openings
+
+- **Guild crate openings are filtered:** a guildmate's opening only shows for an Epic or Legendary item or a gold voucher, and at most 4 queue (a burst past that is skipped). Your own openings always show. `/outlawos marks crates test` still plays a sample.
+- **Settings checkbox "Guild crate openings"** turns the panel off for you (same as `/outlawos marks crates on|off`). The help line and usage message now list `test`.
+
 ## 2.00.03 — Fairer crates, scheduled drops, tavern record
 
 - **Crate rules, from `M.ODDS2_FROM` (16 Dec 2026, 20 Dec 2026, 06:00 UTC, midnight server time, so there are a few days to update):** the rarity is always rolled from the table in `M.CRATE_ODDS`, over all five rarities, and no longer shifts as you collect. If you already own everything of the rolled rarity the crate pays **Shards** instead (Common 30, Uncommon 60, Rare 110, Epic 200, Legendary 400), so a duplicate is never a lower rarity. **Pity is per crate kind**: Plain 10, Fine 8, Gilded 6, Grand 5, Kingpin 4 crates without a Rare or better, then the next one rolls Rare or better only. Crate cards show the voucher chance and the pity count, and the Inventory lists each crate's pity. Older crates keep their old results. Older builds compute crates the old way, so everyone should update. Legendary scarcity is handled by the Shards payout; more Legendary items need new art.

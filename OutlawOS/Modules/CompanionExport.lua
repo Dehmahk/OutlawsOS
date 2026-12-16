@@ -551,6 +551,10 @@ local function memberLine(key, short, classFile, level, rankName, rankIndex)
     }
 end
 
+-- The same line for OutlawOSExport's roster (Modules/OutlawExport.lua), so the Outlaws app and the site
+-- read one person the same way.
+Companion.MemberLine = memberLine
+
 -- What every string says about itself: which guild, which game, who wrote it and when. The site
 -- picks the guild and refuses the wrong game from these, whichever string it was handed.
 local function envelope(guildName, count, members)

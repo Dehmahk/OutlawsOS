@@ -33,7 +33,7 @@ local DRUMROLL = "Interface\\AddOns\\OutlawOS\\Media\\Sounds\\drumroll.mp3"
 local function playDrumroll()
     local D = GuildOS.EKO and GuildOS.EKO.DB and GuildOS.EKO:DB()
     if D and (D.noSound or D.noRaffleSound) then return end
-    if PlaySoundFile then pcall(PlaySoundFile, DRUMROLL, "SFX") end
+    if PlaySoundFile then pcall(PlaySoundFile, DRUMROLL, GuildOS:SoundChannel("SFX")) end
 end
 
 local function db()
