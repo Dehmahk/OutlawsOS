@@ -101,7 +101,7 @@ Replace the whole `OutlawOS` folder with the new one and `/reload`. Your setting
 | `/gos`, `/guildos`, `/outlawos`, `/outlawsos` | Open the main window |
 | `/eko` | Open the Eastern Kingdoms Outlaws hub |
 | `/a <message>` | Send a message to the alliance chat |
-| `/timeaway` | Set or clear your leave |
+| `/timeaway` | Set or clear your leave. `/timeaway 14 Visiting family` or `/timeaway 12/28 Vacation` sets it straight away, `/timeaway back` ends it |
 | `/gspec`, `/mychar` | Specs and character info |
 | `/declineinactive` | Decline join requests from inactive characters |
 | `/veil` | Winter Veil sign-ups and draw (officers also get `/veil draw` and `/veil pull`) |
