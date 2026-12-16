@@ -59,6 +59,7 @@
 --                        next = { { title = "...", current = 4, target = 10 } } },
 --       milestones = { { type = "ding", name = "Name", key = "Name-Realm", detail = "60", ts = 1796000000 } },
 --     },
+--     motd = { text = "..." },   -- the guild's message of the day; absent while the game has not read one
 --     bank = {                -- the newest picture of the guild bank any member's addon read, absent before one
 --       at = 1796000000, by = "Name", money = 1234567,   -- copper
 --       tabs = { { name = "Consumables", at = 1796000000, items = { { id = 13444, name = "Major Mana Potion", q = 1, c = 40 } } } },
@@ -464,10 +465,17 @@ function OE:Bank()
     return { at = int(newest), by = shortOf(by), money = int(store.moneyNow), tabs = tabs, needs = needs, requests = requests }
 end
 
+-- The guild's message of the day. The game reads it with the roster, so it can be empty early in a session: an
+-- empty one is left out, and the app keeps the last one it had.
+function OE:Motd()
+    local text = str(GuildOS.GuildManager and GuildOS.GuildManager:GetMOTD() or (GetGuildRosterMOTD and GetGuildRosterMOTD()), 255)
+    return text and { text = text } or nil
+end
+
 -- Each section is built in its own pcall: one that fails leaves the others, and the error is kept for /outlawos errors.
-OE.SECTIONS = { "roster", "leave", "trials", "rosterlog", "notes", "polls", "bulletin", "gazette", "showcase", "bank" }
+OE.SECTIONS = { "roster", "leave", "trials", "rosterlog", "notes", "polls", "bulletin", "gazette", "showcase", "bank", "motd" }
 OE.BUILDERS = { roster = "Roster", leave = "Leave", trials = "Trials", rosterlog = "RosterLog", notes = "OfficerNotes",
-    polls = "Polls", bulletin = "Bulletin", gazette = "Gazette", showcase = "Showcase", bank = "Bank" }
+    polls = "Polls", bulletin = "Bulletin", gazette = "Gazette", showcase = "Showcase", bank = "Bank", motd = "Motd" }
 
 function OE:Build()
     local guild, _, _, realm = GetGuildInfo and GetGuildInfo("player")
