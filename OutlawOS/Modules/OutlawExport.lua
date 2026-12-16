@@ -38,6 +38,12 @@
 --       { key = "Name-Realm", name = "Name", state = "trial", start = 1796000000, ends = 1797000000,
 --         sponsor = "Name", notes = { { text = "...", author = "...", at = 1796000000 } } },   -- the last 10 notes
 --     },
+--     rosterlog = {           -- only from an officer's client: joins, leaves, kicks, promotions, newest first
+--       { action = "promote", target = "Name", author = "Name", detail = "Outlaw", at = 1796000000 },
+--     },
+--     notes = {               -- only from an officer's client: OutlawOS's officer notes, the last 10 each
+--       { key = "Name-Realm", name = "Name", notes = { { text = "...", author = "...", at = 1796000000 } } },
+--     },
 --     polls = {               -- open first, then newest, at most 20
 --       { id = "...", question = "...", options = { "Yes", "No" }, author = "...", ts = 1796000000,
 --         closed = false, closesAt = 1797000000, votes = 12,
@@ -230,6 +236,49 @@ function OE:Trials()
     return out
 end
 
+OE.LOG_KEEP = 90 * 86400     -- roster log events this recent
+OE.LOG_MAX = 200
+OE.NOTE_KEEP = 10            -- officer notes per member
+OE.NOTE_MEMBERS = 300
+
+-- The roster log (Modules/RosterLog.lua): who joined, left, was removed, promoted or demoted, and by whom.
+function OE:RosterLog()
+    local RL = GuildOS.RosterLog
+    if not (RL and RL.GetLog and GuildOS:IsOfficer()) then return nil end
+    local now, out = GetServerTime(), {}
+    for _, e in ipairs(RL:GetLog() or {}) do
+        if #out >= self.LOG_MAX then break end
+        local at = type(e) == "table" and int(e.timestamp)
+        if at and at >= now - self.LOG_KEEP and str(e.action) and str(e.target) and not self:Hidden(e.target) then
+            out[#out + 1] = { action = str(e.action, 20), target = str(e.target, 48), author = str(e.author, 48),
+                detail = str(e.detail, 48), at = at }
+        end
+    end
+    return out
+end
+
+-- OutlawOS's officer notes (Modules/OfficerNotes.lua), newest first for each member.
+function OE:OfficerNotes()
+    local store = GuildOS.db and GuildOS.db.officerNotes
+    if not (GuildOS.OfficerNotes and GuildOS:IsOfficer() and type(store) == "table") then return nil end
+    local out = {}
+    for key, rec in pairs(store) do
+        if type(key) == "string" and type(rec) == "table" and type(rec.notes) == "table" and not self:Hidden(key) then
+            local notes = {}
+            for _, n in ipairs(rec.notes) do
+                if #notes >= self.NOTE_KEEP then break end
+                if type(n) == "table" and str(n.text) then
+                    notes[#notes + 1] = { text = str(n.text, 300), author = str(n.author, 48), at = int(n.timestamp) or 0 }
+                end
+            end
+            if #notes > 0 then out[#out + 1] = { key = key, name = shortOf(key), notes = notes } end
+        end
+    end
+    table.sort(out, function(a, b) if a.notes[1].at ~= b.notes[1].at then return a.notes[1].at > b.notes[1].at end return a.key < b.key end)
+    while #out > self.NOTE_MEMBERS do table.remove(out) end
+    return out
+end
+
 function OE:Polls()
     local P = GuildOS.Polls
     local out = {}
@@ -416,9 +465,9 @@ function OE:Bank()
 end
 
 -- Each section is built in its own pcall: one that fails leaves the others, and the error is kept for /outlawos errors.
-OE.SECTIONS = { "roster", "leave", "trials", "polls", "bulletin", "gazette", "showcase", "bank" }
-OE.BUILDERS = { roster = "Roster", leave = "Leave", trials = "Trials", polls = "Polls", bulletin = "Bulletin",
-    gazette = "Gazette", showcase = "Showcase", bank = "Bank" }
+OE.SECTIONS = { "roster", "leave", "trials", "rosterlog", "notes", "polls", "bulletin", "gazette", "showcase", "bank" }
+OE.BUILDERS = { roster = "Roster", leave = "Leave", trials = "Trials", rosterlog = "RosterLog", notes = "OfficerNotes",
+    polls = "Polls", bulletin = "Bulletin", gazette = "Gazette", showcase = "Showcase", bank = "Bank" }
 
 function OE:Build()
     local guild, _, _, realm = GetGuildInfo and GetGuildInfo("player")
