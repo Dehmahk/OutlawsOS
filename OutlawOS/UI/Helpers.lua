@@ -1411,7 +1411,16 @@ function GuildOS:ShowDialog(which, textArg1, textArg2, data)
     f.which, f.def, f.data, f.data2, f.answered = which, def, data, nil, false
     f.showing = (f.showing or 0) + 1
     local showing = f.showing
-    f.text:SetText(string.format(def.text or "%s", textArg1 or "", textArg2 or ""))
+    local body = string.format(def.text or "%s", textArg1 or "", textArg2 or "")
+    f.text:SetText(body)
+    -- A font that did not take leaves the text unmeasured and invisible (members saw this box with only its
+    -- Okay button): draw it above the panel, and if it measures nothing, put the game's own font on it.
+    f.text:SetDrawLayer("OVERLAY", 7)
+    if body ~= "" and (f.text:GetStringHeight() or 0) < 1 then
+        f.text:SetFont(STANDARD_TEXT_FONT, 12, "")
+        f.text:SetText(body)
+    end
+    f.text:SetTextColor(GuildOS.Colors.text.r, GuildOS.Colors.text.g, GuildOS.Colors.text.b)
     f.button1.label:SetText(def.button1)
     f.button2.label:SetText(def.button2 or CANCEL)
     -- A dialog with one answer (button2 = false) shows its button centred, and no second button.
@@ -1429,7 +1438,8 @@ function GuildOS:ShowDialog(which, textArg1, textArg2, data)
     -- EKO patch: back to its usual spot each time (a caller may have moved it, as the Recruit Scanner does).
     f:ClearAllPoints()
     if which == "EKO_OUTDATED" then
-        f:SetPoint("TOP", UIParent, "TOP", 0, -120 - (f.dialogIndex - 1) * 150)   -- near the top of the screen
+        -- near the top of the screen, but under the recruitment post pop-up (it starts 80 down and is 300 tall)
+        f:SetPoint("TOP", UIParent, "TOP", 0, -400 - (f.dialogIndex - 1) * 150)
     else
         f:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 230 + (f.dialogIndex - 1) * 150)
     end

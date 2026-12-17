@@ -312,7 +312,19 @@ function K:BuildView(parent, who)
             V.kbDim = root:CreateTexture(nil, "BACKGROUND", nil, 1); V.kbDim:SetColorTexture(0, 0, 0, 0.38)
         end
         if kb then
-            V.kbTex:ClearAllPoints(); V.kbTex:SetAllPoints(scroll); V.kbTex:SetTexture(MEDIA .. "mk_kb_" .. kb .. ".tga"); V.kbTex:SetTexCoord(0, 1, 0, 1); V.kbTex:Show()
+            V.kbTex:ClearAllPoints(); V.kbTex:SetAllPoints(scroll); V.kbTex:SetTexture(MEDIA .. "mk_kb_" .. kb .. ".tga"); V.kbTex:Show()
+            -- Fill the area without stretching: the pictures are 2:1, the window is much wider, so show the
+            -- full width and the middle band of the height (or the reverse in a tall window).
+            do
+                local sw, sh = scroll:GetWidth() or 0, scroll:GetHeight() or 0
+                local u0, u1, v0, v1 = 0, 1, 0, 1
+                if sw > 1 and sh > 1 then
+                    local area = sw / sh
+                    if area > 2 then local keep = 2 / area; v0, v1 = (1 - keep) / 2, (1 + keep) / 2
+                    else local keep = area / 2; u0, u1 = (1 - keep) / 2, (1 + keep) / 2 end
+                end
+                V.kbTex:SetTexCoord(u0, u1, v0, v1)
+            end
             V.kbDim:ClearAllPoints(); V.kbDim:SetAllPoints(scroll); V.kbDim:Show()
         else V.kbTex:Hide(); V.kbDim:Hide() end
         for r = 1, rows do

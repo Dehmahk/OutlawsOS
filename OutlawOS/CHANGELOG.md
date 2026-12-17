@@ -1,3 +1,139 @@
+## 2.07.03 (17 Dec 2026) — [Fix] New Wanted poster art, quieter Activity %, mains-only OutlawOS %
+
+- **The Wanted poster has new art:** worn parchment, a nailed top, claw marks, a dark frame for the lettering, a reward ribbon and a skull wax seal with crossed daggers. The lettering moved onto it: WANTED, the name, the crime, and the reward on the ribbon. It is now 2 wide to 3 tall, so the Member card poster is a little narrower and the My Toon one a little wider.
+- **The Activity % on the home screen only shows at 70% or more.** Under that it stays out of sight.
+- **The OutlawOS % counts mains only.** Alter Egos and linked alts are left out of both sides of the sum.
+- **Do this:** a full WoW restart (the poster picture changed).
+
+## 2.07.02 (17 Dec 2026) — [Fix] A Wanted poster that looks like the guild's own
+
+- **The Wanted poster is set in the guild's letter fonts (Cinzel capitals and Garamond italic)** with a proper layout: "By order of the Outlaws", WANTED, the name in capitals, "Outlaw of the Kingdoms", a REWARD line with the sum, the crime in italics, ornamental rules and the guild's name at the foot.
+- **Do this:** `/reload` is enough.
+
+## 2.07.01 (17 Dec 2026) — [Fix] Notoriety bar sheen takes the skin's colour
+
+- **The sweep and the glowing end of the Notoriety bar now match the bar's skin:** blue for Lightning, orange for Flame, gold for Gold coins, pale blue for Ice, and warm white on the plain bar. It is also a little fainter and its end line is thinner.
+- **Do this:** `/reload` is enough.
+
+## 2.07.00 (17 Dec 2026) — [Feature] A living Notoriety bar
+
+- **The Notoriety bar on My Toon now glows and pulses.** A bright sheen sweeps across the filled part every few seconds, the whole bar breathes softly, and its leading edge pulses. It works with every Notoriety bar skin.
+- **Do this:** `/reload` is enough.
+
+## 2.06.11 (17 Dec 2026) — [Fix] Taller, wider Wanted poster; card music survives the Winter Veil mute
+
+- **The Wanted poster on the Member card is nearly as tall as the card and much wider** (up to 300 wide, less if the screen has no room beside the card). Its words no longer cut off ("WANT...", "750 go...").
+- **Turning the Winter Veil music off no longer silences your Card ambient music.** The card tune starts again a moment after.
+- **Do this:** `/reload` is enough.
+
+## 2.06.10 (17 Dec 2026) — [Hotfix] Card ambient music plays
+
+- **The music files had a hidden picture track inside them, which the game client cannot play.** They are now plain audio files, so Card ambient music should be audible.
+- **Do this:** close WoW fully and restart once (the sound files changed). `/reload` is not enough.
+
+## 2.06.09 (17 Dec 2026) — [Fix] Card music tells you what it is doing
+
+- **Card ambient music now tries the other sound channels if the first one does not play,** no longer restarts when the card repaints, and prints one line in chat the first time it plays (or says why it could not).
+- **Currently doing** is shorter ("• Now: <zone>") so it no longer cuts off beside the buttons.
+- **Do this:** close WoW fully and restart once. Without a full restart the sound files may not be found.
+
+## 2.06.08 (17 Dec 2026) — [Fix] Name glow sits close to the name
+
+- **The name glow is a soft glow centred on the name, a little wider than the words,** instead of a long streak that ran past both ends.
+- **The glow you may see with no Name glow bought is the guild goal glow:** when the guild spends the weekly goal, everyone's name glows for the rest of that week and the next. It is now fainter than a glow someone bought.
+- **Do this:** `/reload` is enough.
+
+## 2.06.07 (17 Dec 2026) — [Fix] Falling effects cover the whole card; readable Wanted poster
+
+- **Portrait effects (coins, snow, leaves and the rest) now fall from the top of the card to the bottom** and fill it, instead of fading out near the top. More pieces fall on a tall card.
+- **Wanted poster is readable:** dark ink with no outline, the first name only so it fits on one line, and larger type. The My Toon poster is bigger too.
+- **Checked:** another member's Style choices travel with their Marks ledger, so your card shows their effects, poster, mascot and the rest to everyone on 2.06.07.
+- **Do this:** `/reload` is enough.
+
+## 2.06.06 (17 Dec 2026) — [Fix] Sales report leaves out the Guild Master
+
+- **The Sales Report no longer counts the Guild Master's purchases, crate openings or test spending,** so the totals, top items and buyer counts show real members only.
+- **Do this:** `/reload` is enough.
+
+## 2.06.05 (17 Dec 2026) — [Fix] Crate rules, free Winter Veil crates and profile flair fixes
+
+- **Winter Veil: everyone now gets three free Winter Veil crates (was one).** Check your Inventory.
+- **New odds from 17 Dec 2026 08:30 UTC (3:30 AM Eastern):** the Grand crate has no Commons; the Kingpin crate and the Festival crate have no Commons or Uncommons. Crates opened before then keep the old odds.
+- **Card entrance (Style):** it now fills the whole card: a light sweep across it, then five plumes of smoke or sparkle bursts, or a rush of leaves or embers over the entire card.
+- **Gold-edged bio:** a thin gold edge as wide as the words, stopping before the buttons.
+- **Streak flame:** bigger and brighter, with a larger number.
+- **Currently doing:** on the Member card it replaces the "Online - zone" text instead of overlapping it.
+- **Wanted poster:** bigger (130 wide on the Member card, 80 on My Toon).
+- **Card ambient music:** plays on the Master channel and is much louder than before (new sound files), still gentle.
+- **Name sparkle:** bigger, slower, twinkles with two trailing glints and no longer shrinks away.
+- **Mascot:** alive all the time (breathing, bobbing, blinking, looking around, now and then a trick), bigger, and sits in the Officer Notes area on the Member card. The duplicate Scout turtle is gone from the Shop.
+- **Do this:** close WoW fully and restart once (new sound files). Everyone must be on 2.06.05 so crates match.
+
+## 2.06.04 (17 Dec 2026) — [Fix] Portrait effects fall over the whole page
+
+- **The Portrait effect (snow, feathers, blossoms, leaves and the rest) now falls over the whole My Toon page and the whole Member Details card,** not just around the portrait. More pieces fall, so it fills the space.
+- **Do this:** `/reload` is enough. Everyone must be on 2.06.04 to see it on your card.
+
+## 2.06.03 (17 Dec 2026) — [Fix] Find a group and Trade shortcuts, smaller Matriarch banner
+
+- **The Guild Chat card on the home screen has two new links in its header: "Find a group >" (opens Group Up) and "Trade >" (opens the Marketplace),** so members have somewhere to go besides shouting in guild chat.
+- **The Matriarch's login banner is 15% smaller.**
+- **Do this:** `/reload` is enough. Everyone must be on 2.06.03 for the bounty pay and the guild goal to match.
+
+## 2.06.02 (17 Dec 2026) — [Fix] Bounty pay, guild goal and text that fits
+
+- **Clearing a bounty now pays 100 Marks** (it was 10) on top of the poster's bonus, from 17 Dec 2026 07:15 UTC. Older claims keep their old pay.
+- **The guild goal no longer counts the Guild Master's test funds.** Test-fund spending is left out of the weekly total, and so is Vyctoria's spending from before this fix. The goal bar starts again from what members really spent.
+- **Open Bounties cards:** "posted by" shows the poster's first name on a wrapped line and stays inside the card.
+- **Season Pass (Winter Veil and every month):** click any reward to preview it: Marks, the title and name colour on your own name, the name glow, the Seal and the Legendary backdrop. The labels are bigger and sit on plates that grow to fit.
+- **Do this:** `/reload` is enough. Everyone must be on 2.06.02 for the goal and the bounty pay to match.
+
+## 2.06.01 (17 Dec 2026) — [Hotfix] The new crate rules start now
+
+- **The new crate rules and the new earning rates now start on 17 Dec 2026 at 07:15 UTC (2:15 AM Eastern), not on 20 Dec.** Crates opened from then on use the new odds, pity and shards, and the new Marks amounts apply. Anything opened or earned before that moment keeps the old rules.
+- **Recent Doings shows the rarity of what people found,** in the colour of its rarity (for example "Crimson (Collection stand), Rare").
+- **Do this:** `/reload` is enough. Everyone must be on 2.06.01 by 07:15 UTC on 17 Dec: older versions work out crates and earnings differently from then on.
+
+## 2.06.00 (17 Dec 2026) — [Feature] New earning rates, wheel prizes and Customize Profile
+
+- **New ways to earn from 20 Dec 2026 (06:00 UTC), with the new crate rules.** Daily Marks: 25 a day for logging in. Streak bonuses: 3 days 50, 7 days 125, 14 days 250, 30 days 500. Away 30 days: 500. A recruit stayed: 100. Mentorship: mentors 250, mentees 125. Craft orders: 50. Guild Bank: 100 Marks per 10 gold, up to 1,000 a week. Cheers: 10 each (3 a day). Season ladder: 500, 250, 100. Finishing a Style set: 150. Marks you already earned are not changed.
+- **The mentor and set bonuses count straight away** for everyone on this version, including graduations and sets from before.
+- **Crate pity bars now count up.** The bar on each crate did not move before the new rules started; it now counts every crate you open.
+- **The Lucky Draw wheel shows its prizes**, and it stops with the prize you won under the pointer.
+- **My Toon has a Customize Profile button.** It opens the Style tab with only the things you own, ready to wear or take off.
+- **The streak flame now shows the streak for everybody.** Guildmates see the number of days in a row when they open your card or hover the flame.
+- **Do this:** `/reload` is enough on top of 2.05.00. Everyone should be on this version before 20 Dec.
+
+## 2.05.00 (17 Dec 2026) — [Feature] My Toon and profile card flair
+
+- **Fifteen new things to buy in the Shop's Style tab, all shown on My Toon and on your Member Details card.** Portrait effect (snow, embers, feathers, blossoms, leaves, fireflies, sparkles, bubbles, bats, gold coins, hearts, rose petals), Notoriety bar skin (flame, lightning, gold coins, ice), Card entrance, Parting gift, Card edge glow (some pulse), Streak flame, Name sparkle, Secret handshake, Page scene, Mascot (cat, two turtles, crow), Card texture, Wanted poster (joke bounties set by the Guild Master), Gold-edged bio, Currently doing and Card ambient music. Guildmates see what you wear when they open your card. Try before you buy works for all of them.
+- **Card ambient music plays very quietly while the card is open, and only for people who have profile sounds on** (`/outlawos marks sounds off` turns it off). The volume follows your game's Music setting.
+- **The Style tab now lists its items in two columns** so all of them fit.
+- **Streak flame:** on your own page it shows your login streak. Guildmates see the flame only.
+- **Not in this release:** the Guestbook, which needs a rule for who may write in it.
+- **Do this:** close WoW fully and start it again (new files and pictures), then check `/outlawos marks` and the Style tab.
+
+## 2.04.04 (17 Dec 2026) — [Fix] Long reports fit their window
+
+- **The "Your last crates" window and the other Marks report windows no longer run past their edges or under the Close button.** The window grows to fit the text (up to most of the screen) and scrolls with the mouse wheel past that.
+- **Do this:** `/reload` is enough.
+
+## 2.04.03 (17 Dec 2026) — [Fix] Collection backdrops are no longer stretched
+
+- **The Collection backdrop keeps its proportions.** It was stretched sideways to fill the Keepsakes Collection window; it now fills the window by showing the middle of the picture instead.
+- **Do this:** `/reload` is enough.
+
+## 2.04.02 (17 Dec 2026) — [Fix] Keepsake pop-ups wait for the crate spin
+
+- **A keepsake you win no longer pops up over the crate while it spins.** The plaque now waits until the result card is up, then slides down.
+- **Do this:** `/reload` is enough.
+
+## 2.04.01 (17 Dec 2026) — [Fix] The "update available" notice shows its words
+
+- **Fixed a blank pop-up.** Some players saw a dark box with only an "Okay" button on top of the Recruitment Post window. It was the "Your OutlawOS version might be outdated" notice, and its text did not draw on their game. The text now draws above the panel, and falls back to the game's own font if the first one did not load.
+- The notice also sits lower on the screen now, so it no longer covers the Recruitment Post window.
+- **Do this:** `/reload` is enough.
+
 ## 2.04.00 (16 Dec 2026) — [Feature] Crate polish and guild tools
 
 - **Crates:** each crate card has a pity bar (gold when your next crate is guaranteed Rare or better), a hover tip listing the odds and what you can still win, and the week's **Featured prize** (twice as likely while it lasts). A banner shows the festival countdown.

@@ -1929,6 +1929,7 @@ function MySpecs.BuildArtPage(panel, x)
   local hdiv = vdiv(hero)
   local notTitle = T(hero, 19, IVORY)
   local notBar = bar(hero, 22)
+  if GuildOS.ToonFlair and GuildOS.ToonFlair.Sheen then pcall(GuildOS.ToonFlair.Sheen, notBar) end
   local bountyL = T(hero, 19, IVORY); bountyL:SetText("This week's bounties:")
   local bountyV = T(hero, 17, IVORY)
   local howBtn = btn(hero, 168, 32, "ld_btn_dark", "How it works", 17)
@@ -1938,6 +1939,13 @@ function MySpecs.BuildArtPage(panel, x)
   local colBtn = btn(hero, 220, 30, "ld_btn_gold", "Keepsakes Collection", 16)
   colBtn:SetPoint("LEFT", rank, "RIGHT", 28, 0)   -- beside the rank line: the bounties line under Notoriety needs its room
   tip(colBtn, "Keepsakes Collection", "Keepsakes you earned at guild events. Shift-click one to show it off in chat.")
+  -- Customize Profile: opens the Marks Style tab with only the things you own
+  local custBtn = btn(hero, 170, 30, "ld_btn_dark", "Customize Profile", 15)
+  custBtn:SetScript("OnClick", function()
+    local P = GuildOS.MarksPanel
+    if P and P.OpenCustomize then GuildOS:SafeCall(function() P:OpenCustomize() end) else GuildOS:Print("The Marks window is not ready yet.") end
+  end)
+  tip(custBtn, "Customize Profile", "Change what you wear on your profile: effects, colours, titles, mascot and the rest. Shows only what you own.")
 
   ---------------- Readiness and Standing ----------------
   local ready = card("Readiness", "Interface\\Icons\\INV_Helmet_03")
@@ -2113,6 +2121,7 @@ function MySpecs.BuildArtPage(panel, x)
     L2.bountyL:ClearAllPoints(); L2.bountyL:SetPoint("TOPLEFT", L2.notBar, "BOTTOMLEFT", 0, -18)
     L2.bountyV:ClearAllPoints(); L2.bountyV:SetPoint("TOPLEFT", L2.bountyL, "BOTTOMLEFT", 0, -8)
     L2.howBtn:ClearAllPoints(); L2.howBtn:SetPoint("BOTTOMRIGHT", L2.hero, "BOTTOMRIGHT", -20, 18)
+    custBtn:ClearAllPoints(); custBtn:SetPoint("RIGHT", L2.howBtn, "LEFT", -10, 0)
     if GuildOS.Keepsakes and not L2.colWired then
       L2.colWired = true
       L2.colBtn:SetScript("OnClick", function() GuildOS:SafeCall(function() GuildOS.Keepsakes:ToggleInMyToon(panel, L2) end) end)
@@ -2253,6 +2262,17 @@ function MySpecs.BuildArtPage(panel, x)
         if hasTitle then fxw.tag:SetPoint("LEFT", fxw.title, "RIGHT", 10, 0) else fxw.tag:SetPoint("LEFT", Wd.name, "RIGHT", 12, -6) end
         fxw.tag:SetText(fx.tag and fx.tag ~= "" and ("[" .. fx.tag .. "]") or "")
         fxw.line:SetText(fx.line or "")
+      end
+    end
+    do   -- 2.05.00 toon flair: effects, notoriety skin, scene, mascot and the rest (UI/ToonFlair.lua)
+      local TF = GuildOS.ToonFlair
+      if TF then
+        local hero = Wd.portrait:GetParent()
+        local fxw2 = Wd.name.fx
+        local okT, eT = pcall(TF.Apply, TF, { host = hero, bg = hero, portrait = Wd.portrait, name = Wd.name, nameText = me, bar = Wd.notBar,
+          line = fxw2 and fxw2.line, statusPoint = { hero, "BOTTOMLEFT", "BOTTOMLEFT", 22, 6 }, mascotAnchor = { hero, "BOTTOMRIGHT", "BOTTOMRIGHT", -330, 8 },
+          posterPoint = { hero, "TOPRIGHT", -26, -12 }, posterW = 124, self = true, me = me, cover = panel })
+        if not okT and not Wd.tfWarned then Wd.tfWarned = true; GuildOS:Print("My Toon flair: " .. tostring(eT)) end
       end
     end
     local rn, ri = rankInfo()

@@ -84,6 +84,15 @@ end
 
 function KU:Next()
     if self.frame and self.frame:IsShown() then return end
+    -- Wait for a crate spin to finish; look again in a moment.
+    local CO = GuildOS.CrateOpen
+    if CO and CO.Spinning and CO.Spinning() then
+        if #self.queue > 0 and not self._waiting and C_Timer and C_Timer.After then
+            self._waiting = true
+            C_Timer.After(0.5, function() self._waiting = nil; self:Next() end)
+        end
+        return
+    end
     local id = table.remove(self.queue, 1)
     if not id then return end
     local K = GuildOS.Keepsakes

@@ -135,9 +135,13 @@ function X.Paint(s, who, nameFS, def)
     if nameFS and c then nameFS:SetTextColor(c[1], c[2], c[3]) end
     local ng = colors(who, "ng")
     if ng and nameFS then
-        local w = (nameFS.GetStringWidth and nameFS:GetStringWidth() or 160) + 90
-        s.glow:ClearAllPoints(); s.glow:SetPoint("CENTER", nameFS, "LEFT", w / 2 - 45, 0); s.glow:SetSize(w * 1.25, 58)
-        s.glow:SetVertexColor(ng[1], ng[2], ng[3], 0.9); s.glow:Show()
+        -- a soft glow that hugs the name: centred on the words, a little wider than them, not a long streak
+        local sw = tonumber(nameFS.GetStringWidth and nameFS:GetStringWidth()) or 160
+        local sh = tonumber(nameFS.GetStringHeight and nameFS:GetStringHeight()) or 30
+        local goalOnly = false
+        pcall(function() local fxo = MK():FlairOf(who); local own = MK():Calc().fam[MK():Fam(who) or ""]; goalOnly = fxo and fxo.ng == "goal" and not (own and own.fx and own.fx.ng) end)
+        s.glow:ClearAllPoints(); s.glow:SetPoint("CENTER", nameFS, "LEFT", sw / 2, 0); s.glow:SetSize(sw + 56, math.max(sh + 16, 36))
+        s.glow:SetVertexColor(ng[1], ng[2], ng[3], goalOnly and 0.45 or 0.75); s.glow:Show()
     else s.glow:Hide() end
     -- title
     if s.title then

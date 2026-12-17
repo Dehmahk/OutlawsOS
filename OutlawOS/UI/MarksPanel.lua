@@ -363,7 +363,17 @@ function P:Info(title, body, actLabel, actFn, w, h)
     if not d then
         d = dialog("OutlawOSMarksInfo", 520, 330)
         d.title = txt(d, 20, HEAD, "LEFT", true); d.title:SetPoint("TOPLEFT", 24, -20)
-        d.body = txt(d, 15, IVORY, "LEFT"); d.body:SetPoint("TOPLEFT", 24, -58); d.body:SetWidth(472); d.body:SetWordWrap(true); d.body:SetJustifyV("TOP")
+        -- The text sits in a scroll area, so a long report (crate history) never runs under the buttons.
+        d.scroll = CreateFrame("ScrollFrame", nil, d)
+        d.scroll:SetPoint("TOPLEFT", 24, -58); d.scroll:SetPoint("BOTTOMRIGHT", -24, 64)
+        d.scroll:EnableMouseWheel(true)
+        d.content = CreateFrame("Frame", nil, d.scroll); d.content:SetSize(472, 10)
+        d.scroll:SetScrollChild(d.content)
+        d.scroll:SetScript("OnMouseWheel", function(self, delta)
+            local max = math.max(0, d.content:GetHeight() - self:GetHeight())
+            self:SetVerticalScroll(math.max(0, math.min(max, (self:GetVerticalScroll() or 0) - delta * 36)))
+        end)
+        d.body = txt(d.content, 15, IVORY, "LEFT"); d.body:SetPoint("TOPLEFT", 0, 0); d.body:SetWidth(472); d.body:SetWordWrap(true); d.body:SetJustifyV("TOP")
         d.act = mkBtn(d, "Go", 220, 32, "gold", 14); d.act:SetPoint("BOTTOMLEFT", 24, 18)
         d.close = mkBtn(d, "Close", 110, 32, "dark", 14); d.close:SetPoint("BOTTOMRIGHT", -22, 18)
         d.close:SetScript("OnClick", function() d:Hide() end)
@@ -371,7 +381,15 @@ function P:Info(title, body, actLabel, actFn, w, h)
     end
     d.title:SetText(title)
     d.body:SetText(body)
-    d:SetSize(w or 520, h or 330); d.body:SetWidth((w or 520) - 48)
+    local W = w or 520
+    d.body:SetWidth(W - 48); d.content:SetWidth(W - 48)
+    local bh = math.ceil(tonumber(d.body:GetStringHeight()) or 0)
+    d.content:SetHeight(math.max(10, bh))
+    -- Tall enough for the text (up to 80% of the screen), otherwise scrollable.
+    local maxH = math.floor(((UIParent and UIParent:GetHeight()) or 800) * 0.8)
+    local H = math.min(maxH, math.max(h or 330, bh + 58 + 64))
+    d:SetSize(W, H)
+    d.scroll:SetVerticalScroll(0)
     if actLabel and actFn then
         setLabel(d.act, actLabel); d.act:Show()
         d.act:SetScript("OnClick", function() d:Hide(); actFn() end)
@@ -1208,7 +1226,7 @@ local function buildGuild(f)
         b.posters[i] = p
     end
     b.empty = txt(b, 16, INKSOFT, "CENTER", true); b.empty:SetPoint("CENTER", 0, 10); b.empty:SetWidth(420)
-    b.empty:SetText("No open bounties. Post one in the Shop: the first ten guildmates to clear the dungeon earn " .. M.BOUNTY_PAY .. " Marks each.")
+    b.empty:SetText("No open bounties. Post one in the Shop: the first ten guildmates to clear the dungeon earn " .. M.BOUNTY_PAY2 .. " Marks each.")
     b.empty:SetWordWrap(true)
     b.go = mkBtn(b, "Post a bounty", 190, 36, "gold", 15); b.go:SetPoint("TOP", b.empty, "BOTTOM", 0, -16)
     b.go:SetScript("OnClick", function() local _, dis, fn = itemAction("bounty", M:Balance(M.me()), nil, M.me()); if dis or not fn then P:Tab("shop") else fn() end end)
@@ -1266,7 +1284,7 @@ local function paintGuild(f)
         b.sow:SetText(t1 .. "   (most cheers, at least " .. M.SOW_MIN .. ")")
     end
     local list = M:Bounties()
-    b.sub:SetText(M.BOUNTY_PAY .. " Marks each to the first " .. M.BOUNTY_SLOTS .. " who clear it")
+    b.sub:SetText(M.BOUNTY_PAY2 .. " Marks each to the first " .. M.BOUNTY_SLOTS .. " who clear it")
     local pw = math.floor(math.min(220, (lw - 56 - 3 * 16) / 4))
     local ph = math.floor(math.min(topH - 110, pw * 1.3))
     b.empty:SetShown(#list == 0); b.go:SetShown(#list == 0)
@@ -1277,13 +1295,14 @@ local function paintGuild(f)
             p:ClearAllPoints(); p:SetPoint("TOPLEFT", 28 + (i - 1) * (pw + 16), -64); p:SetSize(pw, ph)
             p.dg:SetText(x.dg)
             p.icon:ClearAllPoints(); p.icon:SetPoint("CENTER", 0, 4)
-            p.by:ClearAllPoints(); p.by:SetPoint("TOP", p.icon, "BOTTOM", 0, -2); p.by:SetText("posted by " .. M:Proper(x.poster))
+            p.by:ClearAllPoints(); p.by:SetPoint("TOP", p.icon, "BOTTOM", 0, -2); p.by:SetWidth(pw - 36); p.by:SetWordWrap(true); p.by:SetMaxLines(2)
+            p.by:SetText("posted by " .. (M:Proper(x.poster):match("^(%S+)") or M:Proper(x.poster)))
             p.left:ClearAllPoints(); p.left:SetPoint("BOTTOM", 0, ph * 0.25); p.left:SetText(x.left .. " of " .. M.BOUNTY_SLOTS .. " left")
             local mineP = x.poster == M:MyFam()
             local label = x.mine and "Claimed" or (mineP and "Yours" or "Claim")
             p.btn:SetStyle((x.mine or mineP or x.left <= 0) and "dark" or "red"); setLabel(p.btn, label)
             p.btn:SetEnabled(not (x.mine or mineP or x.left <= 0))
-            p.btn:SetScript("OnClick", function() local ok, r = M:ClaimBounty(x.key); report(ok, ok and ("claimed " .. M.BOUNTY_PAY .. " Marks") or r) end)
+            p.btn:SetScript("OnClick", function() local ok, r = M:ClaimBounty(x.key); report(ok, ok and ("claimed " .. M.BOUNTY_PAY2 .. " Marks") or r) end)
         end
     end
 
@@ -1420,7 +1439,7 @@ end
 ----------------------------------------------------------------------
 -- STYLE: buy looks and wear them (names, titles, backdrops, pedestals, chat colour)
 ----------------------------------------------------------------------
-local STYLE_ROWS = { "sets", "nc", "ng", "ti", "ctitle", "fo", "sn", "bd", "bn", "fa", "sb", "kb", "ps", "pg", "sl", "st", "wr", "nplate", "cap", "login", "ts" }
+local STYLE_ROWS = { "sets", "nc", "ng", "ti", "ctitle", "fo", "sn", "bd", "bn", "fa", "sb", "kb", "ps", "pg", "sl", "st", "wr", "nplate", "cap", "login", "ts", "pf", "nb", "en", "pt", "eg", "sf", "ns", "sh", "pb", "mc", "ct", "wp", "gb", "cd", "cm" }
 local TEXT_ROWS = { ctitle = "tc", cap = "cp", login = "ll" }
 local RARC = { common = { 0.65, 0.65, 0.70 }, uncommon = { 0.35, 0.80, 0.40 }, rare = { 0.35, 0.60, 1.00 }, epic = { 0.72, 0.42, 1.00 }, legendary = { 1.00, 0.60, 0.15 } }
 local SORTS = { def = "Sort: Default", az = "Sort: A to Z", new = "Sort: Newest", own = "Sort: Owned first", miss = "Sort: Not owned first" }
@@ -1490,7 +1509,10 @@ local function buildStyle(f, UI)
     m.q = UI:CreateInput(m, 200, 26, { placeholder = "Search", max = 20 }); m.q:SetPoint("TOPLEFT", 28, -106)
     if m.q.HookScript then m.q:HookScript("OnTextChanged", function(_, user) if user ~= false then P.styleQ = value(m.q); P:Paint() end end) end
     m.fbtn = mkBtn(m, FLTS.all, 130, 26, "dark", 12); m.fbtn:SetPoint("LEFT", m.q, "RIGHT", 8, 0)
-    m.fbtn:SetScript("OnClick", function() P.styleFlt = FLT_NEXT[P.styleFlt or "all"]; P:Paint() end)
+    m.fbtn:SetScript("OnClick", function()
+        if P.custom then P.custom = nil; P.styleFlt = "all" else P.styleFlt = FLT_NEXT[P.styleFlt or "all"] end
+        P:Paint()
+    end)
     m.sbtn = mkBtn(m, SORTS.def, 170, 26, "dark", 12); m.sbtn:SetPoint("LEFT", m.fbtn, "RIGHT", 8, 0)
     m.sbtn:SetScript("OnClick", function() P.styleSort = SORT_NEXT[P.styleSort or "def"]; P:Paint() end)
     m.pbtn = mkBtn(m, "Page 1 of 1", 130, 26, "gold", 12); m.pbtn:SetPoint("LEFT", m.sbtn, "RIGHT", 8, 0); m.pbtn:Hide()
@@ -1567,19 +1589,49 @@ local function paintStyle(f)
     local W, H = f:GetWidth() or 1000, f:GetHeight() or 700
     local bw, bh = W - 36, H - BODY - 16
     y:ClearAllPoints(); y:SetPoint("TOPLEFT", 18, -BODY); y:SetSize(bw, bh)
-    local lw = 280
+    local twoCol = #STYLE_ROWS > 22   -- the wardrobe grew past one column (2.05.00)
+    local lw = twoCol and 470 or 280
     y.list:ClearAllPoints(); y.list:SetPoint("TOPLEFT", 0, 0); y.list:SetSize(lw, bh)
     y.main:ClearAllPoints(); y.main:SetPoint("TOPLEFT", lw + 14, 0); y.main:SetSize(bw - lw - 14, bh)
     local me = M.me()
     local fx = M:FlairOf(me)
     local key = P.styleSlot or "nc"
-    local rh = math.min(40, math.floor((bh - 74) / #STYLE_ROWS))
+    -- Customize Profile (from My Toon): only the slots where you own something
+    if P.page ~= "style" and P.custom then P.custom = nil; P.styleFlt = "all" end
+    y.list.title:SetText(P.custom and "Customize Profile" or "Wardrobe")
+    local showRow = {}
+    local nShow = 0
+    local bought = {}
+    if P.custom then local okB, bb = pcall(M.Bought, M, me); bought = okB and bb or {} end
+    for _, b in ipairs(y.rows) do
+        local vis = true
+        if P.custom then
+            vis = false
+            local sd0 = M.OPT_SLOT[b.key]
+            if sd0 then for _, o in ipairs(sd0.list) do if M:OptOwned(b.key, o[1]) then vis = true; break end end
+            elseif b.key ~= "sets" and bought[b.key] then vis = true end
+        end
+        showRow[b] = vis; if vis then nShow = nShow + 1 end
+    end
+    if P.custom and not showRow[y.rows[1]] and nShow > 0 then
+        local cur = false
+        for _, b in ipairs(y.rows) do if b.key == key and showRow[b] then cur = true end end
+        if not cur then for _, b in ipairs(y.rows) do if showRow[b] then P.styleSlot = b.key; key = b.key; break end end end
+    end
+    local perCol = twoCol and math.ceil(math.max(1, nShow) / 2) or math.max(1, nShow)
+    local rh = math.min(40, math.floor((bh - 74) / perCol))
+    local cw = twoCol and math.floor((lw - 50) / 2) or (lw - 40)
+    local vi = 0
     for i, b in ipairs(y.rows) do
-        b:ClearAllPoints(); b:SetPoint("TOPLEFT", 20, -58 - (i - 1) * rh); b:SetSize(lw - 40, rh - 4)
+      if not showRow[b] then b:Hide() else
+        vi = vi + 1; b:Show()
+        local colN, rowN = twoCol and math.floor((vi - 1) / perCol) or 0, twoCol and (vi - 1) % perCol or (vi - 1)
+        b:ClearAllPoints(); b:SetPoint("TOPLEFT", 20 + colN * (cw + 10), -58 - rowN * rh); b:SetSize(cw, rh - 4)
         b:SetStyle(b.key == key and "gold" or "dark")
         local worn = false
         if M.OPT_SLOT[b.key] then worn = fx[b.key] ~= nil elseif b.key == "nplate" then worn = fx.np == "1" else worn = wornText(fx, b.key) ~= nil end
         b.label:SetText(styleLabel(b.key) .. (worn and "  \226\128\162" or ""))
+      end
     end
     local m = y.main
     local bal = M:Balance(me)
@@ -1605,7 +1657,7 @@ local function paintStyle(f)
     -- search, filter and sort belong to the pages that list Style items; the 60-second undo shows on every page
     local listing = sd and true or false
     m.q:SetShown(listing); m.fbtn:SetShown(listing); m.sbtn:SetShown(listing); if not listing then m.pbtn:Hide() end
-    if listing then setLabel(m.fbtn, FLTS[P.styleFlt or "all"]); setLabel(m.sbtn, SORTS[P.styleSort or "def"]) end
+    if listing then setLabel(m.fbtn, P.custom and "Show the whole Shop" or FLTS[P.styleFlt or "all"]); setLabel(m.sbtn, SORTS[P.styleSort or "def"]) end
     m.undo:ClearAllPoints()
     if listing then m.undo:SetPoint("LEFT", m.pbtn, "RIGHT", 8, 0) else m.undo:SetPoint("TOPLEFT", 28, -106) end
     local uo = M:UndoOpen()
@@ -1679,6 +1731,19 @@ local function paintStyle(f)
             t.listen = nil
             if key == "nc" then t.sample:SetText("Aa"); t.sample:SetTextColor(c[1], c[2], c[3])
             elseif key == "ti" then t.sample:SetText(o[2]); t.sample:SetTextColor(0.98, 0.86, 0.58)
+            elseif GuildOS.ToonFlair and GuildOS.ToonFlair.SLOTS[key] then
+                -- 2.05.00 toon flair: a small picture cut from the art, or a line of text for the ones with no picture
+                local th2 = GuildOS.ToonFlair.Thumb2(key, id)
+                if th2 and th2.tex then
+                    local hh = swH
+                    local w, h = hh * th2.asp, hh
+                    if w > tw - 28 then w = tw - 28; h = w / th2.asp end
+                    t.art:SetTexture(th2.tex); t.art:SetTexCoord(th2.l, th2.r, th2.t, th2.b)
+                    if th2.tint then t.art:SetVertexColor(th2.tint[1], th2.tint[2], th2.tint[3]) else t.art:SetVertexColor(1, 1, 1) end
+                    t.art:SetSize(w, h); t.art:SetPoint("TOP", 0, -14 - (swH - h) / 2); t.art:Show()
+                elseif key == "cd" then t.sample:SetText("Currently: Stormwind"); t.sample:SetTextColor(0.95, 0.82, 0.45)
+                elseif key == "cm" then t.sample:SetText("A quiet tune"); t.sample:SetTextColor(0.85, 0.85, 1.0); t.listen = nil
+                end
             elseif key == "bd" or key == "sb" or key == "bn" or key == "st" or key == "ps" or key == "wr" or key == "kb" then
                 -- the painted piece itself
                 local kind = key
@@ -2006,7 +2071,8 @@ local function buildPass(f)
         c.bg = v:CreateTexture(nil, "ARTWORK", nil, 1); c.bg:SetColorTexture(0, 0, 0, 0.6)
         c.ic = v:CreateTexture(nil, "ARTWORK", nil, 2)
         c.pill = mkBtn(v, "Claim", 112, 24, "gold", 12)
-        c.t = txt(v, 12, IVORY, "CENTER"); c.t:SetWordWrap(false)
+        c.t = txt(v, 14, IVORY, "CENTER", true); c.t:SetWordWrap(true); c.t:SetJustifyV("MIDDLE")
+        c.hit = CreateFrame("Button", nil, v); c.hit:SetFrameLevel(v:GetFrameLevel() + 6)
         return c
     end
     v.free, v.prem = {}, {}
@@ -2204,6 +2270,71 @@ end
 local PASS_X = { 393, 657, 917, 1180, 1448 }
 local PASS_FREE_Y, PASS_PREM_Y, PASS_BAR_Y = 395, 640, 518
 
+-- What one medallion on the Season Pass holds, in words: { { kind, text, sub } }.
+local function passItems(st, T, free)
+    local out = {}
+    if T.marks then out[#out + 1] = { "marks", T.marks .. " Marks", "Added to your balance when you claim it." } end
+    if T.opt == "ti" then out[#out + 1] = { "title", st.sn.title, "A title after your name, yours to keep." }
+    elseif T.opt == "nc" then out[#out + 1] = { "nc", "Season name colour", "Your name in the " .. st.sn.month .. " colour." }
+    elseif T.opt == "ng" then out[#out + 1] = { "ng", st.sn.month .. " name glow", "A soft glow behind your name." } end
+    if T.keep then out[#out + 1] = { "keep", st.sn.keepName, "A Season Seal for your Keepsakes Collection." } end
+    if T.kb then out[#out + 1] = { "kb", "Legendary backdrop", "A Keepsakes Collection backdrop. Earned only here." } end
+    return out
+end
+-- A look at the reward before you earn it: your own name in the colour, glow or title, and the pictures of the Seal and the backdrop.
+function P:PassPreview(st, T, label)
+    local d = P.prevDlg
+    if not d then
+        d = dialog("OutlawOSMarksPassPreview", 620, 400)
+        d.title = txt(d, 20, HEAD, "LEFT", true); d.title:SetPoint("TOPLEFT", 24, -20)
+        d.rows = {}
+        for i = 1, 4 do
+            local r = CreateFrame("Frame", nil, d)
+            r.well = r:CreateTexture(nil, "BACKGROUND"); r.well:SetColorTexture(0, 0, 0, 0.45); r.well:SetPoint("TOPLEFT", 0, 0); r.well:SetSize(200, 92)
+            r.glow = r:CreateTexture(nil, "ARTWORK"); r.glow:SetTexture(MEDIA .. "mk_ng_halo.tga"); r.glow:SetBlendMode("ADD"); r.glow:Hide()
+            r.pic = r:CreateTexture(nil, "ARTWORK", nil, 1); r.pic:Hide()
+            r.sample = txt(r, 22, IVORY, "CENTER", true); r.sample:SetPoint("CENTER", r.well, "CENTER", 0, 0); r.sample:SetWidth(190)
+            r.t1 = txt(r, 17, HEAD, "LEFT", true); r.t1:SetPoint("TOPLEFT", 216, -14); r.t1:SetWidth(340)
+            r.t2 = txt(r, 14, IVORY, "LEFT"); r.t2:SetPoint("TOPLEFT", r.t1, "BOTTOMLEFT", 0, -6); r.t2:SetWidth(340); r.t2:SetWordWrap(true); r.t2:SetJustifyV("TOP")
+            d.rows[i] = r
+        end
+        d.close = mkBtn(d, "Close", 110, 32, "dark", 14); d.close:SetPoint("BOTTOMRIGHT", -22, 16)
+        d.close:SetScript("OnClick", function() d:Hide() end)
+        P.prevDlg = d
+    end
+    d.title:SetText(label or "Reward")
+    local items = passItems(st, T)
+    local who = M:Proper(M:MyFam() or M.me())
+    local sn = st.sn
+    for i, r in ipairs(d.rows) do
+        local it = items[i]
+        if not it then r:Hide() else
+            r:Show(); r:ClearAllPoints(); r:SetPoint("TOPLEFT", 24, -58 - (i - 1) * 102); r:SetSize(572, 92)
+            r.glow:Hide(); r.pic:Hide(); r.sample:SetText(""); r.sample:SetTextColor(1, 0.95, 0.8)
+            local k = it[1]
+            if k == "marks" then r.sample:SetText(T.marks); r.sample:SetTextColor(1, 0.82, 0.35)
+                r.pic:SetTexture(MEDIA .. "mk_coin.tga"); r.pic:SetTexCoord(0, 1, 0, 1); r.pic:SetSize(34, 34); r.pic:ClearAllPoints(); r.pic:SetPoint("RIGHT", r.well, "CENTER", -26, 0)
+                r.sample:ClearAllPoints(); r.sample:SetPoint("LEFT", r.well, "CENTER", -14, 0); r.sample:SetJustifyH("LEFT"); r.pic:Show()
+            else
+                r.sample:ClearAllPoints(); r.sample:SetPoint("CENTER", r.well, "CENTER", 0, 0); r.sample:SetJustifyH("CENTER")
+            end
+            if k == "title" then r.sample:SetText(who .. " |cffffd070" .. sn.title .. "|r"); r.sample:SetFont(r.sample:GetFont() or STANDARD_TEXT_FONT, 16, "")
+            elseif k == "nc" then r.sample:SetText(who); r.sample:SetTextColor(sn.rgb[1], sn.rgb[2], sn.rgb[3])
+            elseif k == "ng" then
+                r.sample:SetText(who); r.sample:SetTextColor(1, 0.95, 0.8)
+                r.glow:ClearAllPoints(); r.glow:SetPoint("CENTER", r.well, "CENTER", 0, 0); r.glow:SetSize(190, 70); r.glow:SetVertexColor(sn.rgb[1], sn.rgb[2], sn.rgb[3]); r.glow:Show()
+            elseif k == "keep" then
+                r.pic:SetTexture(MEDIA .. "mk_sd_" .. sn.key:sub(5, 6) .. ".tga"); r.pic:SetTexCoord(0, 1, 0, 1); r.pic:SetSize(80, 80); r.pic:ClearAllPoints(); r.pic:SetPoint("CENTER", r.well, "CENTER", 0, 0); r.pic:Show()
+            elseif k == "kb" then
+                r.pic:SetTexture(MEDIA .. "mk_kb_" .. tostring(T.kb) .. ".tga"); r.pic:SetTexCoord(0, 1, 0, 1); r.pic:SetSize(176, 88); r.pic:ClearAllPoints(); r.pic:SetPoint("CENTER", r.well, "CENTER", 0, 0); r.pic:Show()
+            end
+            r.t1:SetText(it[2]); r.t2:SetText(it[3])
+        end
+    end
+    d:SetSize(620, 58 + #items * 102 + 62)
+    d:Show()
+end
+
 local function paintPass(f)
     local v = f.pass
     local bw, bh = pageSize(f)
@@ -2222,7 +2353,7 @@ local function paintPass(f)
     v.claimAll:ClearAllPoints(); v.claimAll:SetPoint("CENTER", v, "TOPLEFT", 1290 * sx, -(878 * sy))
     v.recap:ClearAllPoints(); v.recap:SetPoint("CENTER", v, "TOPLEFT", 1130 * sx, -(878 * sy))
     for i = 1, 5 do
-        for _, c in ipairs({ v.free[i], v.prem[i] }) do c.ic:Hide(); c.pill:Hide(); c.t:SetText("") end
+        for _, c in ipairs({ v.free[i], v.prem[i] }) do c.ic:Hide(); c.pill:Hide(); c.t:SetText(""); c.hit:Hide() end
     end
     v.fill:Hide(); v.track:Hide(); v.barTxt:Hide()
     for i = 1, 5 do v.tick[i]:Hide(); v.free[i].bg:Hide(); v.prem[i].bg:Hide() end
@@ -2291,8 +2422,17 @@ local function paintPass(f)
         c.ic:SetTexture(icon(i, "free")); c.ic:SetSize(88 * sc, 88 * sc); at(c.ic, x, PASS_FREE_Y); c.ic:SetAlpha(F.got and 1 or 0.6); c.ic:Show()
         at(c.pill, x, PASS_FREE_Y - 92); c.pill:Show()
         c.bg:ClearAllPoints(); c.bg:SetPoint("CENTER", v, "TOPLEFT", x * sx, -((PASS_FREE_Y - 116) * sy)); c.bg:SetSize(232 * sx, 22 * sy); c.bg:Show()
-        at(c.t, x, PASS_FREE_Y - 116); c.t:SetWidth(250 * sx); c.t:SetText("Gain " .. F.gain .. ":  " .. F.marks .. " Marks")
-        if F.opt then c.t:SetText("Gain " .. F.gain .. ":  " .. F.marks .. " Marks + " .. st.sn.month .. " glow") end
+        do   -- two lines on a plate that fits them: the Notoriety needed, then the reward
+            local txtF = "|cffe6c065Gain " .. F.gain .. " Notoriety|r\n|cfffff3d8" .. F.marks .. " Marks" .. (F.opt and ("|r\n|cfffff3d8+ " .. st.sn.month .. " name glow") or "")
+            local nl2 = F.opt and 3 or 2
+            local ph2 = nl2 * 17 + 8
+            c.bg:SetSize(232 * sx, ph2 * sy); c.bg:ClearAllPoints(); c.bg:SetPoint("CENTER", v, "TOPLEFT", x * sx, -((PASS_FREE_Y - 108 - ph2 / 2) * sy))
+            at(c.t, x, PASS_FREE_Y - 108 - ph2 / 2); c.t:SetWidth(226 * sx); c.t:SetText(txtF)
+        end
+        c.hit:ClearAllPoints(); c.hit:SetPoint("CENTER", v, "TOPLEFT", x * sx, -(PASS_FREE_Y * sy)); c.hit:SetSize(92 * sc, 92 * sc); c.hit:Show()
+        c.hit:SetScript("OnClick", function() pcall(P.PassPreview, P, st, { marks = F.marks, opt = F.opt }, "Free reward at " .. F.gain .. " Notoriety") end)
+        c.hit:SetScript("OnEnter", function(self) if GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText("Click to preview this reward", 1, 0.82, 0.3); GameTooltip:Show() end end)
+        c.hit:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
         if F.got and F.opt then
             local fx = M:FlairOf(me)
             local worn = fx[F.opt] == ("s" .. st.sn.key)
@@ -2307,11 +2447,22 @@ local function paintPass(f)
         local d = v.prem[i]
         d.ic:SetTexture(icon(i, "prem")); d.ic:SetSize(88 * sc, 88 * sc); at(d.ic, x, PASS_PREM_Y); d.ic:SetAlpha(T.got and 1 or 0.6); d.ic:Show()
         at(d.pill, x, PASS_PREM_Y + 92); d.pill:Show()
-        local reward = T.marks and (T.marks .. " Marks") or (T.opt == "ti" and ("Title: " .. st.sn.title)) or (T.opt == "nc" and "Season name colour") or ""
-        if T.keep then reward = reward .. " + Seal" end
-        if T.kb then reward = reward .. " + Legendary backdrop" end
-        d.bg:ClearAllPoints(); d.bg:SetPoint("CENTER", v, "TOPLEFT", x * sx, -((PASS_PREM_Y + 121) * sy)); d.bg:SetSize(232 * sx, 22 * sy); d.bg:Show()
-        at(d.t, x, PASS_PREM_Y + 121); d.t:SetWidth(250 * sx); d.t:SetText("Gain " .. T.gain .. ":  " .. reward)
+        local parts = {}
+        if T.marks then parts[#parts + 1] = T.marks .. " Marks" end
+        if T.opt == "ti" then parts[#parts + 1] = "Title: " .. st.sn.title elseif T.opt == "nc" then parts[#parts + 1] = "Season name colour" end
+        if T.keep then parts[#parts + 1] = "+ " .. st.sn.keepName end
+        if T.kb then parts[#parts + 1] = "+ Legendary backdrop" end
+        do
+            local nl2 = 1 + math.max(1, #parts)
+            local ph2 = nl2 * 17 + 8
+            local cy = PASS_PREM_Y + 108 + ph2 / 2
+            d.bg:ClearAllPoints(); d.bg:SetPoint("CENTER", v, "TOPLEFT", x * sx, -(cy * sy)); d.bg:SetSize(232 * sx, ph2 * sy); d.bg:Show()
+            at(d.t, x, cy); d.t:SetWidth(226 * sx); d.t:SetText("|cffe6c065Gain " .. T.gain .. " Notoriety|r\n|cfffff3d8" .. table.concat(parts, "|r\n|cfffff3d8") .. "|r")
+        end
+        d.hit:ClearAllPoints(); d.hit:SetPoint("CENTER", v, "TOPLEFT", x * sx, -(PASS_PREM_Y * sy)); d.hit:SetSize(92 * sc, 92 * sc); d.hit:Show()
+        d.hit:SetScript("OnClick", function() pcall(P.PassPreview, P, st, T, "Premium reward at " .. T.gain .. " Notoriety") end)
+        d.hit:SetScript("OnEnter", function(self) if GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText("Click to preview this reward", 1, 0.82, 0.3); GameTooltip:Show() end end)
+        d.hit:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
         if T.got and T.opt then
             local fx = M:FlairOf(me)
             local worn = fx[T.opt] == ("s" .. st.sn.key)
@@ -2462,7 +2613,7 @@ local function paintInventory(f)
 end
 
 -- The Earn tab: the Lucky Draw, and every way to earn Marks that happens by itself.
-local EARN_ROWS = 10
+local EARN_ROWS = 11
 local function fmtLeft(sec)
     local d, h = math.floor(sec / 86400), math.floor((sec % 86400) / 3600)
     if d > 0 then return d .. "d " .. h .. "h" end
@@ -2482,6 +2633,28 @@ local function buildEarn(f)
     v.ptr = v.left:CreateTexture(nil, "OVERLAY"); v.ptr:SetTexture(MEDIA .. "mk_pointer.tga")
     v.burst = v.left:CreateTexture(nil, "OVERLAY", nil, 2); v.burst:SetTexture(MEDIA .. "mk_burst.tga"); v.burst:SetBlendMode("ADD"); v.burst:Hide()
     v.big = txt(v.left, 44, GOLD, "CENTER", true)
+    -- The prize on each wedge (clockwise from the top at rest). The wheel stops with the prize you won under the pointer.
+    v.WEDGE = { 50, 300, 100, 1000, 150, 50, 250, 2500, 200, 500 }
+    v.ang = 0
+    v.lab = {}
+    for k = 1, 10 do
+        local l = txt(v.left, 16, IVORY, "CENTER", true); l:SetDrawLayer("OVERLAY", 3)
+        l:SetText(tostring(v.WEDGE[k])); v.lab[k] = l
+    end
+    function v.placeLabels()
+        local ws = v.wheel:GetWidth() or 0
+        if ws < 20 then return end
+        local R = ws * 0.355
+        local fs = math.max(9, math.floor(ws * 0.058))
+        for k = 1, 10 do
+            local th = math.rad((k - 1) * 36 + (v.ang or 0))
+            local l = v.lab[k]
+            l:ClearAllPoints(); l:SetPoint("CENTER", v.wheel, "CENTER", R * math.sin(th), R * math.cos(th))
+            local p0, _, f0 = l:GetFont(); if p0 and l.lastFs ~= fs then l.lastFs = fs; pcall(l.SetFont, l, p0, fs, "OUTLINE") end
+            local big = v.WEDGE[k] >= 2500
+            l:SetTextColor(big and 1 or 0.98, big and 0.85 or 0.95, big and 0.3 or 0.8)
+        end
+    end
     v.info = txt(v.left, 14, IVORY, "CENTER"); v.info:SetWordWrap(true)
     v.spin = mkBtn(v.left, "Spin", 220, 46, "gold", 18)
     v.xbuy = mkBtn(v.left, "Buy an extra spin", 220, 34, "dark", 14)
@@ -2498,7 +2671,11 @@ local function buildEarn(f)
         local burstT, finished = 0, false
         -- The wheel really turns: fast at first, slowing to a stop, with a tick for every wedge that passes.
         v.rolling = true
-        local dur, total, t0, lastW = 3.8, 360 * 5 + math.random(0, 359), 0, 0
+        -- stop with the prize you won under the pointer (wedge k is under it when the wheel has turned 360 - 36 (k - 1) degrees)
+        local slots = {}
+        for k = 1, 10 do if v.WEDGE[k] == won then slots[#slots + 1] = k end end
+        local kk = (#slots > 0) and slots[math.random(#slots)] or math.random(10)
+        local dur, total, t0, lastW = 3.8, 360 * 5 + ((360 - 36 * (kk - 1)) % 360) + math.random(-11, 11), 0, 0
         v.spin:SetEnabled(false)
         v.left:SetScript("OnUpdate", function(_, el)
             t0 = t0 + (el or 0.02)
@@ -2508,7 +2685,8 @@ local function buildEarn(f)
             local fr = math.floor(ang / 5.625) % 64
             local c, r = fr % 8, math.floor(fr / 8)
             v.wheel:SetTexCoord(c / 8, (c + 1) / 8, r / 8, (r + 1) / 8)
-            local w = math.floor(ang / 45)
+            v.ang = fr * 5.625; v.placeLabels()
+            local w = math.floor(ang / 36)
             if w ~= lastW then
                 lastW = w; M:Snd("tick")
                 local row = M.SPIN_TABLE[math.random(#M.SPIN_TABLE)]
@@ -2558,6 +2736,7 @@ local function paintEarn(f)
     local ws = math.min(lw - 60, bh - top - 330, 300)
     v.wheel:ClearAllPoints(); v.wheel:SetPoint("TOP", 0, -58); v.wheel:SetSize(ws, ws)
     v.big:ClearAllPoints(); v.big:SetPoint("CENTER", v.wheel, "CENTER", 0, 0); v.big:SetWidth(ws * 0.5)
+    v.placeLabels()
     v.ptr:ClearAllPoints(); v.ptr:SetPoint("TOP", v.wheel, "TOP", 0, ws * 0.035); v.ptr:SetSize(ws * 0.17, ws * 0.17)
     if not v.rolling then v.big:SetText(P.lastSpin and tostring(P.lastSpin) or "") end
     v.info:ClearAllPoints(); v.info:SetPoint("TOP", v.wheel, "BOTTOM", 0, -12); v.info:SetWidth(lw - 40)
@@ -2577,7 +2756,9 @@ local function paintEarn(f)
     -- the automatic ones
     local by = sm.by
     local rank, gain = M:LadderRank()
-    local ladder = "Top 3 Notoriety gainers of the month: " .. M.EARN.ladder[1] .. ", " .. M.EARN.ladder[2] .. " and " .. M.EARN.ladder[3] .. " Marks, claimed for you in the last " .. M.EARN.ladderDays .. " days of the month."
+    local E2 = M.EARN2   -- the new rates (from M.ODDS2_FROM)
+    local late = (GetServerTime and GetServerTime() or time()) < M.ODDS2_FROM and ("  (From " .. date("%d %b", M.ODDS2_FROM) .. ".)") or ""
+    local ladder = "Top 3 Notoriety gainers of the month: " .. E2.ladder[1] .. ", " .. E2.ladder[2] .. " and " .. E2.ladder[3] .. " Marks, claimed for you in the last " .. M.EARN.ladderDays .. " days of the month."
     if rank then ladder = ladder .. "  You are #" .. rank .. " (" .. gain .. " Notoriety)." end
     local top3 = M:LadderTop(3)
     if #top3 > 0 then
@@ -2586,13 +2767,14 @@ local function paintEarn(f)
         ladder = ladder .. "  Now: " .. table.concat(nm, "   ")
     end
     local rows = {
-        { "Streak Keeper", "Play on days in a row: 3 days " .. M.SK_MS.sk3[2] .. ", 7 days " .. M.SK_MS.sk7[2] .. ", 14 days " .. M.SK_MS.sk14[2] .. ", 30 days " .. M.SK_MS.sk30[2] .. ". One missed day is forgiven each week. You are on day " .. sm.streak .. ".", by.sk },
-        { "Welcome back", "Away for " .. M.BACK_AWAY_DAYS .. " days or more? " .. M.BACK_MARKS .. " Marks when you return.", by.back },
-        { "A recruit stayed", M.EARN.rec .. " Marks when someone you invited through the join list is still in the guild " .. M.EARN.recWait .. " days later (up to " .. M.EARN.recWeek .. " a week).", by.rec },
-        { "Mentorship", "Mentors earn " .. M.MENTOR_BONUS .. " Marks for each mentee who graduates (it is in your balance). Mentees earn " .. M.EARN.gradMentee .. " when they graduate.", by.grad },
-        { "Craft orders", M.EARN.craft .. " Marks for each Craft Order you finish for a guildmate (up to " .. M.EARN.craftWeek .. " a week).", by.craft },
-        { "Guild Bank gifts", "1 Mark for every " .. M.EARN.bankGoldPer .. " gold you deposit, up to " .. M.EARN.bankMax .. " a week. Counted from the bank log whenever someone opens the bank.", by.bank },
-        { "Cheers", "+" .. M.EARN.cheer .. " Mark for each cheer a guildmate sends you (" .. M.EARN.cheerDay .. " a day).", by.cheer },
+        { "Daily Marks", M.DAILY_MARKS .. " Marks once a day, for logging in." .. late, by.day },
+        { "Streak Keeper", "Play on days in a row: 3 days " .. M.SK_MS2.sk3[2] .. ", 7 days " .. M.SK_MS2.sk7[2] .. ", 14 days " .. M.SK_MS2.sk14[2] .. ", 30 days " .. M.SK_MS2.sk30[2] .. " (bonus on top of the daily Marks)." .. late .. " One missed day is forgiven each week. You are on day " .. sm.streak .. ".", by.sk },
+        { "Welcome back", "Away for " .. M.BACK_AWAY_DAYS .. " days or more? " .. M.BACK_MARKS2 .. " Marks when you return." .. late, by.back },
+        { "A recruit stayed", E2.rec .. " Marks when someone you invited through the join list is still in the guild " .. M.EARN.recWait .. " days later (up to " .. E2.recWeek .. " a week)." .. late, by.rec },
+        { "Mentorship", "Mentors earn " .. M.MENTOR_BONUS .. " Marks for each mentee who graduates (it is in your balance). Mentees earn " .. E2.gradMentee .. " when they graduate." .. late, by.grad },
+        { "Craft orders", E2.craft .. " Marks for each Craft Order you finish for a guildmate (up to " .. E2.craftWeek .. " a week)." .. late, by.craft },
+        { "Guild Bank gifts", E2.bankPer .. " Marks for every " .. E2.bankGoldPer .. " gold you deposit, up to " .. E2.bankMax .. " a week. Counted from the bank log whenever someone opens the bank." .. late, by.bank },
+        { "Cheers", "+" .. E2.cheer .. " Marks for each cheer a guildmate sends you (" .. E2.cheerDay .. " a day)." .. late, by.cheer },
         { "Season ladder", ladder, by.lad },
         { "Dungeon with guildmates", "A free extra Lucky Draw spin (once a day) when you spend " .. M.DUNGEON_MIN .. " minutes in a dungeon with " .. M.DUNGEON_GUILDIES .. " or more guildmates in the group (you count). Today the group has " .. M:GuildiesInGroup() .. ". You can also buy one extra spin a day for " .. M.ITEMS.xspin.price .. " Marks.", by.dgn },
         { "Collection sets", M.EARN.setBonus .. " Marks the first time you finish each Style set, on top of its title.", by.sets },
@@ -3000,5 +3182,10 @@ function P:Open(tab)
     pcall(M.AutoClaims, M)
     M:Dirty()
     self:Paint()
+end
+-- My Toon > Customize Profile: the Style tab, but only the things you own, ready to wear or take off.
+function P:OpenCustomize()
+    self.custom = true; self.styleFlt = "own"; self.stylePage = 1; self.styleQ = nil
+    self:Open("style")
 end
 function P:Toggle() self:Open() end

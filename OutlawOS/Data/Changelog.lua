@@ -5,11 +5,15 @@
 -- every login, so keep them short (1500 characters at most, cut past that). Update them with each release.
 ----------------------------------------------------------------------
 GuildOS.RELEASE_NOTES = {
-    version = "2.04.00",
-    text = [[- Crates: pity bar on each crate, hover to see what you still can win, this week's Featured prize (2x chance), a Shard shop (/outlawos marks shards), festival countdown, optional rarity letters.
-- New tools: templates for officers (/outlawos template), time capsule, substitute list (/outlawos sub), boss log, What's coming (/outlawos roadmap).
-- Warns you in chat when someone on the guild ban list joins your group (Settings can turn it off).
-- Help: /outlawos errors report (one box to copy), /outlawos loadtimes, hover tips on your Marks balance and Shards.
-- Setting: OutlawOS sounds can follow the Sound Effects volume.
-- Update before 20 Dec 2026 (06:00 UTC): the new crate rules start then.]],
+    version = "2.07.03",
+    text = [[- The new crate rules and new Marks earning start 17 Dec at 07:15 UTC (2:15 AM Eastern): 25 a day for logging in, bigger streak bonuses (50, 125, 250, 500), and better pay for recruits, mentoring, craft orders, bank gifts, cheers, the season ladder and Style sets. See Marks > Earn.
+- Recent Doings shows rarity in colour. The Lucky Draw wheel shows its prizes. Crate pity bars count up.
+- My Toon: Customize Profile button. The streak flame shows your login streak to everyone.
+- New in the Shop's Style tab: portrait effects, Notoriety bar skins, card entrances, parting gifts, edge glow, name sparkle, secret handshake, page scenes, mascots, card textures, wanted poster, gold-edged bio, "currently doing" and quiet card music.
+- Close WoW fully and restart once (new pictures and music).
+- Bounties pay 100 Marks. Guild goal ignores test funds. Click a Season Pass reward to preview it. Home screen has Find a group and Trade links.
+- The Notoriety bar on My Toon glows and pulses in its skin colour.
+- Winter Veil: 3 free crates each. Grand has no Commons; Kingpin and Festival crates have no Commons or Uncommons (from 08:30 UTC on 17 Dec).
+- New Wanted poster art. Home: Activity % shows only at 70% or more; OutlawOS % counts mains only.
+- Update to 2.07.03 now: older versions will not agree with everyone else after 07:15 UTC on 17 Dec.]],
 }

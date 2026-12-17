@@ -324,6 +324,13 @@ function CO:Play(tier, prize, onDone, gold)
     return true
 end
 
+-- True while your own crate is still dropping, shaking or spinning: the result card is not up yet. Other pop-ups
+-- (a keepsake unlock) wait for it, so they never land on top of the spin.
+function CO.Spinning()
+    local st = CO.cur
+    return (st and st.phase and st.phase ~= "card" and CO.main and CO.main:IsShown()) and true or false
+end
+
 function CO:Finish(silent)
     local st = self.cur
     self.cur = nil

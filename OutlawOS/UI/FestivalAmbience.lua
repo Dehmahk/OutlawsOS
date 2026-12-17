@@ -119,7 +119,12 @@ function A:GameMusicOn()
     return (tonumber(GetCVar("Sound_MusicVolume") or "1") or 1) > 0
 end
 function A:StopMusic()
-    if self.mode == "music" and StopMusic then StopMusic() end
+    if self.mode == "music" and StopMusic then
+        StopMusic()
+        -- the card's own tune must not go quiet with it
+        local TF = GuildOS.ToonFlair
+        if TF and TF.ResumeMusic and C_Timer and C_Timer.After then C_Timer.After(0.4, function() pcall(TF.ResumeMusic) end) end
+    end
     if self.handle and StopSound then StopSound(self.handle) end
     self.handle, self.mode, self.playing = nil, nil, false
 end

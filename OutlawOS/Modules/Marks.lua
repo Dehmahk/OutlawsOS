@@ -26,7 +26,7 @@ M.CRATE_DISC = 0.10          -- off your next crate after you gift one
 -- Tavern table games (UI/MarksTable.lua). The loser's own client writes one "gamble" entry paying the winner.
 M.GAMBLE = { stakes = { 5, 10, 25, 50, 100, 250, 500 }, lossWeek = 1000,
     games = { dice = "Dice", coin = "Coin flip", rps = "Blades and Cloaks", guess = "Hidden Number", highroll = "High Roll", wolf = "Lone Wolf", team = "Team Dice" } }
-M.MENTOR_BONUS = 60          -- the mentor's Marks for each mentee who graduates (the mentee's own bonus is M.EARN.gradMentee)
+M.MENTOR_BONUS = 250          -- the mentor's Marks for each mentee who graduates (the mentee's own bonus is M.EARN.gradMentee)
 -- A one-time thank-you gift for everyone who updates to the Marks release. Paid once per family, claimed automatically at login.
 M.WELCOME = { c = "welcome1", amt = 500 }
 M.STREAK_CLAIMS = { streak4 = { weeks = 4, amt = 30 }, streak8 = { weeks = 8, amt = 60 }, streak12 = { weeks = 12, amt = 100 } }
@@ -39,10 +39,18 @@ M.SPIN_TABLE = { { 50, 6000 }, { 100, 2000 }, { 150, 900 }, { 200, 450 }, { 250,
 M.SK_MS = { sk3 = { 3, 15 }, sk7 = { 7, 40 }, sk14 = { 14, 80 }, sk30 = { 30, 200 } }     -- Streak Keeper: claim id = { days in a row, Marks }
 M.SK_ORDER = { "sk3", "sk7", "sk14", "sk30" }
 M.BACK_AWAY_DAYS, M.BACK_MARKS, M.BACK_COOLDOWN_DAYS = 30, 100, 45   -- comeback bonus after this many days away
-M.EARN = { rec = 50, recWait = 7, recWeek = 3, gradMentee = 40, craft = 20, craftWeek = 5, bankMax = 50, bankGoldPer = 10, ladder = { 300, 200, 100 }, ladderDays = 3, setBonus = 100,
+M.EARN = { rec = 50, recWait = 7, recWeek = 3, gradMentee = 40, craft = 20, craftWeek = 5, bankMax = 50, bankGoldPer = 10, ladder = { 300, 200, 100 }, ladderDays = 3, setBonus = 150,
     cheer = 1, cheerDay = 3 }
-M.EARN_PRE = { spin = true, spinx = true, dgn = true, sk = true, back = true, rec = true, grad = true, craft = true, bank = true, lad = true }
-M.BOUNTY_PAY, M.BOUNTY_SLOTS = 10, 10      -- the first ten members to clear it get 10 Marks each, from the 100 paid
+-- New earning rates (2.05.00): from M.ODDS2_FROM on, with the new crate rules. Older entries are checked against the older amounts above.
+M.EARN2 = { rec = 100, recWeek = 3, gradMentee = 125, craft = 50, craftWeek = 5, bankMax = 1000, bankPer = 100, bankGoldPer = 10, ladder = { 500, 250, 100 }, cheer = 10, cheerDay = 3 }
+M.SK_MS2 = { sk3 = { 3, 50 }, sk7 = { 7, 125 }, sk14 = { 14, 250 }, sk30 = { 30, 500 } }
+M.BACK_MARKS2, M.DAILY_MARKS = 500, 25
+M.EARN_PRE = { day = true, spin = true, spinx = true, dgn = true, sk = true, back = true, rec = true, grad = true, craft = true, bank = true, lad = true }
+M.BOUNTY_PAY, M.BOUNTY_SLOTS = 10, 10      -- the first ten members to clear it get M.BOUNTY_PAY Marks each (the older amount; see M.BountyPay)
+M.BOUNTY_PAY2 = 100                        -- ... and 100 each from M.ODDS2_FROM on
+function M.BountyPay(at) return ((at or 0) >= M.ODDS2_FROM) and M.BOUNTY_PAY2 or M.BOUNTY_PAY end
+-- Guild goal: the Guild Master's own early spending (test money) before this moment never counts; later test spends carry the tf flag.
+M.GOAL_FIX_AT = 1797491700
 M.BOUNTY_DAYS = 7
 M.POOL_DAYS = 21
 M.LEDGER_MAX = 500
@@ -206,12 +214,12 @@ M.CRATES = {
     { name = "Grand crate",   price = 380, what = "Likely rare, epic or uncommon. Real Legendary chance." },
     { name = "Kingpin crate", price = 800, what = "Best odds of Epic, Legendary and gold." },
 }
--- Tier 6, the Festival crate: on sale only while a festival runs (M.FEST_CRATES), with that festival's art, and everyone gets one
+-- Tier 6, the Festival crate: on sale only while a festival runs (M.FEST_CRATES), with that festival's art, and everyone gets three
 -- free per festival. It is looked up like the others (M.CRATES[6]) but kept out of the five-crate lists and loops (ipairs and # ignore
 -- it), so the Shop adds its card only while it is on sale. The GM sets the price and odds here and in M.CRATE_ODDS[6].
 M.NTIERS = 6
 M.FEST_CRATE = { price = 250, fest = true,
-    what = "Only while a festival runs. Odds between Gilded and Grand. Everyone gets one free." }
+    what = "Only while a festival runs. Rare or better only. Everyone gets three free." }
 setmetatable(M.FEST_CRATE, { __index = function(_, k)
     if k == "name" then local w = M:FestArt(); return (w and w.name or "Festival") .. " crate" end
 end })
@@ -344,6 +352,38 @@ M.OPT_SLOTS = {
     { key = "sl", label = "Shelf lighting", price = 110, what = "A glow across your Showcase shelves.", list = {
         { "candle", "Candlelight", { 1.00, 0.72, 0.35 } }, { "moon", "Moonlight", { 0.60, 0.75, 1.00 } },
         { "lava", "Forge glow", { 1.00, 0.40, 0.15 } }, { "aurora", "Aurora", { 0.45, 1.00, 0.70 } } } },
+    { key = "pf", label = "Portrait effect", price = 150, what = "Drifting snow, embers, petals and more around your portrait, on My Toon and on your Member Details card.", list = {
+        { "snow", "Snowfall" }, { "embers", "Embers" }, { "feathers", "Feathers" }, { "blossoms", "Blossoms" }, { "leaves", "Falling leaves" }, { "fireflies", "Fireflies" },
+        { "stars", "Sparkles" }, { "bubbles", "Bubbles" }, { "bats", "Bats" }, { "coins", "Gold coins" }, { "hearts", "Hearts" }, { "roses", "Rose petals" } } },
+    { key = "nb", label = "Notoriety bar skin", price = 110, what = "Your Notoriety bar, dressed as flame, lightning, gold coins or ice.", list = {
+        { "flame", "Flame" }, { "lightning", "Lightning" }, { "coin", "Gold coins" }, { "ice", "Ice" } } },
+    { key = "en", label = "Card entrance", price = 200, what = "How your profile card arrives when someone opens it: a puff of smoke, a sparkle burst and more.", list = {
+        { "smoke", "Puff of smoke" }, { "burst", "Sparkle burst" }, { "embers", "Ember rush" }, { "leaves", "Leaf swirl" } } },
+    { key = "gb", label = "Gold-edged bio", price = 80, what = "A fine gold edge around the line under your name.", list = { { "gold", "Gold edge" } } },
+    { key = "pt", label = "Parting gift", price = 200, what = "What you leave behind when your card closes.", list = {
+        { "fireflies", "Fireflies drift off" }, { "smoke", "Puff of smoke" }, { "stars", "Sparkle trail" }, { "hearts", "Little hearts" } } },
+    { key = "eg", label = "Card edge glow", price = 110, what = "A soft glow around your whole card. The pulsing ones cost 150.", list = {
+        { "gold", "Gold" }, { "frost", "Frost" }, { "ember", "Ember" }, { "jade", "Jade" }, { "violet", "Violet" }, { "rose", "Rose" },
+        { "pgold", "Gold, pulsing" }, { "pfrost", "Frost, pulsing" }, { "pember", "Ember, pulsing" }, { "pviolet", "Violet, pulsing" } } },
+    { key = "sf", label = "Streak flame", price = 110, what = "A small flame by your name. It shows how many days in a row you have logged in.", list = {
+        { "ember", "Ember" }, { "candle", "Candle" }, { "campfire", "Campfire" }, { "blaze", "Blaze" } } },
+    { key = "cd", label = "Currently doing", price = 110, what = "Shows where you are right now on your card. Remove it any time to hide it.", list = { { "on", "Show my location" } } },
+    { key = "wp", label = "Wanted poster", price = 200, what = "A joke WANTED poster pinned beside your card, with a bounty the Guild Master set for you.", list = {
+        { "w1", "Wanted: 500g, for wiping on trash" }, { "w2", "Wanted: 1000g, for needing on everything" }, { "w3", "Wanted: 250g, for being AFK" },
+        { "w4", "Wanted: 5000g, dead or alive" }, { "w5", "Wanted: 100g, for stealing the last bandage" }, { "w6", "Wanted: 750g, for pulling early" } } },
+    { key = "ct", label = "Card texture", price = 80, what = "Leather, parchment, stone or velvet behind your card.", list = {
+        { "leather", "Leather" }, { "parchment", "Parchment" }, { "stone", "Slate" }, { "velvet", "Velvet" } } },
+    { key = "cm", label = "Card ambient music", price = 150, what = "A very quiet tune while your card is open. Off for anyone who has profile sounds turned off.", list = {
+        { "tavern", "The Lute's Quiet Song" }, { "tavern2", "The Lute's Secret" }, { "harbour", "Moonlight on Still Water" }, { "forest", "Whispers of the Ancient Woods" },
+        { "passage", "The Quiet Passage" }, { "night", "Celestial City" }, { "night2", "Celestial City II" } } },
+    { key = "ns", label = "Name sparkle", price = 150, what = "A glint that passes over your name now and then.", list = {
+        { "gold", "Gold" }, { "white", "Silver" }, { "rose", "Rose" }, { "ice", "Ice" } } },
+    { key = "sh", label = "Secret handshake", price = 150, what = "Click your portrait on your card and a small gesture pops up.", list = {
+        { "1", "Wave" }, { "2", "Hat tip" }, { "3", "Salute" }, { "4", "Bow" }, { "5", "Raise a mug" }, { "6", "Heart" } } },
+    { key = "pb", label = "Page scene", price = 200, what = "A painted scene behind your My Toon page and your card.", list = {
+        { "tavern", "Tavern" }, { "harbour", "Harbour" }, { "forest", "Forest" }, { "night", "Night rooftops" } } },
+    { key = "mc", label = "Mascot", price = 200, what = "A small companion on your card that blinks, perks up when you hover and waves when clicked.", list = {
+        { "cat", "Rogue cat" }, { "turtle", "Turtle" }, { "crow", "Crow" } } },
     { key = "ts", label = "Chat colour", price = 100, what = "The chat colour guildmates see on your shout-outs, cheers and login line.", list = {
         { "gold", "Gold", { 1.00, 0.82, 0.30 } }, { "frost", "Frost", { 0.55, 0.80, 1.00 } }, { "ember", "Ember", { 1.00, 0.45, 0.20 } }, { "violet", "Violet", { 0.75, 0.50, 1.00 } } } },
 }
@@ -368,6 +408,7 @@ function M.OptPrice(key)
     local o = M.OPT_BY[key]; local sd = o and M.OPT_SLOT[o.slot]
     if not sd then return nil end
     if o.slot == "ti" then local r = M.TITLE_RARITY[o.id]; return M.TITLE_PRICE[r or "common"] or sd.price end
+    if o.slot == "eg" and o.id:sub(1, 1) == "p" then return 150 end
     if o.slot == "kb" then return ({ common = 80, uncommon = 110, rare = 150, epic = 200, legendary = 500 })[M.KB_RARITY[o.id] or "common"] end
     return sd.price
 end
@@ -388,6 +429,9 @@ for _, k in ipairs({ "frame:thorn", "frame:feather", "frame:sun", "frame:rune", 
     "bd:ruins", "bd:crystal", "bd:dunes", "bd:meadow", "bn:scales", "bn:stars", "bn:rose", "bn:ice",
     "sb:library", "sb:cavern", "sb:forge", "sb:mossy", "sb:observ", "ps:obsidian", "ps:gold", "ps:quartz", "ps:bone", "ps:sapphire",
     "st:iron", "st:silver", "st:gilded", "st:ebony", "st:jade", "st:ice", "st:crimson", "wr:gold", "wr:violet" }) do M.NEW[k] = true end
+for _, sk in ipairs({ "pf", "nb", "en", "gb", "pt", "eg", "sf", "cd", "wp", "ct", "cm", "ns", "sh", "pb", "mc" }) do   -- 2.05.00 toon flair
+    for _, o in ipairs(M.OPT_SLOT[sk].list) do M.NEW[sk .. ":" .. o[1]] = true end
+end
 
 -- Sets of six: own every piece and a title for the set unlocks. Keys are "slot:id", or "frame:id".
 M.SETS = {
@@ -645,7 +689,7 @@ end
 -- Entries
 ----------------------------------------------------------------------
 local KINDS = { gamble = true, wager = true, waccept = true, wsnap = true, buy = true, gift = true, claim = true, shout = true, bounty = true, bclaim = true, poolnew = true, set = true, wish = true, swap = true, cheer = true, kgift = true, pooldel = true, wcancel = true, cgift = true, cdrop = true, undo = true }
-local FXMAX = { kb = 12, fo = 12, sn = 12, sl = 12, frame = 24, line = 40, tag = 8, nc = 12, ng = 12, ti = 12, bd = 12, bn = 12, fa = 12, sb = 12, ps = 12, pg = 12, st = 12, wr = 12, ts = 12, tc = 20, cp = 40, ll = 60, np = 2 }
+local FXMAX = { kb = 12, fo = 12, sn = 12, sl = 12, frame = 24, line = 40, tag = 8, nc = 12, ng = 12, ti = 12, bd = 12, bn = 12, fa = 12, sb = 12, ps = 12, pg = 12, st = 12, wr = 12, ts = 12, pf = 12, nb = 12, en = 12, gb = 12, pt = 12, eg = 12, sf = 12, cd = 12, wp = 12, ct = 12, cm = 12, ns = 12, sh = 12, pb = 12, mc = 12, tc = 20, cp = 40, ll = 60, np = 2 }
 
 -- A clean copy of an entry from the wire or the saved data, or nil.
 local function clean(e)
@@ -655,6 +699,7 @@ local function clean(e)
     local t = now()
     if at < t - 400 * DAY or at > t + ((k == "cdrop") and 60 * DAY or DAY) then return nil end   -- only a crate drop can be dated ahead (scheduled)
     local o = { id = id, at = math.floor(at), k = k, amt = int(e.amt, 0, 5000) or 0 }
+    if e.tf == true or e.tf == 1 then o.tf = true end
     o.it, o.arg = clip(e.it, 24), clip(e.arg, 40)
     o.to, o.note, o.pool = clip(e.to, 24), clip(e.note, M.NOTE_MAX), clip(e.pool, 40)
     o.c, o.dg, o.text, o.b = clip(e.c, 32), clip(e.dg, 40), clip(e.text, 60), clip(e.b, 48)
@@ -879,7 +924,12 @@ function M:Calc()
                                 else a.crateWk[w .. ":" .. tier] = (a.crateWk[w .. ":" .. tier] or 0) + 1 end
                                 if disc then a.crateDisc = nil end
                                 if v2 then a.pityT[tier] = (M.RARITY_RANK[rar2] >= 3) and 0 or ((a.pityT[tier] or 0) + 1)
-                                else a.pity = (M:PrizeRank(prize) >= need) and 0 or ((a.pity or 0) + 1) end
+                                else
+                                    a.pity = (M:PrizeRank(prize) >= need) and 0 or ((a.pity or 0) + 1)
+                                    -- the bar on each crate counts these too (it only changes what you roll from the new rules on)
+                                    a.pityT = a.pityT or {}
+                                    a.pityT[tier] = (M:PrizeRank(prize) >= 2) and 0 or ((a.pityT[tier] or 0) + 1)
+                                end
                                 a.spent = a.spent + e.amt; a.history[#a.history + 1] = e
                                 a.shards = (a.shards or 0) + M:ShardsFor(tier)
                                 local kind, p1, p2 = prize:match("^(%a+):(%w+):?(%w*)$")
@@ -894,7 +944,7 @@ function M:Calc()
                                     A.vraw[#A.vraw + 1] = { fam = f, at = e.at, id = e.id, tier = tier, amt = gs, rec = rec }
                                 end
                                 a.crates[#a.crates + 1] = rec
-                                A.feed[#A.feed + 1] = { at = e.at, fam = f, text = "opened a " .. cr.name .. " and found " .. M:PrizeName(prize), rare = tier >= 2 }
+                                A.feed[#A.feed + 1] = { at = e.at, fam = f, text = "opened a " .. cr.name .. " and found " .. M.RarityColored(M:PrizeRarity(prize), M:PrizeNameRaw(prize)), rare = tier >= 2 }
                             end
                         end
                     elseif it == "spick" then
@@ -1068,28 +1118,31 @@ function M:Calc()
                             if e.amt >= 500 then A.feed[#A.feed + 1] = { at = e.at, fam = f, text = "used an extra Lucky Draw spin and won " .. e.amt .. " Marks!", rare = true } end
                         end
                     elseif pre == "back" then
-                        if e.c == "back" and e.amt == M.BACK_MARKS and e.at >= a.backAt + M.BACK_COOLDOWN_DAYS * DAY then okc = true; a.backAt = e.at end
+                        if e.c == "back" and e.amt == (e.at >= M.ODDS2_FROM and M.BACK_MARKS2 or M.BACK_MARKS) and e.at >= a.backAt + M.BACK_COOLDOWN_DAYS * DAY then okc = true; a.backAt = e.at end
                     elseif not a.earned[key] then
-                        if pre == "dgn" then
+                        local EV = (e.at >= M.ODDS2_FROM) and M.EARN2 or M.EARN
+                        if pre == "day" then
+                            okc = (e.c == "day" and e.at >= M.ODDS2_FROM and e.amt == M.DAILY_MARKS and e.arg == tostring(day)) and true or false
+                        elseif pre == "dgn" then
                             okc = (e.c == "dgn" and e.amt == 0 and e.arg == tostring(day)) and true or false
                             if okc then a.xTok = a.xTok + 1 end
                         elseif pre == "sk" then
-                            local ms = M.SK_MS[e.c]
+                            local ms = ((e.at >= M.ODDS2_FROM) and M.SK_MS2 or M.SK_MS)[e.c]
                             okc = (ms and e.amt == ms[2] and e.arg ~= nil) and true or false
                         elseif pre == "rec" then
                             local n = a.earnWk[w .. ":rec"] or 0
-                            if e.c == "rec" and e.amt == M.EARN.rec and rf and rf ~= f and n < M.EARN.recWeek then okc = true; a.earnWk[w .. ":rec"] = n + 1 end
+                            if e.c == "rec" and e.amt == EV.rec and rf and rf ~= f and n < EV.recWeek then okc = true; a.earnWk[w .. ":rec"] = n + 1 end
                         elseif pre == "grad" then
-                            okc = (e.c == "grad" and e.arg == "mentee" and e.amt == M.EARN.gradMentee and rf and rf ~= f) and true or false
+                            okc = (e.c == "grad" and e.arg == "mentee" and e.amt == EV.gradMentee and rf and rf ~= f) and true or false
                         elseif pre == "craft" then
                             local n = a.earnWk[w .. ":craft"] or 0
-                            if e.c == "craft" and e.amt == M.EARN.craft and e.arg and rf and rf ~= f and n < M.EARN.craftWeek then okc = true; a.earnWk[w .. ":craft"] = n + 1 end
+                            if e.c == "craft" and e.amt == EV.craft and e.arg and rf and rf ~= f and n < EV.craftWeek then okc = true; a.earnWk[w .. ":craft"] = n + 1 end
                         elseif pre == "bank" then
-                            okc = (e.c == "bank" and e.amt >= 1 and e.amt <= M.EARN.bankMax and e.arg == tostring(w)) and true or false
+                            okc = (e.c == "bank" and e.amt >= 1 and e.amt <= EV.bankMax and e.arg == tostring(w)) and true or false
                         elseif pre == "lad" then
                             local ym = date("%Y%m", e.at)
                             local prize = false
-                            for _, v in ipairs(M.EARN.ladder) do if v == e.amt then prize = true end end
+                            for _, v in ipairs(EV.ladder) do if v == e.amt then prize = true end end
                             okc = (e.c == "lad" and prize and e.arg == ym and date("%Y%m", e.at + M.EARN.ladderDays * DAY) ~= ym) and true or false
                         end
                     end
@@ -1122,7 +1175,8 @@ function M:Calc()
                             a.cheerDay[day] = n + 1; a.cheerTo[key] = true; a.spent = a.spent + e.amt; a.history[#a.history + 1] = e
                             local ci = get(rf).cheersIn; ci[#ci + 1] = { at = e.at, from = f, c = e.c }
                             local ra = get(rf); local cp = ra.cheerPay[day] or 0
-                            if cp < M.EARN.cheerDay then ra.cheerPay[day] = cp + 1; ra.claims = ra.claims + M.EARN.cheer; ra.cheerEarn = ra.cheerEarn + M.EARN.cheer end
+                            local CE = (e.at >= M.ODDS2_FROM) and M.EARN2 or M.EARN
+                            if cp < CE.cheerDay then ra.cheerPay[day] = cp + 1; ra.claims = ra.claims + CE.cheer; ra.cheerEarn = ra.cheerEarn + CE.cheer end
                         end
                     end
                 elseif kind == "kgift" then
@@ -1270,7 +1324,7 @@ function M:Calc()
         local b = A.bounties[c.e.b]
         if b and c.fam ~= b.poster and c.e.at >= b.at and c.e.at <= b.at + M.BOUNTY_DAYS * DAY and #b.claims < M.BOUNTY_SLOTS and not b.claims[c.fam] then
             b.claims[c.fam] = true; b.claims[#b.claims + 1] = c.fam
-            get(c.fam).bonus = get(c.fam).bonus + M.BOUNTY_PAY
+            get(c.fam).bonus = get(c.fam).bonus + M.BountyPay(c.e.at)
         end
     end
     -- gold vouchers: in order, each Marks week can only pay out so much; the rest win nothing
@@ -1296,9 +1350,10 @@ function M:Calc()
     end
     -- guild goal: what the whole guild spent each Marks week
     A.goal = {}
-    for _, a in pairs(A.fam) do
+    for fam0, a in pairs(A.fam) do
+        local gmFam = tostring(fam0):find("^vyctoria") ~= nil
         for _, e in ipairs(a.history) do
-            if e.k == "buy" or e.k == "kgift" or e.k == "cheer" or e.k == "shout" or e.k == "bounty" then
+            if (e.k == "buy" or e.k == "kgift" or e.k == "cheer" or e.k == "shout" or e.k == "bounty") and not e.tf and not (gmFam and e.at < M.GOAL_FIX_AT) then
                 local ww = wk(e.at); A.goal[ww] = (A.goal[ww] or 0) + (e.amt or 0)
             end
         end
@@ -1485,6 +1540,7 @@ function M:Append(e)
     for id in pairs(map) do n = n + 1; if id > top then top = id end end
     if n >= M.LEDGER_MAX then return false, "Your ledger is full." end
     local t0 = now()
+    if (tonumber(e.amt) or 0) > 0 and self:TestFund(f) > 0 and e.k ~= "claim" then e.tf = true end   -- spent while test money is on: never counts toward the guild goal
     e.id = top + 1
     e.at = (tonumber(e.at) and math.abs(e.at - t0) <= 5) and math.floor(e.at) or t0
     if e.k == "cdrop" and e.sched and tonumber(e.sched) and e.sched > t0 and e.sched <= t0 + 60 * DAY then e.at = math.floor(e.sched) end
@@ -2129,7 +2185,7 @@ function M:HistoryRows(name)
         elseif e.k == "wager" then delta = -e.amt; text = "Wager stake: challenged " .. self:Proper(e.to or "?")
         elseif e.k == "waccept" then delta = -e.amt; text = "Wager stake: accepted a challenge"
         elseif e.k == "bounty" then delta = -e.amt; text = "Bounty posted: " .. tostring(e.dg)
-        elseif e.k == "bclaim" then delta = M.BOUNTY_PAY; text = "Reward: bounty cleared"
+        elseif e.k == "bclaim" then delta = M.BountyPay(e.at); text = "Reward: bounty cleared"
         elseif e.k == "cdrop" then delta = 0; text = "Sent " .. #tostring(e.arg or "") .. " free crate" .. (#tostring(e.arg or "") == 1 and "" or "s") .. " to " .. (e.to == "*" and "everyone" or tostring(e.to))
         elseif e.k == "cgift" then delta = -e.amt; text = "Gifted a " .. (M.CRATES[tonumber(e.arg) or 0] and M.CRATES[tonumber(e.arg)].name or "crate") .. " to " .. self:Proper(e.to or "?")
         elseif e.k == "gamble" then delta = -e.amt; text = "Lost at " .. tostring(M.GAMBLE.games[e.arg or ""] or "the table") .. " to " .. self:Proper(e.to or "?")
@@ -2247,7 +2303,7 @@ function M:Announce(f, c)
     elseif c.k == "shout" and c.text then
         GuildOS:Print("|cff" .. hx .. "Marks shout-out from " .. who .. ":|r " .. c.text)
     elseif c.k == "bounty" and c.dg then
-        GuildOS:Print("|cff" .. hx .. "Marks bounty:|r " .. who .. " posted a bounty on " .. c.dg .. ". The first ten members to clear it get " .. M.BOUNTY_PAY .. " Marks. (/outlawos marks)")
+        GuildOS:Print("|cff" .. hx .. "Marks bounty:|r " .. who .. " posted a bounty on " .. c.dg .. ". The first ten members to clear it get " .. M.BOUNTY_PAY2 .. " Marks. (/outlawos marks)")
     elseif c.k == "buy" and c.it == "crate" and f ~= self:MyFam() then
         local got = self:CrateResult(f, c.at)
         local CO = GuildOS.CrateOpen
@@ -2280,6 +2336,16 @@ function M:OnSync(env, sender)
     if who == low(me()) then return end
     local d = env.data
     if type(d) ~= "table" then return end
+    if env.act == "sk" then
+        local n, day = tonumber(d.n), tonumber(d.day)
+        local f = self:Fam(sender); local db = self:DB()
+        if n and day and f and db and n >= 1 and n <= 400 and day <= dy(now()) + 1 then
+            db.streaks = type(db.streaks) == "table" and db.streaks or {}
+            db.streaks[f] = { n = math.floor(n), day = math.floor(day) }
+            if M.onChange then pcall(M.onChange) end
+        end
+        return
+    end
     local any = false
     if env.act == "e" then
         any = self:Take(sender, d.e, true)
@@ -2360,7 +2426,26 @@ M.CRATE_ODDS = {
     { common = 15, uncommon = 30, rare = 33, epic = 17, legendary = 5 },   -- 6: the Festival crate sits between Gilded and Grand
 }
 M.ODDS_FROM = 1797402700
+-- From M.ODDS3_FROM (17 Dec 2026 08:30 UTC): no Commons in the Grand crate, and no Commons or Uncommons in the Kingpin and Festival
+-- crates. Crates opened before then keep the table above. GM: change the numbers here (each row is a percentage, any total works).
+M.ODDS3_FROM = 1797496200
+M.CRATE_ODDS3 = {
+    M.CRATE_ODDS[1], M.CRATE_ODDS[2], M.CRATE_ODDS[3],
+    { common = 0, uncommon = 28, rare = 41, epic = 26, legendary = 5 },
+    { common = 0, uncommon = 0, rare = 52, epic = 39, legendary = 9 },
+    { common = 0, uncommon = 0, rare = 62, epic = 31, legendary = 7 },
+}
+function M.OddsFor(tier, at)
+    if (at or now()) >= M.ODDS3_FROM then return M.CRATE_ODDS3[tier] or M.CRATE_ODDS[tier] or {} end
+    return M.CRATE_ODDS[tier] or {}
+end
 M.RARITIES = { "common", "uncommon", "rare", "epic", "legendary" }
+-- "Crimson (Collection stand), Rare" in the colour of its rarity (the Recent Doings feed).
+M.RARITY_HEX = { common = "a6a6b3", uncommon = "59cc66", rare = "5999ff", epic = "b86bff", legendary = "ff9926" }
+function M.RarityColored(rar, text)
+    rar = M.RARITY_HEX[rar] and rar or "common"
+    return "|cff" .. M.RARITY_HEX[rar] .. tostring(text) .. ", " .. rar:sub(1, 1):upper() .. rar:sub(2) .. "|r"
+end
 function M:PrizeRarity(prize)
     local kind, p1, p2 = tostring(prize or ""):match("^(%a+):(%w+):?(%w*)$")
     if kind == "opt" then return M.KeyRarity(p1 .. ":" .. p2)
@@ -2398,7 +2483,7 @@ end
 --  * the rarity is always rolled from M.CRATE_ODDS over all five rarities (it no longer shifts when you own a lot);
 --  * if you own every item of the rolled rarity, the crate pays Shards instead (M.DUPE_SHARDS), a "shards:<rarity>" prize;
 --  * pity counts per crate: after M.PITY_BY[tier] crates of that kind without a Rare or better, the next one rolls only Rare or better.
-M.ODDS2_FROM = 1797746400
+M.ODDS2_FROM = 1797491700
 M.PITY_BY = { 10, 8, 6, 5, 4, 5 }
 M.DUPE_SHARDS = { common = 30, uncommon = 60, rare = 110, epic = 200, legendary = 400 }
 M.RARITY_RANK = { common = 1, uncommon = 2, rare = 3, epic = 4, legendary = 5 }
@@ -2415,6 +2500,7 @@ M.FEST_CRATES = {
     { key = "ms27", art = "midsummer",   name = "Midsummer",          from = 1813554000, to = 1814850000 },   -- Jun 21 to Jul 6
     { key = "he27", art = "hallows",     name = "Hallow's End",       from = 1823835600, to = 1825045200 },   -- Oct 18 to Nov 1 2027
 }
+M.FEST_GIFT_COUNT = 3
 M.FEST_GIFT_GRACE = 7 * DAY      -- a free festival crate can still be opened this long after its festival ends
 local function festStart(w) return math.max(w.from, M.ODDS2_FROM) end
 -- The window on sale at time t, or nil.
@@ -2435,7 +2521,7 @@ end
 function M:FestCountdown()
     local t = now()
     local cur = self:FestAt(t)
-    if cur then return cur.name .. " crate on sale: ends in " .. span(cur.to - t) .. ". Everyone gets one free (check your Inventory)." end
+    if cur then return cur.name .. " crate on sale: ends in " .. span(cur.to - t) .. ". Everyone gets three free (check your Inventory)." end
     for _, w in ipairs(M.FEST_CRATES) do
         local st = festStart(w)
         if st > t then return "Next festival crate: " .. w.name .. ", in " .. span(st - t) .. "." end
@@ -2456,14 +2542,14 @@ function M:FestByKey(key)
 end
 -- The free crate for a festival is the fixed key "fest:<window key>". It is good from the window start to its end plus the grace.
 function M:FestGiftValid(key, at)
-    local w = M:FestByKey(tostring(key or ""):match("^fest:(%w+)$") or "")
+    local w = M:FestByKey(tostring(key or ""):match("^fest:(%w+)") or "")
     return w and at and at >= festStart(w) and at < w.to + M.FEST_GIFT_GRACE or false
 end
 function M:FestGift(key)
-    local w = M:FestByKey(tostring(key or ""):match("^fest:(%w+)$") or "")
+    local w = M:FestByKey(tostring(key or ""):match("^fest:(%w+)") or "")
     if not w then return nil end
     return { key = key, from = "the Guildmaster", tier = 6, at = festStart(w), fest = w.key,
-        note = "A free " .. w.name .. " crate for everyone. Happy " .. w.name .. "!" }
+        note = "A free " .. w.name .. " crate for everyone (three each). Happy " .. w.name .. "!" }
 end
 -- Picture names: the five normal crates use M.CRATE_ICON / M.CRATE_OPEN; tier 6 takes the festival's art.
 function M:CrateIcon(tier)
@@ -2478,8 +2564,8 @@ function M:CrateBadge()
     local w = self:FestArt(); return "mk_hol_" .. (w and w.art or "winterveil") .. "_b"
 end
 -- A rarity roll for a crate. pityOn limits it to Rare or better (the table keeps its proportions).
-function M:RollRarity(tier, h, pityOn)
-    local odds, tot, w = M.CRATE_ODDS[tier] or {}, 0, {}
+function M:RollRarity(tier, h, pityOn, at)
+    local odds, tot, w = M.OddsFor(tier, at), 0, {}
     for _, r in ipairs(M.RARITIES) do
         local x = odds[r] or 0
         if pityOn and M.RARITY_RANK[r] < 3 then x = 0 end
@@ -2496,7 +2582,7 @@ function M:RollRarity(tier, h, pityOn)
 end
 -- The prize for a crate: an item you do not own of the rolled rarity, or Shards when you own them all. Returns prize, rarity.
 function M:RollCrate(tier, list, h, pityOn, at)
-    local rar = self:RollRarity(tier, h, pityOn)
+    local rar = self:RollRarity(tier, h, pityOn, at)
     local bucket = {}
     for _, pz in ipairs(list) do if self:PrizeRarity(pz) == rar then bucket[#bucket + 1] = pz end end
     if #bucket == 0 then return "shards:" .. rar, rar end
@@ -2541,7 +2627,7 @@ end
 function M:CrateTable(tier, a)
     local cnt = {}
     for _, pz in ipairs(self:CratePool(tier, a)) do local r = self:PrizeRarity(pz); cnt[r] = (cnt[r] or 0) + 1 end
-    local out, odds = {}, M.CRATE_ODDS[tier] or {}
+    local out, odds = {}, M.OddsFor(tier)
     for _, r in ipairs(M.RARITIES) do out[#out + 1] = { r, odds[r] or 0, cnt[r] or 0, M.DUPE_SHARDS[r] } end
     return out
 end
@@ -2643,8 +2729,10 @@ function M:CrateInbox()
         -- the free festival crate: one per festival, for everyone, while it is on (and a week after)
         local tn = now()
         for _, w in ipairs(M.FEST_CRATES) do
-            local k = "fest:" .. w.key
-            if M:FestGiftValid(k, tn) and not (a.cinUsed and a.cinUsed[k]) then out[#out + 1] = M:FestGift(k) end
+            for n = 1, M.FEST_GIFT_COUNT do   -- three free crates per festival: fest:<key>, fest:<key>:2, fest:<key>:3
+                local k = "fest:" .. w.key .. (n > 1 and (":" .. n) or "")
+                if M:FestGiftValid(k, tn) and not (a.cinUsed and a.cinUsed[k]) then out[#out + 1] = M:FestGift(k) end
+            end
         end
         for key, g in pairs(A.drops or {}) do
             if (g.to == "*" or g.to == f) and not (a.cinUsed and a.cinUsed[key]) then out[#out + 1] = g end
@@ -2915,6 +3003,7 @@ function M:SalesData(days)
     for tier = 1, M.NTIERS do R.crates[tier] = { paid = 0, free = 0, rar = {}, n = 0, gold = 0 } end
     local w0 = wk(t)
     for f, a in pairs(A.fam) do
+      if not tostring(f):find("^vyctoria") then   -- the Guild Master's own buying and test spending is left out of the report
         R.members = R.members + 1
         for _, e in ipairs(a.history or {}) do
             local cat, name, key, amt = saleOf(e)
@@ -2952,6 +3041,7 @@ function M:SalesData(days)
                 if rec.gold then C.gold = C.gold + 1; R.gold.n = R.gold.n + 1; R.gold.silver = R.gold.silver + rec.gold end
             end
         end
+      end
     end
     return R
 end
@@ -3457,6 +3547,10 @@ function M:EarnAuto()
     GuildOSDB.marksEarn = GuildOSDB.marksEarn or {}
     local s = GuildOSDB.marksEarn
     local today = dy(t)
+    local v2 = t >= M.ODDS2_FROM
+    local EV = v2 and M.EARN2 or M.EARN
+    -- A little something for every day you play (from the new rules on)
+    if v2 and not a.earned["day|" .. tostring(today) .. "|"] then claim("day", M.DAILY_MARKS, tostring(today)) end
     -- Streak Keeper: days in a row. One missed day is forgiven, once a week.
     if s.last == nil then s.n, s.cycle = 1, today
     elseif s.last < today then
@@ -3466,14 +3560,15 @@ function M:EarnAuto()
         else s.n, s.cycle = 1, today end
     end
     s.last = today
+    pcall(self.PublishStreak, self, s.n or 1, today)
     for _, c in ipairs(M.SK_ORDER) do
-        local ms = M.SK_MS[c]
+        local ms = (v2 and M.SK_MS2 or M.SK_MS)[c]
         if (s.n or 0) >= ms[1] and not a.earned[c .. "|" .. tostring(s.cycle) .. "|"] then claim(c, ms[2], tostring(s.cycle)) end
     end
     if (s.n or 0) >= M.SK_MS.sk30[1] then s.n, s.cycle = 0, today end
     -- Welcome back: away for a month, then here again
     if s.seen and not self._backChecked and t - s.seen >= M.BACK_AWAY_DAYS * DAY and t >= (a.backAt or 0) + M.BACK_COOLDOWN_DAYS * DAY then
-        if claim("back", M.BACK_MARKS) then GuildOS:Print("Marks: welcome back! +" .. M.BACK_MARKS .. " Marks.") end
+        if claim("back", v2 and M.BACK_MARKS2 or M.BACK_MARKS) then GuildOS:Print("Marks: welcome back! +" .. (v2 and M.BACK_MARKS2 or M.BACK_MARKS) .. " Marks.") end
     end
     self._backChecked = true
     s.seen = t
@@ -3485,7 +3580,7 @@ function M:EarnAuto()
             if r.status == "invited" and r.decidedBy and M.short(r.decidedBy) and low(r.decidedBy) == low(me()) and r.character and (r.decidedAt or 0) > 0
                and t - r.decidedAt >= M.EARN.recWait * DAY and self:Member(r.character) then
                 local rf = self:Fam(r.character)
-                if rf and rf ~= f and not a.earned["rec|" .. "" .. "|" .. rf] then claim("rec", M.EARN.rec, nil, r.character) end
+                if rf and rf ~= f and not a.earned["rec|" .. "" .. "|" .. rf] then claim("rec", EV.rec, nil, r.character) end
             end
         end
     end
@@ -3496,7 +3591,7 @@ function M:EarnAuto()
         for _, p in pairs(md.pairs) do
             if p.st == "graduated" and p.mentee and p.mentor and self:Fam(p.mentee) == f then
                 local rf = self:Fam(p.mentor)
-                if rf and rf ~= f and not a.earned["grad|mentee|" .. rf] then claim("grad", M.EARN.gradMentee, "mentee", p.mentor) end
+                if rf and rf ~= f and not a.earned["grad|mentee|" .. rf] then claim("grad", EV.gradMentee, "mentee", p.mentor) end
             end
         end
     end
@@ -3510,7 +3605,7 @@ function M:EarnAuto()
                 local who = CO.NameOf(o.who)
                 local rf = self:Fam(who)
                 local arg = tostring(id):sub(1, 40)
-                if rf and rf ~= f and not a.earned["craft|" .. arg .. "|" .. rf] then claim("craft", M.EARN.craft, arg, who) end
+                if rf and rf ~= f and not a.earned["craft|" .. arg .. "|" .. rf] then claim("craft", EV.craft, arg, who) end
             end
         end
     end
@@ -3522,7 +3617,7 @@ function M:EarnAuto()
         if okb and type(tot) == "table" then
             local copper = 0
             for name, r in pairs(tot) do if self:Fam(name) == f then copper = copper + (r.dg or 0) end end
-            local marks = math.min(M.EARN.bankMax, math.floor(copper / 10000 / M.EARN.bankGoldPer))
+            local marks = v2 and math.min(EV.bankMax, math.floor(copper / 10000 / EV.bankGoldPer) * EV.bankPer) or math.min(EV.bankMax, math.floor(copper / 10000 / EV.bankGoldPer))
             if marks >= 1 then claim("bank", marks, tostring(w)) end
         end
     end
@@ -3530,10 +3625,28 @@ function M:EarnAuto()
     local ym = date("%Y%m", t)
     if date("%Y%m", t + M.EARN.ladderDays * DAY) ~= ym and not a.earned["lad|" .. ym .. "|"] then
         local rk = self:LadderRank()
-        if rk and rk <= #M.EARN.ladder then claim("lad", M.EARN.ladder[rk], ym) end
+        if rk and rk <= #EV.ladder then claim("lad", EV.ladder[rk], ym) end
     end
     if made > 0 then self:Dirty() end
     return made
+end
+
+-- Login streak, shared (2.05.00): each client tells the guild its streak once a day. It only feeds the streak flame, never Marks.
+function M:PublishStreak(n, today)
+    local d = self:DB(); local f = self:MyFam()
+    if not (d and f) then return end
+    d.streaks = type(d.streaks) == "table" and d.streaks or {}
+    d.streaks[f] = { n = n, day = today }
+    self:Publish("sk", { n = n, day = today }, "BULK")
+end
+-- Days in a row for a member, or nil when unknown or stale (more than two days old).
+function M:StreakOf(name)
+    local f = self:Fam(name or me()); if not f then return nil end
+    local s = GuildOSDB and GuildOSDB.marksEarn
+    if f == self:MyFam() and s and s.n then return s.n end
+    local d = self:DB(); local r = d and d.streaks and d.streaks[f]
+    if r and tonumber(r.n) and tonumber(r.day) and dy(now()) - r.day <= 2 then return r.n end
+    return nil
 end
 
 -- Where I stand this month by Notoriety gained (1 to 3 is a prize), or nil. Ties share the better place.
@@ -3568,7 +3681,7 @@ end
 function M:EarnSummary()
     local f = self:MyFam()
     local a = f and self:Calc().fam[f] or blank()
-    local by = { spin = 0, spinx = 0, dgn = 0, sk = 0, back = 0, rec = 0, grad = 0, craft = 0, bank = 0, lad = 0 }
+    local by = { day = 0, spin = 0, spinx = 0, dgn = 0, sk = 0, back = 0, rec = 0, grad = 0, craft = 0, bank = 0, lad = 0 }
     for _, e in ipairs(a.history) do
         if e.k == "claim" then
             local pre = tostring(e.c or ""):match("^(%a+)")

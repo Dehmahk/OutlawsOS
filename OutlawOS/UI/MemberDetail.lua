@@ -2272,6 +2272,16 @@ local function populateArt(data)
         if okc and extra and extra ~= "" then f.where:SetText((f.where:GetText() or "") .. "  \226\128\162  " .. extra) end
       end
     end
+    do   -- 2.05.00 toon flair (UI/ToonFlair.lua)
+        local TF = GuildOS.ToonFlair
+        if TF then
+            local okT, eT = pcall(TF.Apply, TF, { host = f, bg = f, portrait = f.portrait, name = f.name, nameText = data.name, line = f.sub,
+                status = f.where, statusPoint = { f.where, "TOPLEFT", "BOTTOMLEFT", 0, -4 }, zone = (online and rec and rec.zone) or nil,
+                mascotAnchor = { f, "BOTTOMLEFT", "BOTTOMLEFT", 430, 175 }, mascotSize = 96, posterPoint = { f, "TOPRIGHT", 6, -18 }, posterW = 300, posterTall = true,
+                replaceStatus = f.where, bioInset = 300, me = data.name, enter = true })
+            if not okT and not f.tfWarned then f.tfWarned = true; GuildOS:Print("Member card flair: " .. tostring(eT)) end
+        end
+    end
     -- a title worn after the name pushes the status line along, and keeps it clear of the buttons
     do
         local tt = f.fx and f.fx.title

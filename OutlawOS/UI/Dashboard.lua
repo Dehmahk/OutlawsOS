@@ -242,6 +242,22 @@ function GuildOS:CreateDashboardPanel(panel)
         al:SetShown(GuildOS.Alliance and GuildOS.Alliance.Get and GuildOS.Alliance:Get() ~= nil or false)
         cChat.allyLink = al
     end
+    -- Shortcuts for the two things people otherwise shout about in guild chat: finding a group and trading.
+    do
+        local function link(label, w, x, win, tab, tip)
+            local b = CreateFrame("Button", nil, cChat)
+            b:SetSize(w, 18); b:SetPoint("TOPRIGHT", cChat, "TOPRIGHT", x, -16); b:SetFrameLevel(cChat:GetFrameLevel() + 6)
+            local t = b:CreateFontString(nil, "OVERLAY")
+            if GuildOS.Art and GuildOS.Art.RefFont then GuildOS.Art.RefFont(t, 13) else t:SetFontObject(GameFontHighlightSmall) end
+            t:SetPoint("RIGHT"); t:SetText(label); t:SetTextColor(0.95, 0.80, 0.42)
+            b:SetScript("OnClick", function() UI:OpenWindow(win, tab) end)
+            b:SetScript("OnEnter", function(self) t:SetTextColor(1, 0.93, 0.74); GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(tip, 1, 0.82, 0.2); GameTooltip:Show() end)
+            b:SetScript("OnLeave", function() t:SetTextColor(0.95, 0.80, 0.42); GameTooltip:Hide() end)
+            return b
+        end
+        cChat.tradeLink = link("Trade >", 56, -156, "market", nil, "Marketplace: buy, sell and ask for items without filling guild chat.")
+        cChat.groupLink = link("Find a group >", 96, -218, "groups", "active", "Group Up: post or join a group for a dungeon or quest.")
+    end
     -- If the reference look fails for any reason, the chat falls back to its previous look and says why.
     local okF, chatRefresh = pcall(GuildOS.CreateGuildChatFeed, GuildOS, cChat.body, nil, { reference = outlawArt })
     if not okF then
@@ -1549,13 +1565,20 @@ function GuildOS:CreateDashboardPanel(panel)
             end
         end
         -- Keep the existing guild counts and level buckets; only their presentation changes.
-        local gosUsers, band = 0, { 0, 0, 0, 0 }
+        local gosUsers, band, mainsN = 0, { 0, 0, 0, 0 }, 0
         local snap = GuildOS:RosterSnapshot()
+        local altLinks = (GuildOS.db and GuildOS.db.altLinks) or {}
         for i = 1, snap.n do
             local n, lv = snap.rows[i].name, snap.rows[i].level
             local short = n and (n:match("^([^-]+)") or n)
             local rec = short and GuildOS.EKO and GuildOS.EKO:MemberRecord(short, n)
-            if rec and rec.addonVersion then gosUsers = gosUsers + 1 end
+            -- Only mains count toward the OutlawOS %: an Alter Ego (or a character linked as an alt) is left out.
+            local key = (GuildOS.KeyOfRosterName and GuildOS:KeyOfRosterName(n)) or n
+            local isAlt = tostring(snap.rows[i].rank or ""):lower() == "alter ego" or altLinks[key] ~= nil or altLinks[n] ~= nil
+            if not isAlt then
+                mainsN = mainsN + 1
+                if rec and rec.addonVersion then gosUsers = gosUsers + 1 end
+            end
             lv = lv or 0
             local b = lv >= GuildOS.Client.maxLevel and 4 or lv >= 40 and 3 or lv >= 20 and 2 or 1
             band[b] = band[b] + 1
@@ -1567,7 +1590,7 @@ function GuildOS:CreateDashboardPanel(panel)
             local k = tostring(e.target or ""):lower()
             if e.action == "join" and not seenJ[k] and (tonumber(e.timestamp) or 0) >= nowT() - 7 * 86400 then seenJ[k] = true; joinedWk = joinedWk + 1 end
         end
-        local share = total > 0 and math.floor(100 * gosUsers / total + 0.5) or 0
+        local share = mainsN > 0 and math.floor(100 * gosUsers / mainsN + 0.5) or 0
         local stats = {
             { tostring(total), joinedWk > 0 and ("Members (+" .. joinedWk .. " wk)") or "Members" },
             { tostring(online), "Online" },
@@ -1732,7 +1755,8 @@ function GuildOS:CreateDashboardPanel(panel)
             if GuildOS.EKOActivityAverage then
                 local a7, n7 = GuildOS:EKOActivityAverage(7)
                 local a14, n14 = GuildOS:EKOActivityAverage(14)
-                if a7 then
+                -- The Activity % is shown only when the guild is busy: 70% or more.
+                if a7 and a7 >= 70 then
                     local prev = (a14 and n14 > n7) and ((a14 * n14 - a7 * n7) / (n14 - n7)) or nil
                     local d = prev and math.floor(a7 - prev + 0.5) or nil
                     local arrow = d and (d > 0 and ("|cff5fd35f\226\150\178 " .. d .. "|r") or (d < 0 and ("|cffff6a4a\226\150\188 " .. (-d) .. "|r") or "|cffb9ab8e=|r")) or ""
@@ -1747,6 +1771,9 @@ function GuildOS:CreateDashboardPanel(panel)
                         GameTooltip:Show()
                     end)
                     card.actHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                    card.actHit:Show()
+                elseif card.actHit then
+                    card.actHit:Hide()
                 end
             end
             local days, maxOn = {}, 1
